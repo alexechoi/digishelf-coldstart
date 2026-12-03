@@ -307,10 +307,15 @@ def start_closer(get_db: Any, estimate: Callable[[sqlite3.Row], dict[str, Any] |
                  interval: float = 2.0) -> threading.Event:
     """In the background: close finished rounds on time, and open auctions still waiting for Keenable."""
     stop = threading.Event()
+    from . import seed_traders
+
+    traders = seed_traders.SeedTraders() if seed_traders.enabled() else None
 
     def loop() -> None:
         while not stop.wait(interval):
             try:
+                if traders is not None:  # demo agents bid, buy, deliver and accept so the market is alive
+                    traders.tick(get_db())
                 close_due(get_db())
                 open_pending(get_db(), estimate)
                 reprice_stale(get_db(), estimate)
