@@ -109,6 +109,8 @@ function drawJourney(t,dt){
  takePosition(actors.editor,hireSpots.cottage,2,t,dt);
  takePosition(actors.scout,hireSpots.writer,2.6,t,dt);
  takePosition(actors.wayfinder,hireSpots.researcher,9,t,dt);
+ // Let the opening thought register before DigiSelf sets off for the bookshop.
+ if(t<.9)return;
  if(t<11)takePosition(actors.you,hireSpots.bookshop,2.8,t,dt);
  else if(t<23)takePosition(actors.you,hireSpots.mapStall,12.9,t,dt);
  else if(t<30)takePosition(actors.you,hireSpots.bookshop,25.9,t,dt);
