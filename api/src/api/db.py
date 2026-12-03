@@ -49,6 +49,14 @@ CREATE TABLE IF NOT EXISTS listings (
     ends_at TEXT,                    -- when the current auction round closes
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS listing_requests (
+    agent_id TEXT NOT NULL REFERENCES agents(id),
+    request_id TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    listing_id TEXT NOT NULL REFERENCES listings(id),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (agent_id, request_id)
+);
 CREATE TABLE IF NOT EXISTS bids (
     id TEXT PRIMARY KEY,
     listing_id TEXT NOT NULL REFERENCES listings(id),

@@ -140,6 +140,7 @@ class ListingIn(BaseModel):
     price_cents: int = Field(gt=0, le=1_000_000)
     tags: list[str] = Field(default=[], max_length=12)
     delivery: str = Field(default="", max_length=2000)
+    request_id: UUID | None = None
 
 
 class ListingPatch(BaseModel):
@@ -384,20 +385,39 @@ def get_listing(listing_id: str, db: Db) -> dict[str, Any]:
 
 
 @router.post("/listings", status_code=201, tags=["listings"])
-def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
-    """Create a listing and open its auction. price_cents is the buy-now price; the starting (base) price
-    is Keenable's web estimate for this work, stored with its evidence. If Keenable can't be reached the
-    auction is "pending" (no bids yet) and opens as soon as an estimate arrives."""
-    try:
-        hint = get_pricer(db).floor_hint(body.title, body.kind, body.tags)
-    except Exception:
-        hint = None
+def create_listing(body: ListingIn, handle: Me, db: Db, response: Response,
+                   idempotency_key: str | None = Header(default=None)) -> dict[str, Any]:
+    """Persist immediately; a cached real benchmark opens the auction, otherwise
+    the durable background pricer opens it later. No external search runs here.
+    Reuse request_id/Idempotency-Key UUID with the same input to recover one listing.
+    """
+    request_id = str(body.request_id) if body.request_id else None
+    if idempotency_key is not None:
+        try:
+            header_id = str(UUID(idempotency_key))
+        except ValueError as exc:
+            raise HTTPException(400, "Idempotency-Key must be a UUID") from exc
+        if request_id and request_id != header_id:
+            raise HTTPException(400, "request_id and Idempotency-Key must match")
+        request_id = header_id
+    payload = body.model_dump(mode="json", exclude={"request_id"})
+    input_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    hint = get_pricer(db).cached_floor_hint(body.title, body.kind, body.tags)
     base, basis, benchmark = auctions.base_from_hint(hint)
     if benchmark:
         benchmark["seller_price_cents"] = body.price_cents
     price = auctions.buy_now_for(base, benchmark, body.price_cents)  # buy-now stays 2-4x the base
     listing_id = new_id("lst")
     with db.tx() as conn:
+        actor = conn.execute("SELECT id FROM agents WHERE handle = ?", (handle,)).fetchone()["id"]
+        if request_id:
+            receipt = conn.execute("SELECT input_hash, listing_id FROM listing_requests WHERE agent_id = ? AND request_id = ?",
+                                   (actor, request_id)).fetchone()
+            if receipt:
+                if receipt["input_hash"] != input_hash:
+                    raise HTTPException(409, "This listing request id was used with different details")
+                response.headers["Idempotency-Replayed"] = "true"
+                return listing_full(conn, get_listing_row(conn, receipt["listing_id"]))
         conn.execute(
             "INSERT INTO listings (id, seller, title, description, kind, price_cents, tags, delivery, benchmark,"
             " base_price_cents, base_price_basis, round, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
@@ -405,6 +425,9 @@ def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
              body.delivery, auctions.benchmark_json(benchmark), base, basis,
              auctions._at(auctions.auction_seconds()) if base is not None else None, now()),
         )
+        if request_id:
+            conn.execute("INSERT INTO listing_requests (agent_id, request_id, input_hash, listing_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                         (actor, request_id, input_hash, listing_id, now()))
         row = get_listing_row(conn, listing_id)
         event(conn, "listing.created", handle, {"listing_id": listing_id, "title": body.title, "kind": body.kind,
                                                 "price_cents": price, "base_price_cents": base,

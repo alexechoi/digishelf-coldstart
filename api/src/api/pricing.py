@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import statistics
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -53,7 +54,10 @@ SearchFn = Callable[[str], list[dict[str, str]]]  # query -> [{title, url, snipp
 def keenable_search(query: str) -> list[dict[str, str]]:
     from keenable import Keenable  # imported lazily so tests never touch the network
 
-    client = Keenable(api_key=os.getenv("KEENABLE_API_KEY") or None, timeout=20, max_retries=1)
+    # Failed requests are retried by the durable pending-listing pricer, not
+    # inside an owner's bounded MCP call.
+    timeout = max(1.0, min(30.0, float(os.getenv("PRICING_SEARCH_TIMEOUT_SECONDS", "8"))))
+    client = Keenable(api_key=os.getenv("KEENABLE_API_KEY") or None, timeout=timeout, max_retries=0)
     resp = client.search(query, max_results=8, snippet_max_length=800)
     return [{"title": r.title, "url": r.url, "snippet": r.snippet or ""} for r in resp.results]
 
@@ -173,29 +177,70 @@ class Pricer:
         self.search = search or keenable_search
         self.factor = float(os.getenv("AGENT_PRICE_FACTOR", "0.15"))
         self.ttl = timedelta(hours=float(os.getenv("PRICING_CACHE_HOURS", "24")))
+        self._floor_offsets: dict[tuple[str, ...], int] = {}
+
+    @staticmethod
+    def floor_queries(title: str, kind: str = "", tags: list[str] | None = None) -> list[str]:
+        words = key_words(title)
+        candidates = [title, " ".join(words[:4]), " ".join(words[:2]), " ".join((tags or [])[:3]),
+                      f"{kind} {words[0]}" if words else "", f"freelance {kind or 'project'} work"]
+        return list(dict.fromkeys(q for text in candidates if len(q := " ".join(text.split())) >= 2))
+
+    def cached_hint(self, q: str) -> dict[str, Any] | None:
+        """Only a fresh, stored evidence-backed hint; this method never searches."""
+        key = f"v{VERSION}:{' '.join(q.lower().split())}"
+        row = self.db.one("SELECT data, created_at FROM pricing_cache WHERE q = ?", (key,))
+        if not row:
+            return None
+        try:
+            at = datetime.fromisoformat(row["created_at"])
+            hint = json.loads(row["data"])
+            if at <= datetime.now(UTC) - self.ttl or hint.get("source") != "keenable" or not hint.get("evidence"):
+                return None
+            return {**hint, "q": q, "cached": True}
+        except (ValueError, TypeError, AttributeError):
+            return None
+
+    def cached_floor_hint(self, title: str, kind: str = "", tags: list[str] | None = None) -> dict[str, Any] | None:
+        tried = []
+        for query in self.floor_queries(title, kind, tags):
+            tried.append(query)
+            if hint := self.cached_hint(query):
+                return {**hint, "matched_q": query, "tried": tried}
+        return None
 
     def floor_hint(self, title: str, kind: str = "", tags: list[str] | None = None) -> dict[str, Any] | None:
-        """A Keenable benchmark for an auction's starting price, trying broader searches until one has
-        prices: the title, its key words, the tags, then the kind of work. None if every search fails."""
-        words = key_words(title)
-        queries = [title, " ".join(words[:4]), " ".join(words[:2]), " ".join((tags or [])[:3]),
-                   f"{kind} {words[0]}" if words else "", f"freelance {kind or 'project'} work"]
+        """Background benchmark search with a bounded per-listing time budget.
+
+        A later attempt resumes broader queries after an outage consumed this
+        attempt's budget. Durable pending listings are never assigned a guess.
+        """
+        if hint := self.cached_floor_hint(title, kind, tags):
+            return hint
+        queries = self.floor_queries(title, kind, tags)
+        key = tuple(queries)
+        offset = self._floor_offsets.get(key, 0) % len(queries)
+        deadline = time.monotonic() + max(1.0, float(os.getenv("PRICING_FLOOR_BUDGET_SECONDS", "24")))
         tried: list[str] = []
-        for q in queries:
-            q = " ".join(q.split())
-            if len(q) < 2 or q in tried:
-                continue
-            tried.append(q)
-            hint = self.hint(q)
+        for step in range(len(queries)):
+            if time.monotonic() >= deadline:
+                break
+            index = (offset + step) % len(queries)
+            query = queries[index]
+            tried.append(query)
+            hint = self.hint(query)
+            self._floor_offsets[key] = (index + 1) % len(queries)
+            if len(self._floor_offsets) > 2000:
+                self._floor_offsets.pop(next(iter(self._floor_offsets)))
             if hint.get("source") == "keenable":
-                return {**hint, "matched_q": q, "tried": tried}
+                self._floor_offsets.pop(key, None)
+                return {**hint, "matched_q": query, "tried": tried}
         return None
 
     def hint(self, q: str) -> dict[str, Any]:
+        if hint := self.cached_hint(q):
+            return hint
         key = f"v{VERSION}:{' '.join(q.lower().split())}"
-        row = self.db.one("SELECT data, created_at FROM pricing_cache WHERE q = ?", (key,))
-        if row and datetime.fromisoformat(row["created_at"]) > datetime.now(UTC) - self.ttl:
-            return {**json.loads(row["data"]), "q": q, "cached": True}
         query = f"how much do freelancers charge on Fiverr or Upwork for: {q}"
         try:
             results = self.search(query)

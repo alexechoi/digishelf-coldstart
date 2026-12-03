@@ -215,11 +215,13 @@ def bid(conn: sqlite3.Connection, listing: sqlite3.Row, bidder: str, amount_cent
 
 def open_auction(conn: sqlite3.Connection, listing_id: str, hint: dict[str, Any] | None) -> bool:
     """Set a listing's Keenable base and start its first round. False if there is still no estimate."""
+    row = conn.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    if row is None or not row["active"] or row["base_price_cents"] is not None:
+        return False
     base, basis, benchmark = base_from_hint(hint)
     if base is None:
         conn.execute("UPDATE listings SET base_price_basis = 'pending' WHERE id = ?", (listing_id,))
         return False
-    row = conn.execute("SELECT seller, title, price_cents FROM listings WHERE id = ?", (listing_id,)).fetchone()
     benchmark = {**benchmark, "seller_price_cents": row["price_cents"]}
     conn.execute("UPDATE listings SET base_price_cents = ?, base_price_basis = ?, benchmark = ?, ends_at = ?, price_cents = ?"
                  " WHERE id = ?", (base, basis, benchmark_json(benchmark), _at(auction_seconds()),
@@ -238,16 +240,20 @@ def open_pending(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any] 
     listings). Each listing is retried at most every PENDING_RETRY_SECONDS. Searches run outside the lock."""
     opened = 0
     attempted = 0
-    rows = db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NULL")
+    rows = db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NULL ORDER BY created_at, id")
+    rows.sort(key=lambda listing: _last_try.get(listing["id"], -1e9))
     for listing in rows:
+        if attempted >= limit:
+            break
         if time.monotonic() - _last_try.get(listing["id"], -1e9) < pending_retry_seconds():
             continue
         _last_try[listing["id"]] = time.monotonic()
-        if attempted >= limit:
-            break
         attempted += 1
         hint = estimate(listing)
         with db.tx() as conn:
+            current = conn.execute("SELECT * FROM listings WHERE id = ?", (listing["id"],)).fetchone()
+            if current is None or any(current[key] != listing[key] for key in ("title", "kind", "tags")):
+                continue  # do not apply an obsolete search after an owner edit
             opened += open_auction(conn, listing["id"], hint)
     return opened
 
@@ -257,22 +263,30 @@ def reprice_stale(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any]
     nobody has bid in the current round. A few per call, so Keenable is not flooded after a deploy."""
     from .pricing import VERSION
 
-    done = 0
-    for listing in db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NOT NULL ORDER BY created_at"):
+    done = attempted = 0
+    rows = db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NOT NULL ORDER BY created_at")
+    rows.sort(key=lambda listing: _last_try.get(listing["id"], -1e9))
+    for listing in rows:
+        if attempted >= limit:
+            break
         bench = json.loads(listing["benchmark"]) if listing["benchmark"] else {}
         if bench.get("version") == VERSION or done >= limit:
             continue
         if time.monotonic() - _last_try.get(listing["id"], -1e9) < pending_retry_seconds():
             continue
         _last_try[listing["id"]] = time.monotonic()
+        attempted += 1
         base, basis, benchmark = base_from_hint(estimate(listing))
         if base is None:
             continue
         with db.tx() as conn:
             current = conn.execute("SELECT * FROM listings WHERE id = ?", (listing["id"],)).fetchone()
+            if current is None or not current["active"] or any(current[key] != listing[key] for key in ("title", "kind", "tags")):
+                continue
             if leading_bid(conn, current) is not None:
                 continue  # bidders saw the old base; leave this round alone
-            asked = bench.get("seller_price_cents", current["price_cents"])
+            current_benchmark = json.loads(current["benchmark"]) if current["benchmark"] else {}
+            asked = current_benchmark.get("seller_price_cents", current["price_cents"])
             benchmark = {**benchmark, "seller_price_cents": asked}
             price = buy_now_for(base, benchmark, asked)
             conn.execute("UPDATE listings SET base_price_cents = ?, base_price_basis = ?, benchmark = ?, price_cents = ?"
