@@ -57,7 +57,8 @@ class CardCreem(FakeCreem):
             if cid in self.charge_checkout_amounts:
                 order = self.checkout(cid)["order"]
                 return httpx.Response(200, json={"id": request.url.params["transaction_id"], "status": "paid", "mode": "test",
-                    "amount": order["amount"], "amount_paid": order["amount_paid"], "currency": "EUR", "order": order["id"]})
+                    "amount": order["amount"], "amount_paid": order["amount_paid"], "currency": "EUR", "order": order["id"],
+                    **self.transaction_override})
         return super().__call__(request)
 
     def checkout(self, cid):

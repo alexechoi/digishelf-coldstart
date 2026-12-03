@@ -31,7 +31,10 @@ def require_enabled() -> None:
 
 def authorization_out(row: sqlite3.Row) -> dict[str, Any]:
     fields = ("id", "handle", "state", "max_charge_cents", "total_limit_cents", "spent_cents", "reserved_cents", "currency", "expires_at", "created_at")
-    return {**{field: row[field] for field in fields}, "cap_basis": "subtotal_before_tax", "tax_notice": TAX_NOTICE}
+    result = {field: row[field] for field in fields}
+    if result["state"] == "active" and result["expires_at"] <= now():
+        result["state"] = "expired"
+    return {**result, "cap_basis": "subtotal_before_tax", "tax_notice": TAX_NOTICE}
 
 
 def owned_agent(db: Database, handle: str, owner: str) -> None:
@@ -82,6 +85,16 @@ def revoke(db: Database, owner: str, authorization_id: str) -> dict[str, Any]:
         return authorization_out(conn.execute("SELECT * FROM card_authorizations WHERE id = ?", (authorization_id,)).fetchone())
 
 
+def revoke_customer(db: Database, customer_id: str) -> int:
+    """Called only after a valid signed provider consent-revocation event."""
+    with db.tx() as conn:
+        rows = conn.execute("SELECT id,handle FROM card_authorizations WHERE customer_id=? AND state='active'", (customer_id,)).fetchall()
+        conn.execute("UPDATE card_authorizations SET state='revoked' WHERE customer_id=? AND state='active'", (customer_id,))
+        for row in rows:
+            event(conn, "payment.authorization_revoked", row["handle"], {"authorization_id": row["id"], "reason": "provider_consent_revoked"})
+        return len(rows)
+
+
 def _charge_id(handle: str, request_id: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}", request_id):
         raise ValueError("request_id must contain 8–100 letters, digits, underscores or hyphens")
@@ -109,6 +122,9 @@ def start_charge(db: Database, handle: str, authorization_id: str, amount_cents:
             if previous["handle"] != handle or previous["input_hash"] != digest:
                 raise creem.PaymentConflict("This request_id is already used by another charge")
         else:
+            balance = conn.execute("SELECT balance_cents FROM agents WHERE handle=?", (handle,)).fetchone()
+            if balance is None or balance["balance_cents"] < 0:
+                raise ValueError("A payment reversal left this account in debt. Owner review is required before further card charges")
             grant = conn.execute("SELECT g.* FROM card_authorizations g JOIN agents a ON a.handle=g.handle AND a.owner=g.owner_id"
                                  " WHERE g.id = ? AND g.handle = ? AND g.state = 'active' AND g.expires_at > ?", (authorization_id, handle, now())).fetchone()
             if grant is None:
@@ -141,7 +157,7 @@ def _decline(db: Database, row: sqlite3.Row, message: str) -> None:
         event(conn, "payment.charge_declined", row["handle"], {"request_id": row["id"], "reason": message})
 
 
-def _verify_charge(grant: sqlite3.Row, row: sqlite3.Row, charge: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _verify_charge(grant: sqlite3.Row, row: sqlite3.Row, charge: dict[str, Any], *, allow_reversed: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     amount = row["amount_cents"]
     if (charge.get("state") != "charged" or charge.get("customer_id") != grant["customer_id"]
             or charge.get("currency") != "EUR" or charge.get("price_amount") != amount
@@ -156,20 +172,23 @@ def _verify_charge(grant: sqlite3.Row, row: sqlite3.Row, charge: dict[str, Any])
     if (checkout.get("id") != checkout_id or checkout.get("status") != "completed" or checkout.get("mode") not in ("test", "sandbox")
             or creem._reference(checkout.get("customer")) != grant["customer_id"]
             or creem._reference(checkout.get("product")) != grant["product_id"]
-            or not isinstance(order, dict) or order.get("id") != charge.get("order_id") or order.get("status") != "paid"
+            or not isinstance(order, dict) or order.get("id") != charge.get("order_id")
+            or order.get("status") not in ({"paid"} | (creem.REVERSED_STATUSES if allow_reversed else set()))
             or order.get("currency") != "EUR" or order.get("amount_paid") != charge["amount"]):
         raise creem.CreemError("The card charge's paid checkout could not be verified")
     transaction_id = creem._reference(order.get("transaction"))
     if not transaction_id:
         raise creem.CreemError("Creem has not returned the card transaction yet")
     transaction = creem.client().get_transaction(transaction_id)
-    if (transaction.get("id") != transaction_id or transaction.get("status") != "paid" or transaction.get("mode") not in ("test", "sandbox")
+    if (transaction.get("id") != transaction_id or transaction.get("status") not in ({"paid"} | (creem.REVERSED_STATUSES if allow_reversed else set()))
+            or transaction.get("mode") not in ("test", "sandbox")
             or transaction.get("currency") != "EUR" or transaction.get("amount_paid") != charge["amount"]
             or transaction.get("amount") != order.get("amount")
-            or creem._reference(transaction.get("order")) != order["id"] or transaction.get("refunded_amount")):
+            or creem._reference(transaction.get("order")) != order["id"] or (not allow_reversed and transaction.get("refunded_amount"))):
         raise creem.CreemError("The card charge transaction could not be verified")
     return checkout, {"provider_order_id": order["id"], "transaction_id": transaction_id,
-                      "customer_id": grant["customer_id"], "tax_cents": charge["tax_amount"], "total_paid_cents": charge["amount"]}
+                      "customer_id": grant["customer_id"], "tax_cents": charge["tax_amount"], "total_paid_cents": charge["amount"],
+                      "provider_amount_cents": transaction["amount"]}
 
 
 def reconcile(db: Database, handle: str, charge_id: str) -> dict[str, Any]:
@@ -190,6 +209,9 @@ def reconcile(db: Database, handle: str, charge_id: str) -> dict[str, Any]:
                 raise creem.CreemError("Creem returned a different charge")
         else:
             require_enabled()
+            balance = db.one("SELECT balance_cents FROM agents WHERE handle=?", (handle,))
+            if balance is None or balance["balance_cents"] < 0:
+                raise creem.PaymentConflict("A payment reversal requires owner review before retrying an uncertain card charge")
             if grant["state"] != "active" or grant["expires_at"] <= now():
                 raise creem.PaymentConflict("This charge needs reconciliation after its authorization ended. No new charge was submitted")
             # This exact persisted key is safe to repeat after an unknown outcome;
@@ -233,13 +255,16 @@ def reconcile(db: Database, handle: str, charge_id: str) -> dict[str, Any]:
 
 
 def refresh_pending(db: Database) -> int:
-    if not enabled():
+    if not creem.enabled():
         return 0
-    rows = db.all("SELECT id,handle FROM card_charges WHERE state IN ('reserved','processing') ORDER BY created_at LIMIT 20")
+    rows = db.all("SELECT id,handle FROM card_charges WHERE state IN ('reserved','processing') ORDER BY updated_at LIMIT 10")
     complete = 0
     for row in rows:
         try:
-            complete += reconcile(db, row["handle"], row["id"])["state"] == "charged"
+            result = reconcile(db, row["handle"], row["id"])
+            complete += result["state"] == "charged"
+            if result.get("error") and result["state"] in ("reserved", "processing"):
+                break  # bounded outage work; updated_at rotates a problematic receipt behind the others
         except (creem.CreemError, ValueError, LookupError):
             continue
     return complete

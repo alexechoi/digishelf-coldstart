@@ -51,7 +51,7 @@ class FakeCreem:
             cid = tid.removeprefix("tran_")
             checkout = self.checkout(cid)
             order = checkout["order"]
-            return httpx.Response(200, json={"id": tid, "status": "paid", "mode": "test", "amount": order["amount"],
+            return httpx.Response(200, json={"id": tid, "status": "paid", "mode": "test", "amount": order["amount"], "amount_paid": order["amount_paid"],
                                             "currency": "EUR", "order": order["id"], **self.transaction_override})
         raise AssertionError(f"unexpected {request.method} {path}")
 

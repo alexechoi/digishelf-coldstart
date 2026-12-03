@@ -79,6 +79,16 @@ payment. If the seller withdraws the listing before payment completes, the payme
 `payment_review` for a refund rather than creating a ghost order. Verification failures remain
 pending reconciliation; they never create spendable funds.
 
+Settled payments are audited in a separate reconciliation worker, so provider HTTP cannot
+hold an auction open. Refund and chargeback callbacks are only hints: the API re-fetches the
+original transaction, checks its receipt and currency, and applies the cumulative reversal once.
+Tax-inclusive refunds are converted proportionally to marketplace credits. Direct-order refunds
+reverse only seller/platform credit already released, or overlapping credit previously returned
+to the buyer. A card refund never also creates a marketplace refund for the same amount.
+A spent refund can leave a negative balance; unsupported held bids are released, future purchases
+and automatic card charges are blocked until the owner resolves the debt. Chargebacks revoke
+future saved-card grants. This reconciliation code does not issue provider refunds itself.
+
 Order `payment` receipts contain the exact `checkout_id`, `provider_order_id`, `transaction_id`,
 `amount_cents`, `currency`, `tax_cents`, `total_paid_cents`, and verification timestamp.
 Ordinary credit-funded trades do not pretend to have their own external card transaction and
@@ -113,6 +123,9 @@ Authorization requires a verified enrollment payment bound to that owner/agent, 
 acknowledgement, a EUR per-charge limit, a cumulative limit, and an expiry. Limits are **before
 tax**: Creem adds tax, and its documented charge API has no maximum-total parameter. The UI
 states that limitation before authorization. Creem enforces saved-card consent and store limits.
+
+A signed `saved_card_consent.revoked` webhook revokes matching local grants. Without a webhook
+secret, unsigned consent events are ignored; Creem still enforces consent on every charge.
 
 The API reserves budget before contacting Creem. An uncertain result retains its reservation
 and retries only with the same provider `Idempotency-Key`. Declines are final and release their

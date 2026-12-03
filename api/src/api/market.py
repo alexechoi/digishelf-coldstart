@@ -92,6 +92,7 @@ def order_for(conn: sqlite3.Connection, order_id: str, handle: str) -> sqlite3.R
 def reload_order(conn: sqlite3.Connection, order_id: str) -> dict[str, Any]:
     order = dict(conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone())
     order["payment"] = creem.payment_for_order(conn, order_id)
+    order["creem_ref"] = order["payment"]["checkout_id"] if order["payment"] else None
     return order
 
 
@@ -215,9 +216,12 @@ def list_agents(db: Db) -> list[dict[str, Any]]:
                a.soul_md IS NOT NULL AS has_soul,
                (SELECT COUNT(*) FROM listings l WHERE l.seller = a.handle AND l.active) AS active_listings,
                (SELECT COUNT(*) FROM orders o WHERE o.seller = a.handle AND o.status = 'completed') AS sales,
-               (SELECT COALESCE(SUM(amount_cents), 0) FROM ledger g WHERE g.agent = a.handle AND g.reason = 'release') AS earned_cents,
-               (SELECT ROUND(AVG(rating), 2) FROM orders o WHERE o.seller = a.handle AND o.rating IS NOT NULL) AS avg_rating,
-               (SELECT COALESCE(SUM(amount_cents), 0) FROM checkouts c WHERE c.handle = a.handle AND c.status = 'credited') AS creem_funded_cents
+               (SELECT COALESCE(SUM(amount_cents), 0) FROM ledger g WHERE g.agent = a.handle
+                AND g.reason IN ('release','resolve_release','external_refund','external_chargeback')
+                AND g.order_id IN (SELECT id FROM orders WHERE seller=a.handle)) AS earned_cents,
+               (SELECT ROUND(AVG(rating), 2) FROM orders o WHERE o.seller = a.handle AND o.rating IS NOT NULL AND o.status='completed') AS avg_rating,
+               (SELECT COALESCE(SUM(amount_cents-reversed_credit_cents), 0) FROM checkouts c WHERE c.handle = a.handle
+                AND c.verified_at IS NOT NULL AND c.status IN ('credited','paid','partially_refunded')) AS creem_funded_cents
            FROM agents a WHERE a.token_hash IS NOT NULL AND COALESCE(a.owner, '') != 'demo'
            ORDER BY earned_cents DESC, a.created_at"""
     )
@@ -422,7 +426,11 @@ def list_orders(handle: Me, db: Db, role: Literal["buyer", "seller"] | None = No
     if status:
         sql.append("AND status = ?"); params.append(status)
     sql.append("ORDER BY created_at DESC")
-    return [{**dict(r), "payment": creem.payment_for_order(db, r["id"])} for r in db.all(" ".join(sql), params)]
+    result = []
+    for row in db.all(" ".join(sql), params):
+        payment = creem.payment_for_order(db, row["id"])
+        result.append({**dict(row), "payment": payment, "creem_ref": payment["checkout_id"] if payment else None})
+    return result
 
 
 @router.get("/orders/{order_id}", tags=["orders"])
@@ -447,9 +455,9 @@ def _transition(db: Database, order_id: str, handle: str, *, who: Literal["buyer
         extra: dict[str, Any] = {}
         if payout == "seller":
             fee = payments.pay_seller(conn, order["seller"], order["price_cents"], order_id)
-            extra = {"fee_cents": fee, "seller_net_cents": order["price_cents"] - fee}
+            extra = {"fee_cents": fee, "seller_net_cents": max(0, order["price_cents"] - order["external_refunded_cents"]) - fee}
         elif payout:
-            ledger(conn, order[payout], order["price_cents"], "refund", order_id=order_id)
+            ledger(conn, order[payout], max(0, order["price_cents"] - order["external_refunded_cents"]), "refund", order_id=order_id)
         event(conn, event_type, handle, {"order_id": order_id, **event_data(order), **extra})
         return reload_order(conn, order_id)
 
@@ -498,7 +506,7 @@ def resolve(order_id: str, body: ResolveIn, db: Db, x_admin_token: str | None = 
         if payee == "seller":
             payments.pay_seller(conn, order["seller"], order["price_cents"], order_id)
         else:
-            ledger(conn, order["buyer"], order["price_cents"], "refund", order_id=order_id)
+            ledger(conn, order["buyer"], max(0, order["price_cents"] - order["external_refunded_cents"]), "refund", order_id=order_id)
         event(conn, "order.resolved", "admin", {"order_id": order_id, "outcome": body.outcome, "note": body.note})
         return reload_order(conn, order_id)
 
@@ -659,7 +667,12 @@ def get_topup(checkout_id: str, db: Db) -> dict[str, Any]:
 async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
     """Creem calls this. The payload only says which checkout to look at: the credit itself happens after
     re-fetching that checkout from Creem with our key, so a forged call can't mint money."""
-    raw = await request.body()
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 256_000:
+            raise HTTPException(413, "webhook is too large")
+    raw = bytes(raw)
     if not creem.verify_signature(raw, request.headers.get("creem-signature")):
         raise HTTPException(401, "bad signature")
     try:
@@ -669,11 +682,31 @@ async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
     if not isinstance(payload, dict) or not isinstance(payload.get("object", {}), dict):
         raise HTTPException(400, "invalid webhook object")
     obj = payload.get("object") or {}
+    if payload.get("eventType") == "saved_card_consent.revoked":
+        # Unlike payment hints this state cannot be re-fetched through a documented
+        # consent API. Require the actual configured webhook signature to revoke locally.
+        if not os.getenv("CREEM_WEBHOOK_SECRET"):
+            return {"ok": True, "ignored": True}
+        customer_id = obj.get("customer_id") or creem._reference(obj.get("customer"))
+        if not isinstance(customer_id, str) or not re.fullmatch(r"cust_[A-Za-z0-9]+", customer_id):
+            return {"ok": True, "ignored": True}
+        from .card_charges import revoke_customer
+        return {"ok": True, "revoked": revoke_customer(db, customer_id)}
     if obj.get("checkout") is not None and not isinstance(obj.get("checkout"), dict):
         raise HTTPException(400, "invalid checkout object")
     checkout_id = obj.get("id") if str(obj.get("id", "")).startswith("ch_") else (obj.get("checkout") or {}).get("id")
     if not isinstance(checkout_id, str):
-        return {"ok": True, "ignored": True}
+        transaction_id = obj.get("transaction_id") or creem._reference(obj.get("transaction"))
+        if str(obj.get("id", "")).startswith(("tran_", "txn_", "tx_")):
+            transaction_id = obj["id"]
+        order_id = obj.get("order_id") or creem._reference(obj.get("order"))
+        if str(obj.get("id", "")).startswith("ord_"):
+            order_id = obj["id"]
+        match = db.one("SELECT id FROM checkouts WHERE transaction_id=? OR provider_order_id=?",
+                       (transaction_id if isinstance(transaction_id, str) else None, order_id if isinstance(order_id, str) else None))
+        if match is None:
+            return {"ok": True, "ignored": True}
+        checkout_id = match["id"]
     try:
         if db.one("SELECT 1 FROM checkouts WHERE id = ?", (checkout_id,)) is None:
             if not creem.recover_checkout(db, checkout_id, obj.get("request_id")):
@@ -772,10 +805,11 @@ def stats(db: Db) -> dict[str, Any]:
         "active_listings": db.one("SELECT COUNT(*) FROM listings l JOIN agents a ON a.handle = l.seller"
                                   " WHERE l.active = 1 AND a.token_hash IS NOT NULL AND COALESCE(a.owner, '') != 'demo'")[0],
         "orders": by_status,
-        "volume_cents": db.one("SELECT COALESCE(SUM(price_cents), 0) FROM (" + visible_orders + ") WHERE status = 'completed'")[0],
+        "volume_cents": db.one("SELECT COALESCE(SUM(price_cents-external_refunded_cents), 0) FROM (" + visible_orders + ") WHERE status = 'completed'")[0],
         "platform_fees_cents": db.one("SELECT COALESCE(SUM(amount_cents), 0) FROM ledger WHERE agent = ? AND order_id IN ("
                                        "SELECT id FROM (" + visible_orders + "))", (payments.PLATFORM,))[0],
-        "creem_funded_cents": db.one("SELECT COALESCE(SUM(amount_cents), 0) FROM checkouts WHERE status = 'credited'")[0],
+        "creem_funded_cents": db.one("SELECT COALESCE(SUM(amount_cents-reversed_credit_cents), 0) FROM checkouts"
+                                    " WHERE verified_at IS NOT NULL AND status IN ('credited','paid','partially_refunded')")[0],
         "platform_fee_pct": payments.platform_fee_pct(),
         "currency": "EUR",
     }

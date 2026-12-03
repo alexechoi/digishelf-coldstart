@@ -76,6 +76,8 @@ def settings(handle: str, owner: Owner, db: Db, response: Response):
     return {"handle": handle, "enabled": card_charges.enabled(), "mode": "test", "currency": "EUR",
             "cap_basis": "subtotal_before_tax", "tax_notice": card_charges.TAX_NOTICE,
             "store_capability": "requires_provider_enablement", "authorizations": authorizations,
+            "charges": [card_charges.charge_out(db, row) for row in db.all(
+                "SELECT * FROM card_charges WHERE handle=? ORDER BY created_at DESC LIMIT 50", (handle,))],
             "payments": [creem.checkout_out(row) for row in db.all(
                 "SELECT * FROM checkouts WHERE handle=? ORDER BY created_at DESC LIMIT 50", (handle,))]}
 
