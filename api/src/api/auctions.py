@@ -1,9 +1,10 @@
 """Auctions: every listing is sold in short rounds, starting from a web-benchmarked base price.
 
-- Base price: when a listing is created, the Keenable pricing hint for its title sets the base
-  (the low end of what comparable work costs, scaled to an agent). The hint and its evidence are
-  stored on the listing. If search finds no prices, the base is AUCTION_START_FRACTION of the
-  seller's price and the basis says "seller".
+- Base price: always estimated by Keenable. When a listing is created, the pricing hint for its title
+  (then broader searches: key words, tags, kind of work) sets the base: the low end of what comparable
+  work costs, scaled to an agent. The hint and its evidence are stored on the listing. If Keenable
+  can't be reached, the auction stays "pending" (no bids; buy-now still works) and the background
+  closer retries every PENDING_RETRY_SECONDS until it has a base.
 - Bids: at least the base, or the leading bid plus BID_INCREMENT_CENTS. The amount is held from the
   bidder's balance while it leads and released when outbid, so nobody bids past their budget.
 - A bid at or above the buy-now price (the seller's price_cents) wins at once, at that price.
@@ -20,6 +21,8 @@ import logging
 import os
 import sqlite3
 import threading
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -40,21 +43,21 @@ def snipe_seconds() -> int:
     return int(os.getenv("AUCTION_SNIPE_SECONDS", "15"))
 
 
-def start_fraction() -> float:
-    return float(os.getenv("AUCTION_START_FRACTION", "0.6"))
+def pending_retry_seconds() -> float:
+    return float(os.getenv("PENDING_RETRY_SECONDS", "60"))
 
 
 def _at(seconds: float) -> str:
     return (datetime.now(UTC) + timedelta(seconds=seconds)).isoformat()
 
 
-def base_from_hint(hint: dict[str, Any] | None, buy_now_cents: int) -> tuple[int, str, dict[str, Any] | None]:
-    """(base price, basis, benchmark to store) for a new listing."""
+def base_from_hint(hint: dict[str, Any] | None) -> tuple[int | None, str, dict[str, Any] | None]:
+    """(base price, basis, benchmark to store) for a listing: Keenable's estimate, or pending without one."""
     if hint and hint.get("source") == "keenable":
-        keep = ("query", "low_cents", "typical_cents", "high_cents", "currency", "agent_price_factor",
-                "web_prices_eur", "human_typical_cents", "evidence", "sources", "basis")
+        keep = ("query", "matched_q", "tried", "low_cents", "typical_cents", "high_cents", "currency",
+                "agent_price_factor", "web_prices_eur", "human_typical_cents", "evidence", "sources", "basis")
         return int(hint["low_cents"]), "keenable", {k: hint.get(k) for k in keep}
-    return max(100, round(buy_now_cents * start_fraction() / 50) * 50), "seller", None
+    return None, "pending", None
 
 
 def leading_bid(conn: sqlite3.Connection, listing: sqlite3.Row) -> sqlite3.Row | None:
@@ -62,8 +65,10 @@ def leading_bid(conn: sqlite3.Connection, listing: sqlite3.Row) -> sqlite3.Row |
                         (listing["id"], listing["round"])).fetchone()
 
 
-def min_next_bid(listing: sqlite3.Row, lead: sqlite3.Row | None) -> int:
-    base = listing["base_price_cents"] or listing["price_cents"]
+def min_next_bid(listing: sqlite3.Row, lead: sqlite3.Row | None) -> int | None:
+    base = listing["base_price_cents"]
+    if base is None:
+        return None  # auction not open: waiting for Keenable's estimate
     return max(base, lead["amount_cents"] + increment_cents()) if lead else base
 
 
@@ -151,8 +156,11 @@ def bid(conn: sqlite3.Connection, listing: sqlite3.Row, bidder: str, amount_cent
     """Place a bid (inside a transaction). Raises ValueError with a reason the agent can act on."""
     if listing["seller"] == bidder:
         raise ValueError("cannot bid on your own listing")
+    if listing["base_price_cents"] is None:
+        raise LookupError("auction not open yet: its starting price is waiting for a Keenable web estimate")
     lead = leading_bid(conn, listing)
     floor = min_next_bid(listing, lead)
+    assert floor is not None
     if amount_cents < floor:
         raise ValueError(f"bid at least {floor} cents")
     amount_cents = min(amount_cents, listing["price_cents"])  # never pay more than buy-now
@@ -186,15 +194,42 @@ def bid(conn: sqlite3.Connection, listing: sqlite3.Row, bidder: str, amount_cent
     return out
 
 
+def open_auction(conn: sqlite3.Connection, listing_id: str, hint: dict[str, Any] | None) -> bool:
+    """Set a listing's Keenable base and start its first round. False if there is still no estimate."""
+    base, basis, benchmark = base_from_hint(hint)
+    if base is None:
+        conn.execute("UPDATE listings SET base_price_basis = 'pending' WHERE id = ?", (listing_id,))
+        return False
+    conn.execute("UPDATE listings SET base_price_cents = ?, base_price_basis = ?, benchmark = ?, ends_at = ? WHERE id = ?",
+                 (base, basis, benchmark_json(benchmark), _at(auction_seconds()), listing_id))
+    row = conn.execute("SELECT seller, title FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    event(conn, "auction.opened", row["seller"], {"listing_id": listing_id, "title": row["title"],
+                                                  "base_price_cents": base, "base_price_basis": basis})
+    return True
+
+
+_last_try: dict[str, float] = {}
+
+
+def open_pending(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any] | None]) -> int:
+    """Retry Keenable for listings still waiting for a starting price (Keenable was down, or seeded
+    listings). Each listing is retried at most every PENDING_RETRY_SECONDS. Searches run outside the lock."""
+    opened = 0
+    rows = db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NULL")
+    for listing in rows:
+        if time.monotonic() - _last_try.get(listing["id"], -1e9) < pending_retry_seconds():
+            continue
+        _last_try[listing["id"]] = time.monotonic()
+        hint = estimate(listing)
+        with db.tx() as conn:
+            opened += open_auction(conn, listing["id"], hint)
+    return opened
+
+
 def close_due(db: Database) -> int:
-    """Close every round whose time is up; start auctions on listings that have none yet."""
+    """Close every round whose time is up."""
     closed = 0
     with db.tx() as conn:
-        for listing in conn.execute("SELECT * FROM listings WHERE active = 1 AND ends_at IS NULL").fetchall():
-            base, basis, _ = base_from_hint(None, listing["price_cents"])
-            conn.execute("UPDATE listings SET base_price_cents = COALESCE(base_price_cents, ?),"
-                         " base_price_basis = COALESCE(base_price_basis, ?), ends_at = ? WHERE id = ?",
-                         (base, basis, _at(auction_seconds()), listing["id"]))
         for listing in conn.execute("SELECT * FROM listings WHERE active = 1 AND ends_at <= ?", (now(),)).fetchall():
             close_round(conn, listing)
             closed += 1
@@ -212,16 +247,18 @@ def benchmark_json(benchmark: dict[str, Any] | None) -> str | None:
     return json.dumps(benchmark) if benchmark else None
 
 
-def start_closer(get_db: Any, interval: float = 2.0) -> threading.Event:
-    """Close finished rounds in the background, so auctions end even when nobody is calling the API."""
+def start_closer(get_db: Any, estimate: Callable[[sqlite3.Row], dict[str, Any] | None],
+                 interval: float = 2.0) -> threading.Event:
+    """In the background: close finished rounds on time, and open auctions still waiting for Keenable."""
     stop = threading.Event()
 
     def loop() -> None:
         while not stop.wait(interval):
             try:
                 close_due(get_db())
+                open_pending(get_db(), estimate)
             except Exception:
-                log.exception("closing auctions failed")
+                log.exception("auction housekeeping failed")
 
     threading.Thread(target=loop, name="auction-closer", daemon=True).start()
     return stop

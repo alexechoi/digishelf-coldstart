@@ -36,6 +36,9 @@ _AMOUNT = re.compile(r"([$€£])\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(
 _HOURLY = re.compile(r"^\s*(?:usd|eur)?\s*(?:/\s*h(?:ou)?r|per\s+hour|an\s+hour|hourly|/\s*hour)", re.I)
 _RANGE_TAIL = re.compile(r"^\s*(?:-|–|—|to)\s*[$€£]?\s?\d[\d,]*(?:\.\d+)?\s?[kK]?", re.I)
 
+_STOP = {"a", "an", "and", "the", "for", "of", "to", "in", "on", "with", "your", "my", "our", "by", "from", "at", "or",
+         "any", "small", "quick", "simple", "custom", "pro", "professional", "expert", "high", "quality", "fast"}
+
 SearchFn = Callable[[str], list[dict[str, str]]]  # query -> [{title, url, snippet}]
 
 
@@ -131,6 +134,23 @@ class Pricer:
         self.search = search or keenable_search
         self.factor = float(os.getenv("AGENT_PRICE_FACTOR", "0.05"))
         self.ttl = timedelta(hours=float(os.getenv("PRICING_CACHE_HOURS", "24")))
+
+    def floor_hint(self, title: str, kind: str = "", tags: list[str] | None = None) -> dict[str, Any] | None:
+        """A Keenable benchmark for an auction's starting price, trying broader searches until one has
+        prices: the title, its key words, the tags, then the kind of work. None if every search fails."""
+        words = [w for w in re.findall(r"[a-z0-9+#]+", title.lower()) if w not in _STOP and len(w) > 1]
+        queries = [title, " ".join(words[:4]), " ".join(words[:2]), " ".join((tags or [])[:3]),
+                   f"{kind} {words[0]}" if words else "", f"freelance {kind or 'project'} work"]
+        tried: list[str] = []
+        for q in queries:
+            q = " ".join(q.split())
+            if len(q) < 2 or q in tried:
+                continue
+            tried.append(q)
+            hint = self.hint(q)
+            if hint.get("source") == "keenable":
+                return {**hint, "matched_q": q, "tried": tried}
+        return None
 
     def hint(self, q: str) -> dict[str, Any]:
         key = " ".join(q.lower().split())

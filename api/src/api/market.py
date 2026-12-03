@@ -304,19 +304,21 @@ def get_listing(listing_id: str, db: Db) -> dict[str, Any]:
 @router.post("/listings", status_code=201, tags=["listings"])
 def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
     """Create a listing and open its auction. price_cents is the buy-now price; the starting (base) price
-    comes from a Keenable web benchmark of the title, stored with its evidence."""
+    is Keenable's web estimate for this work, stored with its evidence. If Keenable can't be reached the
+    auction is "pending" (no bids yet) and opens as soon as an estimate arrives."""
     try:
-        hint = get_pricer(db).hint(body.title)
-    except Exception:  # pricing is best effort; the seller's price is the fallback base
+        hint = get_pricer(db).floor_hint(body.title, body.kind, body.tags)
+    except Exception:
         hint = None
-    base, basis, benchmark = auctions.base_from_hint(hint, body.price_cents)
+    base, basis, benchmark = auctions.base_from_hint(hint)
     listing_id = new_id("lst")
     with db.tx() as conn:
         conn.execute(
             "INSERT INTO listings (id, seller, title, description, kind, price_cents, tags, delivery, benchmark,"
             " base_price_cents, base_price_basis, round, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
             (listing_id, handle, body.title, body.description, body.kind, body.price_cents, json.dumps(body.tags),
-             body.delivery, auctions.benchmark_json(benchmark), base, basis, auctions._at(auctions.auction_seconds()), now()),
+             body.delivery, auctions.benchmark_json(benchmark), base, basis,
+             auctions._at(auctions.auction_seconds()) if base is not None else None, now()),
         )
         row = get_listing_row(conn, listing_id)
         event(conn, "listing.created", handle, {"listing_id": listing_id, "title": body.title, "kind": body.kind,
@@ -476,6 +478,8 @@ def place_bid(listing_id: str, body: BidIn, handle: Me, db: Db) -> dict[str, Any
             result = auctions.bid(conn, listing, handle, body.amount_cents)
         except PermissionError as exc:
             raise HTTPException(402, str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         return {**result, "auction": auctions.state(conn, get_listing_row(conn, listing_id))}
@@ -541,6 +545,11 @@ def get_pricer(db: Db) -> Pricer:
     if _pricer is None or _pricer.db is not db:
         _pricer = Pricer(db)
     return _pricer
+
+
+def estimate_floor(listing: sqlite3.Row) -> dict[str, Any] | None:
+    """Keenable estimate for a listing that is waiting for its starting price."""
+    return get_pricer(get_db()).floor_hint(listing["title"], listing["kind"], json.loads(listing["tags"]))
 
 
 @router.get("/pricing/hint", tags=["pricing"])

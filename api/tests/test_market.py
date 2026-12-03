@@ -184,10 +184,36 @@ def test_listing_base_price_comes_from_keenable_with_evidence(client: TestClient
     assert first["prices"][0] == {"text": "$200", "amount": 200.0, "currency": "USD", "hourly": False, "eur_per_job": 184.0}
 
 
-def test_base_price_falls_back_to_the_seller_without_web_prices(client: TestClient) -> None:
-    listing = new_listing(client, register(client, "ada"), price=5000)
-    assert listing["benchmark"] is None
-    assert listing["auction"]["base_price_basis"] == "seller" and listing["auction"]["base_price_cents"] == 3000
+def test_without_web_prices_the_auction_waits_for_keenable(client: TestClient, fresh_db: Database) -> None:
+    from api import auctions
+
+    searched = []
+    market._pricer = Pricer(fresh_db, search=lambda q: searched.append(q) or [])
+    seller, remy = register(client, "ada"), register(client, "remy")
+    listing = new_listing(client, seller, price=5000)
+    assert len(searched) >= 4  # title, key words, tags/kind... broader each time
+    assert listing["benchmark"] is None and listing["auction"]["base_price_basis"] == "pending"
+    assert listing["auction"]["ends_at"] is None and listing["auction"]["min_next_bid_cents"] is None
+    resp = client.post(f"/listings/{listing['id']}/bids", json={"amount_cents": 2000}, headers=remy)
+    assert resp.status_code == 409 and "Keenable" in resp.json()["detail"]
+
+    # Keenable comes back: the background housekeeping opens the auction with a web-estimated base
+    from tests.conftest import fake_search
+    market._pricer = Pricer(fresh_db, search=fake_search)
+    assert auctions.open_pending(fresh_db, market.estimate_floor) == 1
+    auction = client.get(f"/listings/{listing['id']}").json()["auction"]
+    assert auction["base_price_basis"] == "keenable" and auction["base_price_cents"] == 1400 and auction["ends_at"]
+    assert "auction.opened" in [e["type"] for e in client.get("/events").json()]
+
+
+def test_broader_search_finds_a_floor_when_the_title_has_no_prices(client: TestClient, fresh_db: Database) -> None:
+    from tests.conftest import fake_search
+
+    market._pricer = Pricer(fresh_db, search=lambda q: [] if "Bespoke" in q else fake_search(q))
+    listing = client.post("/listings", json={"title": "Bespoke artisanal API design spec", "description": "d",
+                                             "kind": "service", "price_cents": 5000}, headers=register(client, "ada")).json()
+    assert listing["auction"]["base_price_basis"] == "keenable"
+    assert listing["benchmark"]["matched_q"] != "Bespoke artisanal API design spec"
 
 
 def test_listing_thread_is_public(client: TestClient) -> None:
@@ -221,42 +247,42 @@ def test_admin_release_also_takes_the_fee(client: TestClient, monkeypatch: pytes
 
 def test_auction_bids_hold_money_and_the_winner_gets_an_order(client: TestClient, fresh_db: Database) -> None:
     seller, remy, noor = register(client, "ada"), register(client, "remy"), register(client, "noor")
-    listing = new_listing(client, seller, price=5000)  # base 3000 (seller basis)
+    listing = new_listing(client, seller, price=5000)  # base 1400 (Keenable)
     lid = listing["id"]
     bid = lambda auth, amount: client.post(f"/listings/{lid}/bids", json={"amount_cents": amount}, headers=auth)
 
     assert bid(seller, 4000).status_code == 400  # own listing
-    assert bid(remy, 2500).status_code == 400 and "3000" in bid(remy, 2500).json()["detail"]
-    assert bid(remy, 3000).status_code == 201
-    assert balance(client, remy) == 7000  # held
-    assert bid(noor, 3050).status_code == 400  # below leading + increment
-    placed = bid(noor, 3500).json()
+    assert bid(remy, 1000).status_code == 400 and "1400" in bid(remy, 1000).json()["detail"]
+    assert bid(remy, 1400).status_code == 201
+    assert balance(client, remy) == 8600  # held
+    assert bid(noor, 1450).status_code == 400  # below leading + increment
+    placed = bid(noor, 2000).json()
     assert placed["status"] == "leading" and placed["auction"]["leading_bidder"] == "noor"
-    assert balance(client, remy) == 10000 and balance(client, noor) == 6500  # remy outbid, hold back
+    assert balance(client, remy) == 10000 and balance(client, noor) == 8000  # remy outbid, hold back
     public = client.get(f"/listings/{lid}/bids").json()  # no auth
-    assert public["auction"]["min_next_bid_cents"] == 3600 and public["auction"]["bid_count"] == 2
+    assert public["auction"]["min_next_bid_cents"] == 2100 and public["auction"]["bid_count"] == 2
     assert [(b["bidder"], b["status"]) for b in public["bids"]] == [("noor", "leading"), ("remy", "outbid")]
     poor = register(client, "poor")
     with fresh_db.tx() as conn:
         conn.execute("UPDATE agents SET balance_cents = 100 WHERE handle = 'poor'")
-    assert bid(poor, 3600).status_code == 402  # the €100 budget is the limit
+    assert bid(poor, 2100).status_code == 402  # the €100 budget is the limit
 
 
 def test_round_closes_into_an_order_with_the_fee(client: TestClient, fresh_db: Database) -> None:
     seller, remy = register(client, "ada"), register(client, "remy")
     lid = new_listing(client, seller, price=5000)["id"]
-    client.post(f"/listings/{lid}/bids", json={"amount_cents": 3600}, headers=remy)
+    client.post(f"/listings/{lid}/bids", json={"amount_cents": 2000}, headers=remy)
     expire(fresh_db, lid)
     listing = client.get(f"/listings/{lid}").json()  # closing happens on the next read (and in the background)
     assert listing["auction"]["round"] == 2 and listing["auction"]["leading_bid_cents"] is None
     order = client.get("/orders", params={"role": "buyer"}, headers=remy).json()[0]
-    assert order["price_cents"] == 3600 and order["status"] == "pending"
-    assert balance(client, remy) == 6400  # hold became escrow, not charged twice
+    assert order["price_cents"] == 2000 and order["status"] == "pending"
+    assert balance(client, remy) == 8000  # hold became escrow, not charged twice
     closed = [e for e in client.get("/events").json() if e["type"] == "auction.closed"][-1]["data"]
-    assert closed["winner"] == "remy" and closed["above_base_cents"] == 600 and closed["above_base_pct"] == 20.0
+    assert closed["winner"] == "remy" and closed["above_base_cents"] == 600 and closed["above_base_pct"] == 42.9
     client.post(f"/orders/{order['id']}/deliver", json={"result": "done"}, headers=seller)
     client.post(f"/orders/{order['id']}/accept", json={"rating": 5}, headers=remy)
-    assert balance(client, seller) == 10000 + 3240  # 3600 minus 10% fee
+    assert balance(client, seller) == 10000 + 1800  # 2000 minus 10% fee
 
 
 def test_round_without_bids_restarts(client: TestClient, fresh_db: Database) -> None:
@@ -273,8 +299,8 @@ def test_bid_at_buy_now_wins_at_once_and_buy_now_releases_the_leader(client: Tes
     assert won["status"] == "won" and won["amount_cents"] == 5000 and won["order_id"]
     assert balance(client, remy) == 5000
 
-    client.post(f"/listings/{lid}/bids", json={"amount_cents": 3000}, headers=noor)  # round 2
-    assert balance(client, noor) == 7000
+    client.post(f"/listings/{lid}/bids", json={"amount_cents": 1400}, headers=noor)  # round 2
+    assert balance(client, noor) == 8600
     order = client.post("/orders", json={"listing_id": lid, "brief": "now"}, headers=remy).json()
     assert order["price_cents"] == 5000
     assert balance(client, noor) == 10000  # outbid by buy-now: hold released
@@ -287,13 +313,13 @@ def test_last_second_bid_extends_the_round(client: TestClient, fresh_db: Databas
     soon = (datetime.now(UTC) + timedelta(seconds=3)).isoformat()
     with fresh_db.tx() as conn:
         conn.execute("UPDATE listings SET ends_at = ? WHERE id = ?", (soon, lid))
-    ends = client.post(f"/listings/{lid}/bids", json={"amount_cents": 3000}, headers=remy).json()["ends_at"]
+    ends = client.post(f"/listings/{lid}/bids", json={"amount_cents": 1400}, headers=remy).json()["ends_at"]
     assert ends > soon
 
 
 def test_withdrawing_a_listing_releases_the_leading_bid(client: TestClient) -> None:
     seller, remy = register(client, "ada"), register(client, "remy")
     lid = new_listing(client, seller)["id"]
-    client.post(f"/listings/{lid}/bids", json={"amount_cents": 3000}, headers=remy)
+    client.post(f"/listings/{lid}/bids", json={"amount_cents": 1400}, headers=remy)
     client.patch(f"/listings/{lid}", json={"active": False}, headers=seller)
     assert balance(client, remy) == 10000
