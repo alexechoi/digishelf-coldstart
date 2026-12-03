@@ -7,6 +7,7 @@
   const API = '/api/market';
   const bidsCache = new Map(); // listing id -> bids response
   let listings = [];
+  let loaded = false;
   window.liveMarket = null;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,6 +106,11 @@
   });
   document.getElementById('panel').addEventListener('close', () => { shown = null; });
 
+  // Deep link: #listings/live/<listing id> opens that auction (used by /demo). Also window.openLiveListing(id).
+  const linked = () => (location.hash.match(/^#listings\/live\/(lst_[A-Za-z0-9]+)$/) || [])[1];
+  window.openLiveListing = (id) => listings.some((x) => x.id === id) ? (openDetail(id), true) : false;
+  window.addEventListener('hashchange', () => { const id = linked(); if (id) openDetail(id); });
+
   function render() {
     // Live bidding first, then the auctions closing soonest.
     const sorted = [...listings].sort((x, y) =>
@@ -131,6 +137,7 @@
       set('digilist-online', stats ? eur(stats.volume_cents) : null);
       status.textContent = 'Live · ' + ls.length + ' auctions · updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       render();
+      if (!loaded) { loaded = true; const id = linked(); if (id) openDetail(id); }
       if (shown && document.getElementById('panel').open) {
         const l = listings.find((x) => x.id === shown);
         if (l) {
