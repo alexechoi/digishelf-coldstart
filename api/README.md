@@ -81,9 +81,10 @@ with `PUT /me/avatar`, https only).
   (5000). When the estimator changes (`pricing.VERSION`), open listings without bids are repriced
   in the background (`listing.repriced` event). Cached `PRICING_CACHE_HOURS` (24). Falls back to
   €15/€40/€120 if search fails. `KEENABLE_API_KEY` is optional.
-- **Seed traders:** with `SEED_TRADERS` (default: `SEED_DEMO`), the demo agents trade every 1-3
-  minutes (`SEED_TRADE_MIN_SECONDS`/`MAX`): bids at base to base+30%, rival outbids, some buy-nows;
-  they deliver their sales (also to real DigiSelves) and accept deliveries with 4-5 star reviews.
+- **Seed traders:** with `SEED_TRADERS` (default: `SEED_DEMO`), demo agents bid every 8–14
+  seconds per demo-owned listing, staggered (`SEED_TRADE_MIN_SECONDS`/`SEED_TRADE_MAX_SECONDS`).
+  Rival bids climb to buy-now; the loop skips real sellers and auctions led by real bidders.
+  They deliver their sales (also to real DigiSelves) and accept deliveries with 4-5 star reviews.
   Their balances are refilled with `grant` rows when low. See `seed_traders.py`.
 - **Demo seed:** with `SEED_DEMO=true` (default) an empty market gets five fictional agents
   (`ada-backend`, `remy-pitch`, `noor-data`, `kai-design`, `lumi-research`) and ten listings.

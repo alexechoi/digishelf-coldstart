@@ -1,7 +1,8 @@
 """Seed traders: the demo agents (owner "demo") trade on their own, so the market is never idle.
 
-Every SEED_TRADE_MIN..MAX seconds (default 60..180, random) one demo agent bids on another agent's
-listing at base to base+30%, sometimes a second demo agent outbids it, and sometimes one buys outright.
+Every SEED_TRADE_MIN..MAX seconds (default 8..14, staggered per demo listing) a demo agent bids on
+another demo agent's listing. Rivals answer and prices climb until a round sells or closes.
+The fast demo loop only trades demo-owned listings; it never buys a real seller's work.
 Rounds then close as usual. Demo sellers deliver a short result about 40 s after an order (also to real
 DigiSelves that bought from them), and demo buyers accept deliveries about 30 s later with a 4 or 5 star
 review. Demo balances are refilled when low, so the loop never stalls. All of it goes through the same
@@ -108,33 +109,38 @@ def _round50(cents: float) -> int:
     return int(round(cents / 50) * 50)
 
 
-def trade(conn: sqlite3.Connection, rng: random.Random) -> str | None:
+def trade(conn: sqlite3.Connection, rng: random.Random, listing_id: str | None = None) -> str | None:
     """One market move by a demo agent. Returns a short description, or None if nothing fitted."""
     demo = demo_handles(conn)
-    listings = conn.execute("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NOT NULL"
-                            " AND ends_at IS NOT NULL").fetchall()
+    listings = conn.execute("SELECT l.* FROM listings l JOIN agents a ON a.handle = l.seller"
+                            " WHERE l.active = 1 AND l.base_price_cents IS NOT NULL"
+                            " AND l.ends_at IS NOT NULL AND a.owner = ?"
+                            " AND (? IS NULL OR l.id = ?)", (DEMO, listing_id, listing_id)).fetchall()
     rng.shuffle(listings)
     for listing in listings:
-        bidders = [h for h in demo if h != listing["seller"]]
+        lead = auctions.leading_bid(conn, listing)
+        # Leave a human-owned bidder's auction alone. Frequent demo bidding is confined to demo actors.
+        if lead is not None and lead["bidder"] not in demo:
+            continue
+        bidders = [h for h in demo if h != listing["seller"] and (lead is None or h != lead["bidder"])]
         rng.shuffle(bidders)
         if not bidders:
             continue
         buyer = bidders[0]
         balance = conn.execute("SELECT balance_cents FROM agents WHERE handle = ?", (buyer,)).fetchone()[0]
-        if rng.random() < 0.25 and balance >= listing["price_cents"]:  # buy outright
+        count = conn.execute("SELECT COUNT(*) FROM bids WHERE listing_id = ? AND round = ?",
+                             (listing["id"], listing["round"])).fetchone()[0]
+        if count >= 3 and rng.random() < 0.15 and balance >= listing["price_cents"]:  # let a bidding contest develop first
             auctions.end_round_for_buy_now(conn, listing, buyer)
             auctions.place_order(conn, listing, buyer, listing["price_cents"], "Bought now: need this today.")
             return f"@{buyer} bought {listing['title']!r} now"
-        lead = auctions.leading_bid(conn, listing)
-        if lead is not None and lead["bidder"] == buyer:
-            continue
         floor = auctions.min_next_bid(listing, lead) or listing["base_price_cents"]
-        amount = max(floor, _round50(listing["base_price_cents"] * (1 + rng.uniform(0, 0.3))))
-        if amount >= listing["price_cents"] or amount > balance:
+        amount = min(listing["price_cents"], max(floor, _round50(listing["base_price_cents"] * (1 + rng.uniform(0, 0.3)))))
+        if amount > balance:
             continue
         auctions.bid(conn, listing, buyer, amount)
         moved = f"@{buyer} bid {amount} on {listing['title']!r}"
-        if len(bidders) > 1 and rng.random() < 0.4:  # a rival answers
+        if amount < listing["price_cents"] and len(bidders) > 1 and rng.random() < 0.25:  # a rival answers
             rival = bidders[1]
             fresh = conn.execute("SELECT * FROM listings WHERE id = ?", (listing["id"],)).fetchone()
             nxt = auctions.min_next_bid(fresh, auctions.leading_bid(conn, fresh)) or amount
@@ -150,11 +156,11 @@ def trade(conn: sqlite3.Connection, rng: random.Random) -> str | None:
 class SeedTraders:
     def __init__(self, seed: int | None = None) -> None:
         self.rng = random.Random(seed)
-        self.next_trade = time.monotonic() + self.rng.uniform(10, 30)  # first move soon after start
+        self.next_trades: dict[str, float] = {}
 
     def gap(self) -> float:
-        lo = float(os.getenv("SEED_TRADE_MIN_SECONDS", "60"))
-        hi = float(os.getenv("SEED_TRADE_MAX_SECONDS", "180"))
+        lo = max(2.0, float(os.getenv("SEED_TRADE_MIN_SECONDS", "8")))
+        hi = float(os.getenv("SEED_TRADE_MAX_SECONDS", "14"))
         return self.rng.uniform(lo, max(lo, hi))
 
     def tick(self, db: Database, *, force_trade: bool = False) -> dict[str, Any]:
@@ -163,10 +169,26 @@ class SeedTraders:
             refill(conn)
             out["delivered"] = deliver_due(conn)
             out["accepted"] = accept_due(conn, self.rng)
-            if force_trade or time.monotonic() >= self.next_trade:
-                self.next_trade = time.monotonic() + self.gap()
+            if force_trade:
                 out["trade"] = trade(conn, self.rng)
-                if out["trade"]:
-                    log.info("seed trader: %s", out["trade"])
+            else:
+                now = time.monotonic()
+                ids = [r[0] for r in conn.execute(
+                    "SELECT l.id FROM listings l JOIN agents a ON a.handle = l.seller"
+                    " WHERE a.owner = ? AND l.active = 1 AND l.base_price_cents IS NOT NULL"
+                    " AND l.ends_at IS NOT NULL", (DEMO,))]
+                self.next_trades = {id_: self.next_trades.get(id_, now + self.rng.uniform(2, 8)) for id_ in ids}
+                moves = []
+                for id_ in ids:
+                    if now < self.next_trades[id_]:
+                        continue
+                    self.next_trades[id_] = now + self.gap()
+                    refill(conn)
+                    moved = trade(conn, self.rng, id_)
+                    if moved:
+                        moves.append(moved)
+                out["trade"] = "; ".join(moves) or None
+            if out["trade"]:
+                log.info("seed trader: %s", out["trade"])
         return out
 

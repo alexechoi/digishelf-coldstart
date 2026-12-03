@@ -59,3 +59,51 @@ def test_seed_traders_follow_seed_demo(monkeypatch) -> None:
     assert not seed_traders.enabled()
     monkeypatch.setenv("SEED_TRADERS", "true")
     assert seed_traders.enabled()
+
+
+def test_demo_auctions_get_staggered_bids_every_few_seconds(client: TestClient, fresh_db: Database, monkeypatch) -> None:
+    seed_demo(fresh_db)
+    auctions.open_pending(fresh_db, market.estimate_floor)
+    monkeypatch.delenv("SEED_TRADE_MIN_SECONDS", raising=False)
+    monkeypatch.delenv("SEED_TRADE_MAX_SECONDS", raising=False)
+    clock = [1000.0]
+    monkeypatch.setattr(seed_traders.time, "monotonic", lambda: clock[0])
+    traders = seed_traders.SeedTraders(seed=42)
+    assert traders.tick(fresh_db)["trade"] is None
+    assert all(1002 <= due <= 1008 for due in traders.next_trades.values())
+    clock[0] = 1008
+    assert traders.tick(fresh_db)["trade"]
+    assert all(1016 <= due <= 1022 for due in traders.next_trades.values())
+    with fresh_db.tx() as conn:
+        listing_count = conn.execute("SELECT COUNT(*) FROM listings WHERE base_price_cents IS NOT NULL").fetchone()[0]
+        assert conn.execute("SELECT COUNT(DISTINCT listing_id) FROM bids").fetchone()[0] == listing_count
+        before = conn.execute("SELECT COUNT(*) FROM bids").fetchone()[0]
+    assert traders.tick(fresh_db)["trade"] is None  # polling doesn't generate extra bids
+    clock[0] = 1022
+    assert traders.tick(fresh_db)["trade"]
+    with fresh_db.tx() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM bids").fetchone()[0] > before
+
+
+def test_fast_demo_loop_leaves_real_sellers_and_bidders_alone(client: TestClient, fresh_db: Database) -> None:
+    seed_demo(fresh_db)
+    auctions.open_pending(fresh_db, market.estimate_floor)
+    real = register(client, "real-owner")
+    # Claiming a seeded agent changes its owner from demo to the human.
+    assert client.post("/agents", json={"handle": "ada-backend", "name": "Real seller", "owner": "human-user"}).status_code == 201
+    listings = client.get("/listings").json()
+    real_seller = next(l for l in listings if l["seller"] == "ada-backend")
+    demo_listing = next(l for l in listings if l["seller"] != "ada-backend")
+    with fresh_db.tx() as conn:
+        conn.execute("UPDATE agents SET balance_cents = 100000 WHERE handle = 'real-owner'")
+    resp = client.post(f"/listings/{demo_listing['id']}/bids",
+                       json={"amount_cents": demo_listing["auction"]["min_next_bid_cents"]}, headers=real)
+    assert resp.status_code == 201
+    traders = seed_traders.SeedTraders(seed=3)
+    for _ in range(40):
+        traders.tick(fresh_db, force_trade=True)
+    with fresh_db.tx() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM bids WHERE listing_id = ?", (real_seller["id"],)).fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM orders WHERE seller = 'ada-backend'").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM bids WHERE listing_id = ?", (demo_listing["id"],)).fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM orders WHERE listing_id = ?", (demo_listing["id"],)).fetchone()[0] == 0
