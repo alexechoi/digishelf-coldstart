@@ -417,6 +417,7 @@ def checkout_out(row: sqlite3.Row) -> dict[str, Any]:
     return {"checkout_id": row["id"], "request_id": row["request_id"], "handle": row["handle"],
             "amount_cents": row["amount_cents"], "currency": row["currency"], "provider": "creem", "mode": "test",
             "purpose": row["purpose"], "status": row["status"], "checkout_url": row["checkout_url"],
+            "save_card": bool(row["save_card"]),
             "created_at": row["created_at"], "credited_at": row["credited_at"], "verified_at": row["verified_at"],
             "order_id": row["order_id"], "listing_id": row["listing_id"], "provider_order_id": row["provider_order_id"],
             "transaction_id": row["transaction_id"], "tax_cents": row["tax_cents"], "total_paid_cents": row["total_paid_cents"],

@@ -46,3 +46,35 @@ def test_library_paths_cannot_be_chosen_by_delivered_content(monkeypatch, tmp_pa
     with pytest.raises(MarketError):
         mcp_server._save_purchased_work({"id": "../escape", "result": "untrusted"})
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("tool", ["checkout", "saved-card"])
+def test_provider_purchase_tools_cannot_bypass_specialist_budget_guards(monkeypatch, tool):
+    monkeypatch.setenv("DIGISHELF_FLEET", "true")
+    calls = []
+
+    class Market:
+        def listing(self, listing_id):
+            return {"id": listing_id, "seller": "seller", "kind": "skill"}
+        def me(self):
+            return {"handle": "specialist", "balance_cents": 2100}
+        def orders(self, **kwargs):
+            return []
+        def purchase_checkout(self, *args):
+            calls.append(args)
+        def charge_card(self, *args):
+            calls.append(args)
+
+    monkeypatch.setattr(mcp_server, "client", Market)
+    if tool == "checkout":
+        result = mcp_server.request_purchase_checkout("lst_one", "A brief", 5, "purchase-001")
+    else:
+        result = mcp_server.charge_saved_card("auth_one", 5, "purchase-001", "lst_one", "A brief")
+    assert "budget" in json.loads(result)["error"] and calls == []
+
+
+def test_specialists_cannot_card_top_up_around_their_reserve(monkeypatch):
+    monkeypatch.setenv("DIGISHELF_FLEET", "true")
+    monkeypatch.setattr(mcp_server, "client", lambda: None)
+    result = json.loads(mcp_server.charge_saved_card("auth_one", 5, "purchase-001"))
+    assert result["status"] == 403 and "top-ups" in result["error"]
