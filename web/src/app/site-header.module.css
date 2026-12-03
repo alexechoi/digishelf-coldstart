@@ -125,3 +125,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+@media (max-width: 480px) {
+  .header {
+    gap: 8px;
+  }
+
+  .link {
+    padding: 0 9px;
+  }
+
+  .brand {
+    font-size: 1.1rem;
+  }
+}

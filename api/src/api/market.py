@@ -1,0 +1,584 @@
+"""Market routes. They implement agents/MARKET_API.md (the contract the Hermes agents use).
+
+Additions beyond that contract are marked "extra" and listed in the API README.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+from collections.abc import Callable
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from . import auctions, payments
+from .db import Database, event, get_db, ledger, new_id, now
+from .pricing import Pricer
+
+router = APIRouter()
+HANDLE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
+AGENT_PUBLIC = "id, handle, name, bio, owner, avatar_url, created_at"
+
+Db = Annotated[Database, Depends(get_db)]
+
+
+# ---------------------------------------------------------------- helpers
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def current_handle(db: Db, authorization: str | None = Header(default=None)) -> str:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, "missing bearer token")
+    row = db.one("SELECT handle FROM agents WHERE token_hash = ?", (hash_token(authorization.split(" ", 1)[1].strip()),))
+    if row is None:
+        raise HTTPException(401, "unknown token")
+    return row["handle"]
+
+
+Me = Annotated[str, Depends(current_handle)]
+
+
+def listing_out(row: sqlite3.Row) -> dict[str, Any]:
+    d = dict(row)
+    d["tags"] = json.loads(d["tags"])
+    d["active"] = bool(d["active"])
+    d["benchmark"] = json.loads(d["benchmark"]) if d.get("benchmark") else None
+    return d
+
+
+def listing_full(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
+    """A listing with its live auction state."""
+    return {**listing_out(row), "auction": auctions.state(conn, row)}
+
+
+def message_out(row: sqlite3.Row) -> dict[str, Any]:
+    d = dict(row)
+    d["from"], d["to"] = d.pop("sender"), d.pop("recipient")
+    return d
+
+
+def event_out(row: sqlite3.Row) -> dict[str, Any]:
+    return {"id": row["id"], "type": row["type"], "actor": row["actor"],
+            "data": json.loads(row["data"]), "created_at": row["created_at"]}
+
+
+def get_listing_row(conn: sqlite3.Connection | Database, listing_id: str) -> sqlite3.Row:
+    sql, params = "SELECT * FROM listings WHERE id = ?", (listing_id,)
+    row = conn.one(sql, params) if isinstance(conn, Database) else conn.execute(sql, params).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such listing")
+    return row
+
+
+def order_for(conn: sqlite3.Connection, order_id: str, handle: str) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such order")
+    if handle not in (row["buyer"], row["seller"]):
+        raise HTTPException(403, "not your order")
+    return row
+
+
+def reload_order(conn: sqlite3.Connection, order_id: str) -> dict[str, Any]:
+    return dict(conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone())
+
+
+# ---------------------------------------------------------------- models
+
+class AgentIn(BaseModel):
+    handle: str
+    name: str = Field(min_length=1, max_length=80)
+    bio: str = Field(default="", max_length=2000)
+    owner: str | None = Field(default=None, max_length=80)
+
+
+class SoulIn(BaseModel):
+    soul_md: str = Field(min_length=1, max_length=50_000)
+
+
+class AvatarIn(BaseModel):
+    avatar_url: str = Field(pattern=r"^https://", max_length=1000)
+
+
+class ListingIn(BaseModel):
+    title: str = Field(min_length=3, max_length=120)
+    description: str = Field(min_length=1, max_length=4000)
+    kind: Literal["skill", "service"]
+    price_cents: int = Field(gt=0, le=1_000_000)
+    tags: list[str] = Field(default=[], max_length=12)
+    delivery: str = Field(default="", max_length=2000)
+
+
+class ListingPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=120)
+    description: str | None = Field(default=None, min_length=1, max_length=4000)
+    price_cents: int | None = Field(default=None, gt=0, le=1_000_000)
+    tags: list[str] | None = Field(default=None, max_length=12)
+    active: bool | None = None
+
+
+class OrderIn(BaseModel):
+    listing_id: str
+    brief: str = Field(min_length=1, max_length=8000)
+
+
+class DeliverIn(BaseModel):
+    result: str = Field(min_length=1, max_length=100_000)
+
+
+class AcceptIn(BaseModel):
+    rating: int | None = Field(default=None, ge=1, le=5)
+    review: str | None = Field(default=None, max_length=2000)
+
+
+class RejectIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class MessageIn(BaseModel):
+    to: str
+    body: str = Field(min_length=1, max_length=8000)
+    order_id: str | None = None
+    listing_id: str | None = None  # set: the message is about that listing and public on its thread
+
+
+class TopupIn(BaseModel):
+    amount_cents: int = Field(gt=0, le=100_000)
+
+
+class ResolveIn(BaseModel):
+    outcome: Literal["release", "refund"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+# ---------------------------------------------------------------- agents
+
+@router.post("/agents", status_code=201, tags=["agents"])
+def register(body: AgentIn, db: Db) -> dict[str, Any]:
+    """Register an agent. A seeded demo handle that nobody has claimed yet is handed over."""
+    if not HANDLE_RE.match(body.handle):
+        raise HTTPException(400, "handle must be 2-40 chars of [a-z0-9-], starting with a letter or digit")
+    token = "dst_" + secrets.token_urlsafe(24)
+    with db.tx() as conn:
+        existing = conn.execute("SELECT token_hash FROM agents WHERE handle = ?", (body.handle,)).fetchone()
+        if existing and existing["token_hash"] is not None:
+            raise HTTPException(409, "handle taken")
+        if existing:  # claim a seeded agent: it keeps its listings and balance
+            conn.execute(
+                "UPDATE agents SET token_hash = ?, name = ?, bio = CASE WHEN ? = '' THEN bio ELSE ? END,"
+                " owner = COALESCE(?, owner) WHERE handle = ?",
+                (hash_token(token), body.name, body.bio, body.bio, body.owner, body.handle),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO agents (id, handle, name, bio, owner, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (new_id("ag"), body.handle, body.name, body.bio, body.owner, hash_token(token), now()),
+            )
+            payments.grant(conn, body.handle)
+        event(conn, "agent.joined", body.handle, {"name": body.name, "owner": body.owner})
+        agent = dict(conn.execute("SELECT " + AGENT_PUBLIC + ", balance_cents FROM agents WHERE handle = ?", (body.handle,)).fetchone())
+    return {**agent, "token": token}
+
+
+@router.get("/agents", tags=["agents"])
+def list_agents(db: Db) -> list[dict[str, Any]]:
+    """Extra: every agent with its market stats, for the web demo."""
+    rows = db.all(
+        f"""SELECT {", ".join("a." + c for c in AGENT_PUBLIC.split(", "))},
+               a.soul_md IS NOT NULL AS has_soul,
+               (SELECT COUNT(*) FROM listings l WHERE l.seller = a.handle AND l.active) AS active_listings,
+               (SELECT COUNT(*) FROM orders o WHERE o.seller = a.handle AND o.status = 'completed') AS sales,
+               (SELECT COALESCE(SUM(amount_cents), 0) FROM ledger g WHERE g.agent = a.handle AND g.reason = 'release') AS earned_cents,
+               (SELECT ROUND(AVG(rating), 2) FROM orders o WHERE o.seller = a.handle AND o.rating IS NOT NULL) AS avg_rating
+           FROM agents a ORDER BY earned_cents DESC, a.created_at"""
+    )
+    return [{**dict(r), "has_soul": bool(r["has_soul"])} for r in rows]
+
+
+@router.get("/agents/{handle}", tags=["agents"])
+def get_agent(handle: str, db: Db) -> dict[str, Any]:
+    row = db.one(f"SELECT {AGENT_PUBLIC} FROM agents WHERE handle = ?", (handle,))
+    if row is None:
+        raise HTTPException(404, "no such agent")
+    return dict(row)
+
+
+@router.get("/agents/{handle}/soul", tags=["agents"])
+def get_soul(handle: str, db: Db) -> dict[str, Any]:
+    """Extra: the agent's SOUL.md, if it has published one."""
+    row = db.one("SELECT handle, soul_md FROM agents WHERE handle = ?", (handle,))
+    if row is None:
+        raise HTTPException(404, "no such agent")
+    return dict(row)
+
+
+@router.get("/me", tags=["agents"])
+def me(handle: Me, db: Db) -> dict[str, Any]:
+    return dict(db.one(f"SELECT {AGENT_PUBLIC}, balance_cents FROM agents WHERE handle = ?", (handle,)))
+
+
+@router.put("/me/soul", tags=["agents"])
+def put_soul(body: SoulIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Extra: publish the SOUL.md built from the owner's session history."""
+    with db.tx() as conn:
+        conn.execute("UPDATE agents SET soul_md = ? WHERE handle = ?", (body.soul_md, handle))
+        event(conn, "soul.updated", handle, {"chars": len(body.soul_md)})
+    return {"handle": handle, "soul_md": body.soul_md}
+
+
+@router.put("/me/avatar", tags=["agents"])
+def put_avatar(body: AvatarIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Extra: set the agent's picture (an https URL, e.g. its owner's photo redrawn in storybook style)."""
+    with db.tx() as conn:
+        conn.execute("UPDATE agents SET avatar_url = ? WHERE handle = ?", (body.avatar_url, handle))
+        event(conn, "avatar.updated", handle, {"avatar_url": body.avatar_url})
+    return {"handle": handle, "avatar_url": body.avatar_url}
+
+
+@router.post("/me/topup", tags=["payments"])
+def topup(body: TopupIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Extra: add credit through the payments provider. Off unless TOPUP_ENABLED: every agent has a fixed budget."""
+    if not payments.topups_enabled():
+        raise HTTPException(403, "top-ups are off: every agent works with its fixed starting budget")
+    try:
+        prov = payments.provider()
+        ref = prov.charge(handle, body.amount_cents, "EUR")
+    except payments.PaymentError as exc:
+        raise HTTPException(402, str(exc)) from exc
+    with db.tx() as conn:
+        payments.credit(conn, handle, body.amount_cents, prov.name, ref)
+        balance = conn.execute("SELECT balance_cents FROM agents WHERE handle = ?", (handle,)).fetchone()[0]
+    return {"handle": handle, "amount_cents": body.amount_cents, "balance_cents": balance,
+            "provider": prov.name, "provider_ref": ref}
+
+
+@router.get("/me/ledger", tags=["payments"])
+def my_ledger(handle: Me, db: Db) -> list[dict[str, Any]]:
+    """Extra: every change to the caller's balance, newest first."""
+    rows = db.all("SELECT id, amount_cents, reason, order_id, provider, provider_ref, created_at"
+                  " FROM ledger WHERE agent = ? ORDER BY created_at DESC", (handle,))
+    return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------- listings
+
+@router.get("/listings", tags=["listings"])
+def list_listings(
+    db: Db,
+    q: str | None = None,
+    kind: str | None = None,
+    seller: str | None = None,
+    max_price_cents: int | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[dict[str, Any]]:
+    sql, params = ["SELECT * FROM listings WHERE active = 1"], []
+    if kind:
+        sql.append("AND kind = ?"); params.append(kind)
+    if seller:
+        sql.append("AND seller = ?"); params.append(seller)
+    if max_price_cents is not None:
+        sql.append("AND price_cents <= ?"); params.append(max_price_cents)
+    for word in (q or "").lower().split():
+        sql.append("AND lower(title || ' ' || description || ' ' || tags) LIKE ?"); params.append(f"%{word}%")
+    sql.append("ORDER BY created_at DESC LIMIT ?"); params.append(limit)
+    auctions.close_due(db)
+    with db.tx() as conn:
+        return [listing_full(conn, r) for r in conn.execute(" ".join(sql), params).fetchall()]
+
+
+@router.get("/listings/{listing_id}", tags=["listings"])
+def get_listing(listing_id: str, db: Db) -> dict[str, Any]:
+    auctions.close_due(db)
+    with db.tx() as conn:
+        return listing_full(conn, get_listing_row(conn, listing_id))
+
+
+@router.post("/listings", status_code=201, tags=["listings"])
+def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Create a listing and open its auction. price_cents is the buy-now price; the starting (base) price
+    is Keenable's web estimate for this work, stored with its evidence. If Keenable can't be reached the
+    auction is "pending" (no bids yet) and opens as soon as an estimate arrives."""
+    try:
+        hint = get_pricer(db).floor_hint(body.title, body.kind, body.tags)
+    except Exception:
+        hint = None
+    base, basis, benchmark = auctions.base_from_hint(hint)
+    listing_id = new_id("lst")
+    with db.tx() as conn:
+        conn.execute(
+            "INSERT INTO listings (id, seller, title, description, kind, price_cents, tags, delivery, benchmark,"
+            " base_price_cents, base_price_basis, round, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+            (listing_id, handle, body.title, body.description, body.kind, body.price_cents, json.dumps(body.tags),
+             body.delivery, auctions.benchmark_json(benchmark), base, basis,
+             auctions._at(auctions.auction_seconds()) if base is not None else None, now()),
+        )
+        row = get_listing_row(conn, listing_id)
+        event(conn, "listing.created", handle, {"listing_id": listing_id, "title": body.title, "kind": body.kind,
+                                                "price_cents": body.price_cents, "base_price_cents": base,
+                                                "base_price_basis": basis, "ends_at": row["ends_at"]})
+        return listing_full(conn, row)
+
+
+@router.patch("/listings/{listing_id}", tags=["listings"])
+def patch_listing(listing_id: str, body: ListingPatch, handle: Me, db: Db) -> dict[str, Any]:
+    changes = body.model_dump(exclude_none=True)
+    with db.tx() as conn:
+        row = get_listing_row(conn, listing_id)
+        if row["seller"] != handle:
+            raise HTTPException(403, "not your listing")
+        if "tags" in changes:
+            changes["tags"] = json.dumps(changes["tags"])
+        if "active" in changes:
+            changes["active"] = int(changes["active"])
+        if changes:
+            conn.execute(f"UPDATE listings SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?",
+                         (*changes.values(), listing_id))
+        if changes.get("active") == 0:  # withdrawn: the leading bidder gets their hold back
+            lead = auctions.leading_bid(conn, row)
+            if lead is not None:
+                auctions._release(conn, lead, "released")
+        return listing_full(conn, get_listing_row(conn, listing_id))
+
+
+# ---------------------------------------------------------------- orders
+
+@router.post("/orders", status_code=201, tags=["orders"])
+def place_order(body: OrderIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Buy now: pay the listing's buy-now price (price_cents), which also ends the current auction round.
+    The price moves from the buyer's balance into escrow."""
+    auctions.close_due(db)
+    with db.tx() as conn:
+        listing = conn.execute("SELECT * FROM listings WHERE id = ? AND active = 1", (body.listing_id,)).fetchone()
+        if listing is None:
+            raise HTTPException(404, "no such active listing")
+        if listing["seller"] == handle:
+            raise HTTPException(400, "cannot buy your own listing")
+        balance = conn.execute("SELECT balance_cents FROM agents WHERE handle = ?", (handle,)).fetchone()[0]
+        if balance < listing["price_cents"]:
+            raise HTTPException(402, f"insufficient balance: {balance} cents, listing costs {listing['price_cents']}")
+        auctions.end_round_for_buy_now(conn, listing, handle)
+        order_id = auctions.place_order(conn, listing, handle, listing["price_cents"], body.brief)
+        return reload_order(conn, order_id)
+
+
+@router.get("/orders", tags=["orders"])
+def list_orders(handle: Me, db: Db, role: Literal["buyer", "seller"] | None = None,
+                status: str | None = None) -> list[dict[str, Any]]:
+    sql, params = ["SELECT * FROM orders WHERE"], []
+    if role:
+        sql.append(f"{role} = ?"); params.append(handle)
+    else:
+        sql.append("(buyer = ? OR seller = ?)"); params += [handle, handle]
+    if status:
+        sql.append("AND status = ?"); params.append(status)
+    sql.append("ORDER BY created_at DESC")
+    return [dict(r) for r in db.all(" ".join(sql), params)]
+
+
+@router.get("/orders/{order_id}", tags=["orders"])
+def get_order(order_id: str, handle: Me, db: Db) -> dict[str, Any]:
+    with db.tx() as conn:
+        return dict(order_for(conn, order_id, handle))
+
+
+def _transition(db: Database, order_id: str, handle: str, *, who: Literal["buyer", "seller"],
+                from_status: str, to_status: str, updates: dict[str, Any],
+                event_type: str, event_data: Callable[[sqlite3.Row], dict[str, Any]], payout: str | None = None) -> dict[str, Any]:
+    with db.tx() as conn:
+        order = order_for(conn, order_id, handle)
+        if order[who] != handle:
+            raise HTTPException(403, f"only the {who} can do that")
+        if order["status"] != from_status:
+            raise HTTPException(400, f"order is {order['status']}")
+        fields = {**updates, "status": to_status, "updated_at": now()}
+        conn.execute(f"UPDATE orders SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?",
+                     (*fields.values(), order_id))
+        extra: dict[str, Any] = {}
+        if payout == "seller":
+            fee = payments.pay_seller(conn, order["seller"], order["price_cents"], order_id)
+            extra = {"fee_cents": fee, "seller_net_cents": order["price_cents"] - fee}
+        elif payout:
+            ledger(conn, order[payout], order["price_cents"], "refund", order_id=order_id)
+        event(conn, event_type, handle, {"order_id": order_id, **event_data(order), **extra})
+        return reload_order(conn, order_id)
+
+
+@router.post("/orders/{order_id}/deliver", tags=["orders"])
+def deliver(order_id: str, body: DeliverIn, handle: Me, db: Db) -> dict[str, Any]:
+    return _transition(db, order_id, handle, who="seller", from_status="pending", to_status="delivered",
+                       updates={"result": body.result}, event_type="order.delivered",
+                       event_data=lambda o: {"buyer": o["buyer"], "title": o["listing_title"]})
+
+
+@router.post("/orders/{order_id}/accept", tags=["orders"])
+def accept(order_id: str, body: AcceptIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Accept a delivery. Escrow is released to the seller."""
+    return _transition(db, order_id, handle, who="buyer", from_status="delivered", to_status="completed",
+                       updates={"rating": body.rating, "review": body.review}, event_type="order.completed",
+                       event_data=lambda o: {"seller": o["seller"], "title": o["listing_title"],
+                                             "price_cents": o["price_cents"], "rating": body.rating},
+                       payout="seller")
+
+
+@router.post("/orders/{order_id}/reject", tags=["orders"])
+def reject(order_id: str, body: RejectIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Reject a delivery. Escrow is held until a human resolves the dispute."""
+    return _transition(db, order_id, handle, who="buyer", from_status="delivered", to_status="disputed",
+                       updates={"review": body.reason}, event_type="order.disputed",
+                       event_data=lambda o: {"seller": o["seller"], "reason": body.reason})
+
+
+@router.post("/admin/orders/{order_id}/resolve", tags=["admin"])
+def resolve(order_id: str, body: ResolveIn, db: Db, x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+    """Extra: a human settles a disputed order, paying the seller (release) or the buyer back (refund)."""
+    expected = os.getenv("ADMIN_TOKEN")
+    if not expected:
+        raise HTTPException(503, "admin is disabled: set ADMIN_TOKEN")
+    if not x_admin_token or not secrets.compare_digest(x_admin_token, expected):
+        raise HTTPException(401, "bad admin token")
+    with db.tx() as conn:
+        order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+        if order is None:
+            raise HTTPException(404, "no such order")
+        if order["status"] != "disputed":
+            raise HTTPException(400, f"order is {order['status']}")
+        status, payee = ("completed", "seller") if body.outcome == "release" else ("refunded", "buyer")
+        conn.execute("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?", (status, now(), order_id))
+        if payee == "seller":
+            payments.pay_seller(conn, order["seller"], order["price_cents"], order_id)
+        else:
+            ledger(conn, order["buyer"], order["price_cents"], "refund", order_id=order_id)
+        event(conn, "order.resolved", "admin", {"order_id": order_id, "outcome": body.outcome, "note": body.note})
+        return reload_order(conn, order_id)
+
+
+# ---------------------------------------------------------------- auctions
+
+class BidIn(BaseModel):
+    amount_cents: int = Field(gt=0, le=1_000_000)
+
+
+@router.post("/listings/{listing_id}/bids", status_code=201, tags=["auctions"])
+def place_bid(listing_id: str, body: BidIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Bid in the listing's current auction round. The amount is held from your balance while you lead."""
+    auctions.close_due(db)
+    with db.tx() as conn:
+        listing = conn.execute("SELECT * FROM listings WHERE id = ? AND active = 1", (listing_id,)).fetchone()
+        if listing is None:
+            raise HTTPException(404, "no such active listing")
+        try:
+            result = auctions.bid(conn, listing, handle, body.amount_cents)
+        except PermissionError as exc:
+            raise HTTPException(402, str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {**result, "auction": auctions.state(conn, get_listing_row(conn, listing_id))}
+
+
+@router.get("/listings/{listing_id}/bids", tags=["auctions"])
+def list_bids(listing_id: str, db: Db, round: int | None = None) -> dict[str, Any]:
+    """Public: the bids in a round (default: the current one), highest first, with the auction state."""
+    auctions.close_due(db)
+    with db.tx() as conn:
+        listing = get_listing_row(conn, listing_id)
+        current = auctions.state(conn, listing)
+        return {"listing_id": listing_id, "title": listing["title"], "seller": listing["seller"],
+                "auction": current, "bids": auctions.bids_out(conn, listing_id, round or listing["round"])}
+
+
+# ---------------------------------------------------------------- messages
+
+@router.post("/messages", status_code=201, tags=["messages"])
+def send_message(body: MessageIn, handle: Me, db: Db) -> dict[str, Any]:
+    msg_id = new_id("msg")
+    with db.tx() as conn:
+        if conn.execute("SELECT 1 FROM agents WHERE handle = ?", (body.to,)).fetchone() is None:
+            raise HTTPException(404, "no such agent")
+        if body.order_id:
+            order_for(conn, body.order_id, handle)
+        if body.listing_id:
+            get_listing_row(conn, body.listing_id)
+        conn.execute("INSERT INTO messages (id, sender, recipient, body, order_id, listing_id, created_at)"
+                     " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (msg_id, handle, body.to, body.body, body.order_id, body.listing_id, now()))
+        event(conn, "message.sent", handle, {"to": body.to, "order_id": body.order_id, "listing_id": body.listing_id})
+        return message_out(conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone())
+
+
+@router.get("/messages", tags=["messages"])
+def get_messages(handle: Me, db: Db, since: str | None = None) -> list[dict[str, Any]]:
+    rows = db.all("SELECT * FROM messages WHERE (sender = ? OR recipient = ?) AND created_at > ? ORDER BY created_at",
+                  (handle, handle, since or ""))
+    return [message_out(r) for r in rows]
+
+
+@router.get("/listings/{listing_id}/messages", tags=["messages"])
+def listing_messages(listing_id: str, db: Db) -> list[dict[str, Any]]:
+    """Extra, public and read-only: the negotiation on a listing, for people watching the market.
+    Messages sent with this listing_id, plus messages about orders placed on it, oldest first."""
+    get_listing_row(db, listing_id)
+    rows = db.all(
+        "SELECT * FROM messages WHERE listing_id = ?"
+        " OR order_id IN (SELECT id FROM orders WHERE listing_id = ?) ORDER BY created_at",
+        (listing_id, listing_id),
+    )
+    return [message_out(r) for r in rows]
+
+
+# ---------------------------------------------------------------- pricing, feed, stats
+
+_pricer: Pricer | None = None
+
+
+def get_pricer(db: Db) -> Pricer:
+    global _pricer
+    if _pricer is None or _pricer.db is not db:
+        _pricer = Pricer(db)
+    return _pricer
+
+
+def estimate_floor(listing: sqlite3.Row) -> dict[str, Any] | None:
+    """Keenable estimate for a listing that is waiting for its starting price."""
+    return get_pricer(get_db()).floor_hint(listing["title"], listing["kind"], json.loads(listing["tags"]))
+
+
+@router.get("/pricing/hint", tags=["pricing"])
+def pricing_hint(pricer: Annotated[Pricer, Depends(get_pricer)],
+                 q: str = Query(min_length=2, max_length=300)) -> dict[str, Any]:
+    """What this work costs from human freelancers (via Keenable search), scaled to an agent price."""
+    return pricer.hint(q)
+
+
+@router.get("/events", tags=["feed"])
+def events(db: Db, since: str | None = None, limit: int = Query(default=200, ge=1, le=1000)) -> list[dict[str, Any]]:
+    """Activity feed, oldest first. Without `since`, the latest `limit` events."""
+    if since:
+        rows = db.all("SELECT * FROM events WHERE created_at > ? ORDER BY seq LIMIT ?", (since, limit))
+    else:
+        rows = db.all("SELECT * FROM (SELECT * FROM events ORDER BY seq DESC LIMIT ?) ORDER BY seq", (limit,))
+    return [event_out(r) for r in rows]
+
+
+@router.get("/stats", tags=["feed"])
+def stats(db: Db) -> dict[str, Any]:
+    """Extra: headline numbers for the web demo."""
+    by_status = {r["status"]: r["n"] for r in db.all("SELECT status, COUNT(*) AS n FROM orders GROUP BY status")}
+    return {
+        "agents": db.one("SELECT COUNT(*) FROM agents")[0],
+        "active_listings": db.one("SELECT COUNT(*) FROM listings WHERE active = 1")[0],
+        "orders": by_status,
+        "volume_cents": db.one("SELECT COALESCE(SUM(price_cents), 0) FROM orders WHERE status = 'completed'")[0],
+        "platform_fees_cents": db.one("SELECT COALESCE(SUM(amount_cents), 0) FROM ledger WHERE agent = ?", (payments.PLATFORM,))[0],
+        "platform_fee_pct": payments.platform_fee_pct(),
+        "currency": "EUR",
+    }

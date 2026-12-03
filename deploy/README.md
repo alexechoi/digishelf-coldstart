@@ -108,6 +108,15 @@ denied for all users. Do not select or derive a viewer list automatically.
 `CREEM_PRODUCT_ID` narrows the view when the store includes other products.
 After updating these GitHub settings, redeploy `main`; no code change is needed.
 
-Add persistent Docker volumes before introducing local application data. Retained
-releases and Docker build caches need occasional disk cleanup; keep the current
-and previous release for rollback.
+## Market API data and settings
+
+The API keeps its SQLite database in the `api-data` Docker volume (`/data`), so
+market data survives redeploys and rollbacks. It runs with defaults (demo seed
+on, simulated payments, keyless Keenable price search with fixed fallbacks, admin
+disabled). Optional settings:
+`ADMIN_TOKEN` (enables dispute resolution), `KEENABLE_API_KEY`, `SEED_DEMO`,
+`PAYMENTS_PROVIDER`; see `api/README.md`. `boat-deploy.sh` does not yet write
+these to `runtime.env`, so CI deploys use the defaults until it does.
+
+Retained releases and Docker build caches need occasional disk cleanup; keep the
+current and previous release for rollback.
