@@ -307,3 +307,21 @@ def test_supabase_claim_is_conditional_and_uses_the_secret_key():
     assert req.url.params["id"] == "eq.ds1" and req.url.params["status"] == "eq.queued"
     assert req.headers["apikey"] == "sb_secret_abc" and "authorization" not in req.headers
     assert json.loads(req.content) == {"status": "provisioning", "status_detail": "Starting"}
+
+
+def test_codex_rollouts_are_read():
+    lines = [
+        {"timestamp": "2026-12-02T09:00:00Z", "type": "session_meta", "payload": {"cwd": "/home/joon/game", "id": "x"}},
+        {"timestamp": "2026-12-02T09:00:01Z", "type": "response_item",
+         "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<environment_context>...</environment_context>"}]}},
+        {"timestamp": "2026-12-02T09:00:01Z", "type": "event_msg", "payload": {"type": "user_message", "message": "Add a pause menu, token ghp_abcdefghijklmnopqrstuvwxyz123456"}},
+        {"timestamp": "2026-12-02T09:00:05Z", "type": "response_item",
+         "payload": {"type": "custom_tool_call", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: src/menu.rs\n@@\n*** End Patch"}},
+        {"timestamp": "2026-12-02T09:00:06Z", "type": "response_item", "payload": {"type": "function_call", "name": "shell", "arguments": "{\"command\": [\"cargo\", \"test\"]}"}},
+    ]
+    blob = targz({"2026/12/02/rollout-2026-12-02T09-00-00-x.jsonl": "\n".join(json.dumps(x) for x in lines).encode()})
+    d = sessions.digest(sessions.sessions_from_targz(blob))
+    assert d.sessions == 1
+    assert d.prompts == ["Add a pause menu, [redacted]"]
+    assert d.tools == {"apply_patch": 1, "shell": 1}
+    assert d.extensions[".rs"] == 1 and d.projects["game"] == 1

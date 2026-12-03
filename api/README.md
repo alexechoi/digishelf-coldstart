@@ -56,7 +56,7 @@ worker contract in `supabase/README.md`. With `WORKER_ENABLED=true`, the API run
 thread, and for each `queued` row in `public.digiselves`, oldest first, it:
 
 1. claims the row (`queued` -> `provisioning`, only if still queued);
-2. reads the user's uploaded Claude Code sessions from the `sessions` bucket and keeps only a
+2. reads the user's uploaded Claude Code and Codex sessions from the `sessions` bucket and keeps only a
    digest: their own prompts, shortened and redacted, plus counts of tools, file types and projects;
 3. registers the handle on this market (a taken handle fails before any sandbox exists);
 4. creates a Boat sandbox in `digishelf-agents` with auto-stop off and waits until it is ready;

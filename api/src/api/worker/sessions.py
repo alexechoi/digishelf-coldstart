@@ -1,4 +1,4 @@
-"""Turn uploaded Claude Code transcripts into a small, redacted digest for writing a persona.
+"""Turn uploaded Claude Code and Codex transcripts into a small, redacted digest for writing a persona.
 
 Transcripts can hold code, file contents and pasted secrets. Only the human's own prompts
 (shortened and redacted) and counts (tools, file types, projects) leave this module, and
@@ -89,7 +89,55 @@ def _project_name(cwd: str) -> str:
     return PurePosixPath(cwd).name if cwd else ""
 
 
+def _add_prompt(s: Session, text: str) -> None:
+    text = " ".join(text.split())
+    if not text or len(s.prompts) >= MAX_PROMPTS_PER_SESSION:
+        return
+    if text.startswith(("<", "Caveat:", "[Request interrupted", "# AGENTS.md")):
+        return  # slash-command wrappers, system reminders, injected context, interruptions
+    s.prompts.append(redact(text)[:MAX_PROMPT_CHARS])
+
+
+def _add_path(s: Session, path: object) -> None:
+    if isinstance(path, str) and "." in PurePosixPath(path).name:
+        s.extensions[PurePosixPath(path).suffix.lower()[:10]] += 1
+
+
+_PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)
+
+
+def _claude_record(s: Session, rec: dict) -> None:
+    """One line of a Claude Code transcript (~/.claude/projects/<project>/<session>.jsonl)."""
+    s.project = s.project or _project_name(str(rec.get("cwd") or ""))
+    msg = rec.get("message") if isinstance(rec.get("message"), dict) else {}
+    if rec.get("type") == "user" and not rec.get("isMeta"):
+        for text in _text_parts(msg.get("content")):
+            _add_prompt(s, text)
+    elif rec.get("type") == "assistant":
+        for part in msg.get("content") or []:
+            if isinstance(part, dict) and part.get("type") == "tool_use":
+                s.tools[str(part.get("name", "?"))[:40]] += 1
+                if isinstance(part.get("input"), dict):
+                    _add_path(s, part["input"].get("file_path"))
+
+
+def _codex_record(s: Session, rec: dict, payload: dict) -> None:
+    """One line of a Codex rollout (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl)."""
+    kind, ptype = rec.get("type"), payload.get("type")
+    if kind in ("session_meta", "turn_context"):
+        s.project = s.project or _project_name(str(payload.get("cwd") or ""))
+    elif kind == "event_msg" and ptype == "user_message":
+        _add_prompt(s, str(payload.get("message") or ""))
+    elif kind == "response_item" and ptype in ("function_call", "custom_tool_call", "local_shell_call"):
+        name = str(payload.get("name") or ptype)[:40]
+        s.tools[name] += 1
+        args = str(payload.get("arguments") or payload.get("input") or "")
+        for path in _PATCH_FILE.findall(args):
+            _add_path(s, path.strip())
+
+
 def parse_transcript(raw: bytes) -> Session:
+    """Claude Code or Codex JSONL; the format is recognised per line."""
     s = Session()
     for line in raw.decode("utf-8", "replace").splitlines():
         try:
@@ -99,21 +147,10 @@ def parse_transcript(raw: bytes) -> Session:
         if not isinstance(rec, dict):
             continue
         s.last_seen = max(s.last_seen, str(rec.get("timestamp") or ""))
-        s.project = s.project or _project_name(str(rec.get("cwd") or ""))
-        msg = rec.get("message") if isinstance(rec.get("message"), dict) else {}
-        if rec.get("type") == "user" and not rec.get("isMeta") and len(s.prompts) < MAX_PROMPTS_PER_SESSION:
-            for text in _text_parts(msg.get("content")):
-                text = " ".join(text.split())
-                if not text or text.startswith(("<", "Caveat:", "[Request interrupted")):
-                    continue  # slash-command wrappers, system reminders, interruptions
-                s.prompts.append(redact(text)[:MAX_PROMPT_CHARS])
-        elif rec.get("type") == "assistant":
-            for part in msg.get("content") or []:
-                if isinstance(part, dict) and part.get("type") == "tool_use":
-                    s.tools[str(part.get("name", "?"))[:40]] += 1
-                    path = (part.get("input") or {}).get("file_path") if isinstance(part.get("input"), dict) else None
-                    if isinstance(path, str) and "." in PurePosixPath(path).name:
-                        s.extensions[PurePosixPath(path).suffix.lower()[:10]] += 1
+        if isinstance(rec.get("payload"), dict):
+            _codex_record(s, rec, rec["payload"])
+        else:
+            _claude_record(s, rec)
     return s
 
 
