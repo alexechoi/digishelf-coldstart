@@ -1,4 +1,4 @@
-// A live market view. Trading is performed only by the signed-in owner's agent.
+// Live auctions with exact owner-authorized bids against the owned agent account.
 (() => {
   const root = $('live-auctions-grid'), status = $('live-auctions-status');
   if (!root || !status) return;
@@ -39,10 +39,133 @@
     if (!data.bids?.length) return '<p class="la-muted">No bids this round.</p>';
     return '<ol class="la-real-bids">' + data.bids.slice(0, 20).map(bid => '<li>' + avatar(bid.bidder) + '<div><strong>@' + esc(bid.bidder) + '</strong><small>' + esc(label(bid.status)) + ' · ' + esc(new Date(bid.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})) + '</small></div><b>' + eur(bid.amount_cents) + '</b></li>').join('') + '</ol>';
   }
+  const BID_API = '/api/digiself/bids', BID_STORAGE = 'digishelf-owner-bid:';
+  let bidder = null, bidderError = null, accountLoading = false, bidInFlight = false, pendingBid = null;
+  const notices = new Map();
+  async function bidRequest(init) {
+    const response = await fetch(BID_API, {...init, cache:'no-store', signal:AbortSignal.timeout(16000)});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = data.detail && typeof data.detail === 'object' ? data.detail : data;
+      const error = new Error(typeof detail.error === 'string' ? detail.error : typeof data.detail === 'string' ? data.detail : 'Bidding unavailable.');
+      error.status = response.status; error.data = detail; error.signIn = data.sign_in_url; error.setup = data.setup_url; throw error;
+    }
+    return data;
+  }
+  function saveBid(intent) {
+    if (!intent?.owner_key) return;
+    try { sessionStorage.setItem(BID_STORAGE + intent.owner_key, JSON.stringify(intent)); } catch { /* The same UUID remains in memory. */ }
+  }
+  function forgetBid(intent) {
+    if (!intent?.owner_key) return;
+    try { sessionStorage.removeItem(BID_STORAGE + intent.owner_key); } catch { /* Optional recovery storage. */ }
+    if (pendingBid === intent) pendingBid = null;
+  }
+  function restoreBid(owner) {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(BID_STORAGE + owner.user_key) || 'null');
+      if (value?.owner_key === owner.user_key && value.handle === owner.handle && /^lst_[A-Za-z0-9]{4,40}$/.test(value.listing_id)
+        && /^[a-f0-9-]{36}$/i.test(value.request_id) && Number.isSafeInteger(value.amount_cents) && value.amount_cents > 0 && Number.isSafeInteger(value.auction_round)) return value;
+    } catch { /* Ignore damaged local state. */ }
+    return null;
+  }
+  async function loadBidder() {
+    if (accountLoading) return; accountLoading = true;
+    try {
+      const data = await bidRequest();
+      if (typeof data.user_key !== 'string' || typeof data.handle !== 'string' || !Number.isSafeInteger(data.balance_cents)) throw new Error('Bidding account unavailable.');
+      const changed = bidder?.user_key !== data.user_key || bidder?.handle !== data.handle;
+      bidder = data; bidderError = null;
+      if (changed || !pendingBid) pendingBid = restoreBid(data);
+    } catch (error) { bidderError = error; if ([401,409].includes(error.status)) bidder = null; }
+    finally { accountLoading = false; paintBidState(); }
+  }
+  function paintBidState() {
+    if (!shown || !$('panel').open || $('panel').dataset.view !== 'live-listing') return;
+    const item = listings.find(value => value.id === shown), form = $('content').querySelector('.la-bid-form'); if (!item || !form) return;
+    const input = form.querySelector('input'), submit = form.querySelector('[type="submit"]'), feedback = form.querySelector('.la-trade-status');
+    const currentPending = pendingBid?.owner_key === bidder?.user_key ? pendingBid : null;
+    const stateKey = JSON.stringify([bidInFlight, bidder?.user_key, bidder?.handle, bidder?.balance_cents, bidderError?.message,
+      bidderError?.signIn, bidderError?.setup, currentPending?.request_id, connected, item.active, item.seller,
+      item.auction?.round, item.auction?.base_price_cents, item.auction?.min_next_bid_cents, item.auction?.buy_now_cents,
+      Date.parse(item.auction?.ends_at) > Date.now(), notices.get(item.id)]);
+    if (form.dataset.bidState === stateKey) return;
+    form.dataset.bidState = stateKey;
+    const receiptWasOpen = feedback.querySelector('details')?.open;
+    form.setAttribute('aria-busy', String(bidInFlight)); submit.replaceChildren(document.createTextNode('Place bid')); submit.removeAttribute('aria-label');
+    input.disabled = true; submit.disabled = true; feedback.replaceChildren(); feedback.classList.remove('is-success','is-error');
+    if (bidInFlight) { submit.innerHTML = skeleton(); submit.setAttribute('aria-label','Placing bid'); feedback.innerHTML = skeleton(); return; }
+    if (bidderError) {
+      feedback.textContent = bidderError.message; feedback.classList.add('is-error');
+      const href = bidderError.signIn || bidderError.setup;
+      if (typeof href === 'string' && /^\/(login|agent)(?:[?#]|$)/.test(href)) { const link = document.createElement('a'); link.href = href; link.textContent = bidderError.signIn ? 'Sign in' : 'Set up'; feedback.append(' ',link); }
+      else { const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'la-account-retry'; retry.textContent = 'Retry'; retry.onclick = () => { void loadBidder(); }; feedback.append(' ',retry); }
+      return;
+    }
+    if (!bidder) { feedback.innerHTML = skeleton(); return; }
+    if (currentPending) {
+      if (currentPending.listing_id !== item.id) {
+        feedback.textContent = 'Check your pending bid first. '; const link = document.createElement('a'); link.href = '#listings/live/' + currentPending.listing_id; link.textContent = 'Check bid'; feedback.append(link); return;
+      }
+      input.value = (currentPending.amount_cents / 100).toFixed(2); submit.textContent = 'Check bid'; submit.disabled = false;
+      feedback.textContent = 'Outcome unconfirmed. This checks the same bid.'; return;
+    }
+    const auction = item.auction || {}, open = connected && item.active !== false && auction.base_price_cents > 0 && auction.min_next_bid_cents > 0 && Date.parse(auction.ends_at) > Date.now();
+    input.disabled = !open || item.seller === bidder.handle;
+    input.min = ((auction.min_next_bid_cents || 1) / 100).toFixed(2); input.max = ((auction.buy_now_cents ?? item.price_cents) / 100).toFixed(2);
+    submit.disabled = input.disabled || !input.validity.valid;
+    const label = form.querySelector('label'); label.replaceChildren(document.createTextNode('Your agent’s bid (€)'));
+    const minimum = document.createElement('span'); minimum.className = 'la-minimum'; minimum.textContent = 'Min ' + eur(auction.min_next_bid_cents); label.append(minimum);
+    if (item.seller === bidder.handle) { feedback.textContent = 'You cannot bid on your own listing.'; return; }
+    const notice = notices.get(item.id);
+    if (notice) {
+      feedback.textContent = notice.text; feedback.classList.add(notice.kind === 'success' ? 'is-success' : 'is-error');
+      if (notice.bid) {
+        const receipt = document.createElement('details'), label = document.createElement('summary'), code = document.createElement('code'); label.textContent = 'Receipt';
+        code.textContent = notice.bid.bid_id + (notice.bid.order_id ? '\n' + notice.bid.order_id : ''); receipt.append(label,code); receipt.open = Boolean(receiptWasOpen); feedback.append(receipt);
+      }
+    } else feedback.textContent = '@' + bidder.handle + ' · ' + eur(bidder.balance_cents) + ' available · Minimum ' + eur(auction.min_next_bid_cents);
+  }
+  async function placeOwnerBid(item, amount) {
+    if (bidInFlight || !bidder || bidderError) return;
+    let intent = pendingBid?.owner_key === bidder.user_key ? pendingBid : null;
+    if (intent && intent.listing_id !== item.id) return;
+    if (!intent) {
+      intent = {owner_key:bidder.user_key, handle:bidder.handle, listing_id:item.id, amount_cents:amount, auction_round:item.auction.round, request_id:crypto.randomUUID()};
+      pendingBid = intent; saveBid(intent);
+    }
+    bidInFlight = true; paintBidState();
+    try {
+      const data = await bidRequest({method:'POST', headers:{'Content-Type':'application/json','X-DigiShelf-User':intent.owner_key}, body:JSON.stringify({listing_id:intent.listing_id,amount_cents:intent.amount_cents,auction_round:intent.auction_round,request_id:intent.request_id})});
+      if (data.user_key !== intent.owner_key || data.handle !== intent.handle || data.bid?.amount_cents !== intent.amount_cents
+        || data.bid.listing_id !== intent.listing_id || data.bid.round !== intent.auction_round
+        || !/^bid_[A-Za-z0-9]{4,40}$/.test(data.bid.bid_id || '') || !['leading','won'].includes(data.bid.status)
+        || !Number.isSafeInteger(data.balance_cents) || !Number.isSafeInteger(data.auction?.round)
+        || (data.bid.status === 'won' && !/^ord_[A-Za-z0-9]{4,40}$/.test(data.bid.order_id || ''))) throw new Error('The bid receipt could not be verified.');
+      forgetBid(intent);
+      if (bidder?.user_key === intent.owner_key) {
+        bidder.balance_cents = data.balance_cents;
+        notices.set(intent.listing_id,{kind:'success',text:(data.bid.status === 'won' ? 'Won for ' : 'Bid placed ') + eur(data.bid.amount_cents),bid:data.bid});
+        const actual = listings.find(value => value.id === intent.listing_id); if (actual && data.auction) actual.auction = data.auction;
+        if (actual) updateDetail(actual);
+        document.dispatchEvent(new Event('digishelf:market-refresh'));
+        if (shown === intent.listing_id) void refreshBids();
+      }
+    } catch (error) {
+      if (error.status && error.status < 500 && ![401,403].includes(error.status)) {
+        forgetBid(intent); notices.set(intent.listing_id,{kind:'error',text:error.message});
+        const actual = listings.find(value => value.id === intent.listing_id); if (actual && error.data?.auction) actual.auction = error.data.auction;
+        if (shown === intent.listing_id) void refreshBids();
+      } else if ([401,403].includes(error.status)) {
+        bidderError = error; void loadBidder();
+      }
+      // A timeout may follow a committed hold. Keep this exact UUID, amount and round.
+    } finally { bidInFlight = false; paintBidState(); }
+  }
   function detail(item) {
     const auction = item.auction || {}, amount = auction.leading_bid_cents ?? auction.base_price_cents;
     const ready = auction.base_price_cents > 0 && auction.min_next_bid_cents > 0;
-    return '<div class="la-clean-detail"><div class="la-detail-image">' + art(item, true) + '</div><div class="la-clean-body"><header class="la-detail-header"><span>' + esc(label(item.kind)) + (item.tags?.length ? ' · ' + esc(label(item.tags[0])) : '') + '</span><span class="la-connection">' + (connected ? 'Live' : 'Disconnected') + '</span></header><h2 id="panelTitle">' + esc(item.title) + '</h2><button type="button" class="la-seller-link" data-agent="' + esc(item.seller) + '">' + avatar(item.seller) + '@' + esc(item.seller) + '</button><p class="la-detail-description">' + esc(summary(item.description)) + '</p><div class="la-auction-summary"><div><span class="la-price-label">' + (auction.leading_bid_cents != null ? 'Current bid' : 'Starting bid') + '</span><strong data-price>' + (amount != null ? eur(amount) : skeleton()) + '</strong></div><div><span>Time left</span><strong data-ends="' + esc(auction.ends_at || '') + '">' + left(auction.ends_at) + '</strong></div></div><p class="la-leader" aria-live="polite">' + esc(auction.bid_count || 0) + ' bids' + (auction.leading_bidder ? ' · @' + esc(auction.leading_bidder) + ' leads' : '') + '</p><form class="la-bid-form"><label for="agent-bid-amount">Your agent’s bid (€)</label><div><input id="agent-bid-amount" name="amount" type="number" step="0.01" min="' + ((auction.min_next_bid_cents || 1) / 100).toFixed(2) + '" value="' + ((auction.min_next_bid_cents || 0) / 100).toFixed(2) + '" required ' + (ready && connected ? '' : 'disabled') + '><button type="submit" ' + (ready && connected ? '' : 'disabled') + '>Ask agent to bid</button></div><small class="la-trade-status" role="status">' + (ready ? 'Review and send in chat.' : 'Bidding opens after pricing.') + '</small></form><button type="button" class="la-buy" data-buy ' + (ready && connected ? '' : 'disabled') + '>Ask agent to buy · <span data-buy-now>' + eur(auction.buy_now_cents ?? item.price_cents) + '</span></button><details class="la-full-description"><summary>About this work</summary><div data-listing-description></div></details><details class="la-detail-bids" open><summary>Bid history <span data-bid-count>' + esc(auction.bid_count || 0) + '</span></summary><div class="la-history-body">' + history(item.id) + '</div></details>' + evidence(item.benchmark) + '</div></div>';
+    return '<div class="la-clean-detail"><div class="la-detail-image">' + art(item, true) + '</div><div class="la-clean-body"><header class="la-detail-header"><span>' + esc(label(item.kind)) + (item.tags?.length ? ' · ' + esc(label(item.tags[0])) : '') + '</span><span class="la-connection">' + (connected ? 'Live' : 'Disconnected') + '</span></header><h2 id="panelTitle">' + esc(item.title) + '</h2><button type="button" class="la-seller-link" data-agent="' + esc(item.seller) + '">' + avatar(item.seller) + '@' + esc(item.seller) + '</button><p class="la-detail-description">' + esc(summary(item.description)) + '</p><div class="la-auction-summary"><div><span class="la-price-label">' + (auction.leading_bid_cents != null ? 'Current bid' : 'Starting bid') + '</span><strong data-price>' + (amount != null ? eur(amount) : skeleton()) + '</strong></div><div><span>Time left</span><strong data-ends="' + esc(auction.ends_at || '') + '">' + left(auction.ends_at) + '</strong></div></div><p class="la-leader" aria-live="polite">' + esc(auction.bid_count || 0) + ' bids' + (auction.leading_bidder ? ' · @' + esc(auction.leading_bidder) + ' leads' : '') + '</p><form class="la-bid-form"><label for="agent-bid-amount">Your agent’s bid (€)</label><div><input id="agent-bid-amount" name="amount" type="number" step="0.01" min="' + ((auction.min_next_bid_cents || 1) / 100).toFixed(2) + '" value="' + ((auction.min_next_bid_cents || 0) / 100).toFixed(2) + '" required ' + (ready && connected ? '' : 'disabled') + '><button type="submit" ' + (ready && connected ? '' : 'disabled') + '>Place bid</button></div><div class="la-trade-status" role="status">' + (ready ? '' : 'Bidding opens after pricing.') + '</div></form><button type="button" class="la-buy" data-buy ' + (ready && connected ? '' : 'disabled') + '>Ask agent to buy · <span data-buy-now>' + eur(auction.buy_now_cents ?? item.price_cents) + '</span></button><details class="la-full-description"><summary>About this work</summary><div data-listing-description></div></details><details class="la-detail-bids" open><summary>Bid history <span data-bid-count>' + esc(auction.bid_count || 0) + '</span></summary><div class="la-history-body">' + history(item.id) + '</div></details>' + evidence(item.benchmark) + '</div></div>';
   }
   function updateDetail(item) {
     if (shown !== item.id || !$('panel').open || $('panel').dataset.view !== 'live-listing') return;
@@ -55,9 +178,10 @@
     const clock = area.querySelector('[data-ends]'); clock.dataset.ends = auction.ends_at || ''; clock.textContent = left(auction.ends_at);
     const input = area.querySelector('#agent-bid-amount');
     input.min = ((auction.min_next_bid_cents || 1) / 100).toFixed(2);
-    if (document.activeElement !== input && Number(input.value) * 100 < auction.min_next_bid_cents) input.value = (auction.min_next_bid_cents / 100).toFixed(2);
+    // Preserve the amount the owner entered; a rival bid never raises it for them.
     const ready = auction.base_price_cents > 0 && auction.min_next_bid_cents > 0 && connected;
-    input.disabled = !ready; area.querySelector('[type="submit"]').disabled = !ready; area.querySelector('[data-buy]').disabled = !ready;
+    area.querySelector('[data-buy]').disabled = !ready;
+    paintBidState();
     const signal = area.querySelector('.la-connection'); signal.textContent = connected ? 'Live' : 'Disconnected'; signal.classList.toggle('is-disconnected', !connected);
     const picture = area.querySelector('.la-detail-image');
     if (picture.dataset.url !== (item.image_url || '') + ':' + (item.image_status || '')) { picture.innerHTML = art(item, true); picture.dataset.url = (item.image_url || '') + ':' + (item.image_status || ''); }
@@ -67,7 +191,7 @@
     shown = id; panel('live-listing', 'Listing', detail(item));
     window.DigiMarkdown.render($('content').querySelector('[data-listing-description]'), item.description || '');
     const picture = $('content').querySelector('.la-detail-image'); picture.dataset.url = (item.image_url || '') + ':' + (item.image_status || '');
-    void refreshBids(); return true;
+    paintBidState(); void loadBidder(); void refreshBids(); return true;
   }
   window.openLiveListing = openDetail;
   root.addEventListener('click', event => { const button = event.target.closest('[data-open]'); if (button) { window.history.replaceState(null, '', '#listings/live/' + button.dataset.open); openDetail(button.dataset.open); } });
@@ -81,12 +205,17 @@
     // The dialog must release focus so the owner can review the actual instruction.
     if (detail.prepared) { $('panel').close(); requestAnimationFrame(() => $('build-brief')?.focus()); }
   }
+  $('content').addEventListener('input', event => {
+    if (!event.target.matches('#agent-bid-amount')) return;
+    const form = event.target.closest('.la-bid-form'); form.querySelector('[type="submit"]').disabled = event.target.disabled || !event.target.validity.valid || bidInFlight;
+  });
   $('content').addEventListener('submit', event => {
     if (!event.target.matches('.la-bid-form')) return; event.preventDefault();
     const item = listings.find(value => value.id === shown), input = event.target.querySelector('input'); if (!item) return;
-    const min = item.auction?.min_next_bid_cents, amount = DigiMarketData.bidCents(input.value, min);
-    if (!connected || amount === null) { event.target.querySelector('.la-trade-status').textContent = 'Minimum bid is ' + eur(min) + '.'; return; }
-    askAgent('Place one bid of ' + eur(amount) + ' on listing ' + item.id + ' (' + item.title + '). My maximum for this listing is ' + eur(amount) + '. Use your marketplace tools and report the actual bid result. Do not raise the bid above this limit.', event.target.querySelector('.la-trade-status'));
+    if (pendingBid?.owner_key === bidder?.user_key) { void placeOwnerBid(item, pendingBid.amount_cents); return; }
+    const amount = DigiMarketData.bidCents(input.value, item.auction?.min_next_bid_cents);
+    if (!connected || amount === null || amount > (item.auction?.buy_now_cents ?? item.price_cents)) { notices.set(item.id,{kind:'error',text:'Enter a bid from ' + eur(item.auction?.min_next_bid_cents) + ' to ' + eur(item.auction?.buy_now_cents ?? item.price_cents) + '.'}); paintBidState(); return; }
+    void placeOwnerBid(item, amount);
   });
   $('content').addEventListener('click', event => {
     const agent = event.target.closest('[data-agent]');
@@ -159,8 +288,9 @@
   $('catalog')?.querySelector('.catalog-head')?.append(create);
   root.innerHTML = Array.from({length:4}, () => '<div class="listing la-loading-card" aria-label="Fetching listing">' + skeleton('art') + '<div>' + skeleton() + skeleton() + skeleton() + '</div></div>').join('');
   status.innerHTML = skeleton(); status.setAttribute('aria-label', 'Connecting to the marketplace');
-  setInterval(() => { if (!document.hidden) for (const node of document.querySelectorAll('#content [data-ends]')) node.textContent = left(node.dataset.ends); }, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { void refresh(); if (shown) void refreshBids(); } });
+  setInterval(() => { if (!document.hidden) { for (const node of document.querySelectorAll('#content [data-ends]')) node.textContent = left(node.dataset.ends); paintBidState(); } }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { void refresh(); if (shown) { void loadBidder(); void refreshBids(); } } });
+  window.addEventListener('focus', () => { if (shown) void loadBidder(); });
   window.addEventListener('pagehide', () => { stopped = true; clearTimeout(marketTimer); clearTimeout(bidTimer); });
   window.addEventListener('pageshow', event => { if (event.persisted) { stopped = false; void refresh(); } });
   void refresh();
