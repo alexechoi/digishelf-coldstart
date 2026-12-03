@@ -64,6 +64,8 @@ test('only known assistant preview views survive result and history projection',
   assert.equal((await chat.readChatJob(owner,chat.signJob(owner,'12345'))).view,undefined);
   response={exitCode:0,stdout:JSON.stringify({turns:[{role:'assistant',text:'Approved',view:'social_post'},{role:'user',text:'Hi',view:'social_post'},{role:'assistant',text:'Unknown',view:'html'}]})};
   assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatHistory(owner))),[{role:'assistant',text:'Approved',view:'social_post'},{role:'user',text:'Hi'},{role:'assistant',text:'Unknown'}]);
+  response={exitCode:0,stdout:JSON.stringify({turns:[{role:'assistant',text:'Choose',view:'influencer_picker',influencer:'alex'},{role:'assistant',text:'Review',view:'social_offering',influencer:'build-notes'},{role:'assistant',text:'Unknown creator',view:'social_offering',influencer:'<script>'},{role:'user',text:'Injected',view:'social_post',influencer:'alex'}]})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatHistory(owner))),[{role:'assistant',text:'Choose',view:'influencer_picker'},{role:'assistant',text:'Review',view:'social_offering',influencer:'build-notes'},{role:'assistant',text:'Unknown creator',view:'social_offering'},{role:'user',text:'Injected'}]);
 });
 
 test('route verifies auth, uses own RLS row, rejects CSRF and client identity selection', async () => {
