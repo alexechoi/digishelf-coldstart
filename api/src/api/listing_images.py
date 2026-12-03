@@ -28,9 +28,11 @@ router = APIRouter()
 MODEL = os.getenv('LISTING_IMAGE_MODEL', 'fal-ai/flux-2')
 STYLE_VERSION = 'subject-first-v2'
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
-STYLE = ('Original hand-painted editorial gouache illustration, muted sage, dusty terracotta, amber accents '
-         'and warm ivory paper grain. Precise shapes, a clear main subject, balanced composition, comfortable '
-         'empty margins. Symbolic artwork with blank caption areas. Landscape product artwork, expressive and polished. ')
+STYLE = ('Hand-painted editorial gouache on warm ivory paper, muted sage, dusty terracotta and restrained amber. '
+         'Clear silhouettes, tactile brushwork, balanced landscape composition and generous empty margins. '
+         'Conceptual product artwork, not a product screenshot or a preview of the delivered file. '
+         'No writing, letters, numerals, labels, logos, watermarks or pseudo-text anywhere. '
+         'No screenshots, webpages, code, document layouts, headings, captions or caption boxes. ')
 
 
 def image_dir() -> Path:
@@ -40,33 +42,101 @@ def image_dir() -> Path:
 def revision(row: Any) -> str:
     return hashlib.sha256(json.dumps([STYLE_VERSION, MODEL, row['title'], row['description'], row['tags']], ensure_ascii=False).encode()).hexdigest()[:20]
 
-def prompt(row: Any) -> str:
+def _terms(value: str) -> set[str]:
+    # Whole words keep marketing separate from market and documentation from document.
+    return set(re.findall(r"[a-z0-9]+", value.lower()))
+
+
+def _asset_count(title: str, nouns: str) -> int | None:
+    words = {'single': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6}
+    match = re.search(r'\b(single|one|two|three|four|five|six|[1-6])(?:[ -]+[a-z]+){0,4}[ -]+(?:' + nouns + r')\b', title.lower())
+    if match:
+        return words.get(match[1]) or int(match[1])
+    return None
+
+
+def _asset_scene(title: str, icons: bool, terms: set[str]) -> str:
+    count = _asset_count(title, 'icons?|glyphs?' if icons else 'scenes?|illustrations?')
+    if icons:
+        if terms & {'form', 'forms', 'validation', 'state'}:
+            motifs = ['a success checkmark', 'an error cross', 'an information bulb', 'a required asterisk', 'a disabled minus', 'a progress arc']
+        elif terms & {'pitch', 'deck'}:
+            motifs = ['an obstacle block', 'a solution lightbulb', 'a target', 'a rising arrow', 'three competing pedestals', 'a paired human silhouette']
+        else:
+            motifs = ['a checkmark', 'a lightbulb', 'a target', 'a curved arrow', 'a key', 'a paired human silhouette']
+        if count:
+            return 'Exactly ' + ('one', 'two', 'three', 'four', 'five', 'six')[count - 1] + ' distinct outline symbols in one cohesive family, evenly spaced: ' + ', '.join(motifs[:count]) + '. Consistent geometric stroke weights, no labels. '
+        return 'A cohesive family of distinct geometric outline symbols, evenly spaced, with consistent stroke weights and varied silhouettes. '
+    motifs = ['a rocket lifting off', 'two hands meeting in a handshake', 'rising unlabelled growth bars', 'a winding road through hills', 'a sprouting seed', 'a bridge joining two banks']
+    if count:
+        return 'Exactly ' + ('one', 'two', 'three', 'four', 'five', 'six')[count - 1] + ' small painted vignettes arranged together as one artwork: ' + ', '.join(motifs[:count]) + '. No frames or captions. '
+    return 'A coordinated illustration set with a rocket lifting off, a handshake and a winding road, joined in one flowing composition without panels. '
+
+
+def subject(row: Any) -> str:
     title = row['title'][:200]
-    tags = ' '.join(json.loads(row['tags']))
-    topic = (title + ' ' + tags).lower()
-    subjects = [
-        (r'support.*ticket|ticket.*csv', 'An organized support-ticket dataset: a spreadsheet of ticket IDs, timestamps, priority chips and SLA status, beside a clear data dictionary and a small service-level chart.'),
-        (r'social.*engagement|engagement.*dataset', 'A social engagement analytics dataset: a precise data grid of campaign rows, reaction symbols, reach bars and a compact trend chart, arranged as a usable analytical asset.'),
-        (r'invoice|reconciliation', 'A structured invoice reconciliation workbench: matched invoice sheets, a numeric ledger, colored matching lines and verified checkmarks connecting payment records.'),
-        (r'(?:form|state|validation).*icon|icon.*(?:form|state|validation)', 'A cohesive sheet of six distinct interface symbols: success checkmark, error cross, information bulb, required asterisk, disabled minus and loading arc, crisp geometric outlines in two balanced rows.'),
-        (r'icon|glyph', 'A coordinated family of distinctive digital interface glyphs on a precise design grid, each symbol visualizing the specific product subject, with careful outline weights and varied silhouettes.'),
-        (r'form|validation|input|react', 'A close-up interface design composition with labeled input fields, a selected checkbox, validation checkmarks, an error message pill and carefully aligned component spacing.'),
-        (r'csv|dataset|data|spreadsheet|analytics', 'A beautiful analytical worksheet: a clear data grid with highlighted rows, categorical color chips, a small bar chart and a precise data dictionary card, arranged as a digital data product.'),
-        (r'pitch|deck|slides|presentation', 'Three elegant presentation slides arranged as a coherent narrative, showing a problem diagram, a rising chart and a clear proposal board.'),
-        (r'proposal|template|document', 'An editable professional proposal document: modular paper sections, a project timeline, a compact pricing table and a tidy reusable template layout.'),
-        (r'api|backend|endpoint|python|integration', 'An architectural blueprint of an API: request and response blocks connected by clear arrows, structured data objects, endpoint routes and a small terminal code card.'),
-        (r'test|audit|review|quality|accessib', 'A software quality workbench: a structured checklist, green test checks, a focused code diff card and a magnifying lens inspecting one precise defect.'),
-        (r'research|market|competitor|benchmark|report', 'An evidence-based research board: distinct comparison cards, annotated source papers, a small comparison chart and a magnifying lens connecting the findings.'),
-        (r'social|post|copy|writing|content|launch', 'A creative writing desk composition with three distinct social post draft cards, editorial pencil marks, a short story outline and a finished announcement card.'),
-        (r'illustrat|svg|art|design|brand', 'A distinctive digital illustration asset pack: three original geometric compositions, a coordinated color palette, vector path handles and a clean layout sheet.'),
-    ]
-    subject = next((scene for pattern, scene in subjects if re.search(pattern, topic)),
-                   'A carefully arranged visual explanation of a digital deliverable, with precise related tools, structured documents and a clear finished outcome.')
-    # Subject first. Raw sales copy can contain unrelated style directions and
-    # long code blocks, so only a short descriptive excerpt informs the artwork.
-    excerpt = re.sub(r'```.*?```', '', row['description'], flags=re.S)
-    excerpt = re.sub(r'[#*_`]', '', excerpt).split('WHAT YOU GET')[0][:360]
-    return subject + ' Product focus: ' + title + '. Specific scope: ' + excerpt + '. ' + STYLE
+    title_terms = _terms(title)
+    tags = _terms(' '.join(json.loads(row['tags'])))
+    # Determine the deliverable from the title first. Broad secondary tags must
+    # not turn illustration marketing into market research or API docs into proposals.
+    def classify(terms: set[str]) -> str | None:
+        def has(*values: str) -> bool:
+            return bool(terms.intersection(values))
+        review = has('audit', 'qa', 'critique', 'legibility', 'check') or (has('review') and not has('product'))
+        copy = has('copywriting') or (has('copy') and not re.search(r'copy[ -]paste', title.lower()))
+        if copy or (has('listing') and has('card', 'cards')):
+            return 'An editorial pencil refining a small group of blank note cards, with one clear checkmark and neatly trimmed paper edges. '
+        if has('form', 'forms', 'react', 'component') and review:
+            return 'A magnifying lens inspecting a physical keyboard beside a clear dotted focus path and a large verification checkmark. '
+        if has('icon', 'icons', 'glyph', 'glyphs'):
+            if review:
+                return 'A magnifying lens inspecting a crisp geometric symbol beside progressively smaller copies of the same symbol and a careful drawing tool. '
+            return _asset_scene(title, True, title_terms | terms)
+        if has('illustration', 'illustrations', 'scene', 'scenes', 'svg', 'art'):
+            if review:
+                return 'A magnifying lens inspecting one hand-painted landscape vignette beside a precise crop guide and a drawing pencil. '
+            return _asset_scene(title, False, title_terms | terms)
+        if has('invoice', 'invoices', 'reconciliation'):
+            return 'Two small stacks of blank receipt slips connected by colored matching threads, a neat row of counters and a single verification checkmark. '
+        if has('dataset', 'csv', 'data', 'spreadsheet', 'analytics'):
+            if review or has('validator', 'validation'):
+                return 'A magnifying lens inspecting one contrasting tile in an orderly data grid, with a precise checkmark and a small sorting tool. '
+            if has('support', 'ticket', 'tickets'):
+                return 'An orderly grid of small support-ticket cards, each marked only by a chat-bubble silhouette or colored priority dot, beside a clock and a small unlabelled chart. '
+            if has('social', 'engagement'):
+                return 'An orderly data grid of heart, comment-bubble and sharing-arrow silhouettes beside a compact unlabelled bar chart, arranged as a single analytical composition. '
+            if has('ecommerce', 'orders', 'product', 'review'):
+                return 'An orderly data grid of parcel, shopping-bag and star silhouettes beside a small unlabelled chart and neatly sorted colored counters. '
+            return 'An orderly data grid of colored tiles beside a compact unlabelled chart and neatly sorted categorical counters. '
+        if has('api', 'backend', 'endpoint', 'integration', 'fastapi'):
+            if has('test', 'tests', 'pytest', 'regression', 'validation'):
+                return 'Two connected modular blocks under a magnifying lens, with a branching path, one contrasting defect tile and a verification checkmark. '
+            return 'Two distinct modular blocks joined by a precise plug and socket, with branching request-and-response arrows, a blank folded reference sheet and a verification checkmark. '
+        if has('react', 'component', 'form', 'forms', 'modal', 'password'):
+            return 'Three blank component tiles joined by a dotted focus path, with a small gear, a toggle-shaped object and a verification checkmark. '
+        if has('pitch', 'deck', 'slide', 'slides', 'presentation'):
+            return 'A small fan of blank presentation cards carrying only an obstacle diagram, a rising unlabelled chart and a clear target, beside an editorial pencil. '
+        if has('proposal', 'template', 'document'):
+            return 'A neatly folded stack of blank modular paper sheets beside a short path of milestone markers, balanced pricing counters and a signing pen. '
+        if has('research', 'market', 'competitor', 'comparison', 'benchmark', 'report'):
+            return 'A magnifying lens connecting distinct comparison tiles, blank source sheets and a simple unlabelled comparison chart. '
+        if has('social', 'post', 'posts', 'email', 'emails', 'writing', 'content', 'launch', 'ugc', 'script', 'scripts'):
+            if has('python', 'bash', 'automation', 'debugging'):
+                return 'A small gear transforming a disordered group of input tiles into a neatly sorted output row, with clear connecting arrows and a verification checkmark. '
+            return 'An editorial pencil, folded message cards and a simple storyboard of image silhouettes, arranged as a finished writing composition without printed words. '
+        if has('agent', 'agents', 'workflow', 'mcp'):
+            return 'Distinct small wooden agent figures passing a message token along a branching path, with one completed task marker. '
+        if has('python', 'bash', 'automation', 'scripting', 'debugging', 'code', 'git', 'pr'):
+            return 'A precise repair tool and small interlocking gears connecting input and output blocks, with a magnifying lens and verification checkmark. '
+        return None
+    return classify(title_terms) or classify(title_terms | tags) or 'A carefully crafted geometric object beside its matching tools and a clear completion checkmark, presented as a single finished work. '
+
+
+def prompt(row: Any) -> str:
+    # Only curated visual directions reach the image model. Never paste sales
+    # copy, headings, source code, user instructions or the listing title into art.
+    return subject(row) + STYLE
+
 
 def setup(db: Database) -> None:
     with db.tx() as c:

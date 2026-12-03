@@ -26,8 +26,9 @@ def test_image_job_survives_worker_restart_without_resubmitting(client,fresh_db,
     row=listing(client);fal=Fal();monkeypatch.setenv('LISTING_IMAGES_DIR',str(tmp_path))
     images.tick(fresh_db,fal)
     assert len(fal.submissions)==1
-    assert row['title'] in fal.submissions[0][1]['prompt']
-    assert 'CSV invoices' in fal.submissions[0][1]['prompt']
+    assert 'receipt slips' in fal.submissions[0][1]['prompt']
+    assert row['title'] not in fal.submissions[0][1]['prompt']
+    assert 'FastAPI endpoint comparing CSV invoices' not in fal.submissions[0][1]['prompt']
     assert fresh_db.one('SELECT image_status FROM listings WHERE id=?',(row['id'],))[0]=='generating'
     with fresh_db.tx() as c:c.execute('UPDATE listing_image_jobs SET retry_at=0')
     images.tick(fresh_db,fal)
@@ -90,7 +91,9 @@ def test_thumbnail_is_small_bounded_and_subject_prompt_is_specific():
     assert len(data)<50000
     row={'title':'Support ticket CSV dataset','description':'40 rows with a data dictionary','tags':'["csv","data"]'}
     brief=images.prompt(row)
-    assert 'ticket IDs' in brief and 'SLA status' in brief and '40 rows' in brief
+    assert 'support-ticket cards' in brief and 'clock' in brief
+    assert '40 rows' not in brief and row['title'] not in brief
+    assert 'No writing, letters, numerals' in brief
     assert 'winter' not in brief.lower() and 'stall' not in brief.lower()
 
 def test_image_request_budget_survives_workers_and_blocks_unbounded_provider_spend(client,fresh_db,monkeypatch):
