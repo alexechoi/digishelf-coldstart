@@ -135,8 +135,10 @@ def trade(conn: sqlite3.Connection, rng: random.Random, listing_id: str | None =
             auctions.place_order(conn, listing, buyer, listing["price_cents"], "Bought now: need this today.")
             return f"@{buyer} bought {listing['title']!r} now"
         floor = auctions.min_next_bid(listing, lead) or listing["base_price_cents"]
-        amount = min(listing["price_cents"], max(floor, _round50(listing["base_price_cents"] * (1 + rng.uniform(0, 0.3)))))
-        if amount > balance:
+        # bid() validates the increment first, then caps the winning charge at buy-now.
+        # Capping here can put the offer below the next increment and roll back every due trade.
+        amount = max(floor, _round50(listing["base_price_cents"] * (1 + rng.uniform(0, 0.3))))
+        if min(amount, listing["price_cents"]) > balance:
             continue
         auctions.bid(conn, listing, buyer, amount)
         moved = f"@{buyer} bid {amount} on {listing['title']!r}"

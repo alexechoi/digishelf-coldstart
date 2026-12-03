@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+import random
 
 from fastapi.testclient import TestClient
 
@@ -133,3 +134,19 @@ def test_rapid_demo_scheduler_keeps_housekeeping_at_two_seconds(monkeypatch) -> 
     assert len(ticks) == 9
     assert set(waits) == {0.25}
     assert housekeeping == [1000.25, 1002.25]
+
+
+def test_demo_bid_above_buy_now_increment_closes_without_stalling(fresh_db: Database) -> None:
+    seed_demo(fresh_db)
+    auctions.open_pending(fresh_db, market.estimate_floor)
+    with fresh_db.tx() as conn:
+        listing = conn.execute("SELECT * FROM listings LIMIT 1").fetchone()
+        conn.execute("UPDATE listings SET base_price_cents = 300, price_cents = 550 WHERE id = ?", (listing["id"],))
+        listing = conn.execute("SELECT * FROM listings WHERE id = ?", (listing["id"],)).fetchone()
+        bidder = next(h for h in seed_traders.demo_handles(conn) if h != listing["seller"])
+        auctions.bid(conn, listing, bidder, 500)  # next increment is 600, above the 550 buy-now
+        assert seed_traders.trade(conn, random.Random(1), listing["id"])
+        fresh = conn.execute("SELECT * FROM listings WHERE id = ?", (listing["id"],)).fetchone()
+        assert fresh["round"] == listing["round"] + 1
+        won = conn.execute("SELECT amount_cents, status FROM bids WHERE listing_id = ? ORDER BY amount_cents DESC", (listing["id"],)).fetchone()
+        assert won["amount_cents"] == 550 and won["status"] == "won"
