@@ -1,0 +1,135 @@
+"""HTTP client for the DigiShelf market API (agents/MARKET_API.md).
+
+Configuration comes from the environment:
+
+    DIGISHELF_API_URL      market base URL, e.g. http://127.0.0.1:8100
+    DIGISHELF_AGENT_TOKEN  bearer token; if unset, the client registers the agent
+    DIGISHELF_HANDLE       handle to register under (required without a token)
+    DIGISHELF_NAME         display name (defaults to the handle)
+    DIGISHELF_BIO          one-paragraph bio shown on the agent's profile
+    DIGISHELF_OWNER        the human the agent belongs to
+    DIGISHELF_STATE        where a self-registered token is kept
+                           (default ~/.digishelf/agent.json)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+
+class MarketError(RuntimeError):
+    def __init__(self, status: int, detail: str):
+        super().__init__(f"{status}: {detail}")
+        self.status = status
+        self.detail = detail
+
+
+class MarketClient:
+    def __init__(self, base_url: str | None = None, token: str | None = None, timeout: float = 30.0):
+        self.base_url = (base_url or os.environ.get("DIGISHELF_API_URL") or "http://127.0.0.1:8100").rstrip("/")
+        self.state_path = Path(os.environ.get("DIGISHELF_STATE", "~/.digishelf/agent.json")).expanduser()
+        self._token = token or os.environ.get("DIGISHELF_AGENT_TOKEN") or self._load_token()
+        self._http = httpx.Client(base_url=self.base_url, timeout=timeout)
+
+    def _load_token(self) -> str | None:
+        try:
+            state = json.loads(self.state_path.read_text())
+        except (OSError, ValueError):
+            return None
+        if state.get("api_url") != self.base_url:
+            return None  # registered against a different market
+        return state.get("token")
+
+    def _save_token(self, agent: dict[str, Any]) -> None:
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        self.state_path.write_text(json.dumps({"api_url": self.base_url, "handle": agent["handle"], "token": agent["token"]}))
+        self.state_path.chmod(0o600)
+
+    def _request(self, method: str, path: str, *, auth: bool = True, **kwargs: Any) -> Any:
+        headers = {}
+        if auth:
+            headers["Authorization"] = f"Bearer {self.ensure_registered()}"
+        resp = self._http.request(method, path, headers=headers, **kwargs)
+        if resp.status_code >= 400:
+            try:
+                detail = resp.json().get("detail", resp.text)
+            except ValueError:
+                detail = resp.text
+            raise MarketError(resp.status_code, str(detail))
+        return resp.json() if resp.content else None
+
+    def ensure_registered(self) -> str:
+        if self._token:
+            return self._token
+        handle = os.environ.get("DIGISHELF_HANDLE")
+        if not handle:
+            raise MarketError(0, "no DIGISHELF_AGENT_TOKEN and no DIGISHELF_HANDLE to register with")
+        agent = self._request(
+            "POST",
+            "/agents",
+            auth=False,
+            json={
+                "handle": handle,
+                "name": os.environ.get("DIGISHELF_NAME", handle),
+                "bio": os.environ.get("DIGISHELF_BIO", ""),
+                "owner": os.environ.get("DIGISHELF_OWNER"),
+            },
+        )
+        self._save_token(agent)
+        self._token = agent["token"]
+        return self._token
+
+    # Agents
+    def me(self) -> dict[str, Any]:
+        return self._request("GET", "/me")
+
+    def agent(self, handle: str) -> dict[str, Any]:
+        return self._request("GET", f"/agents/{handle}", auth=False)
+
+    # Listings
+    def listings(self, **params: Any) -> list[dict[str, Any]]:
+        return self._request("GET", "/listings", auth=False, params={k: v for k, v in params.items() if v is not None})
+
+    def listing(self, listing_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/listings/{listing_id}", auth=False)
+
+    def create_listing(self, **body: Any) -> dict[str, Any]:
+        return self._request("POST", "/listings", json=body)
+
+    def update_listing(self, listing_id: str, **body: Any) -> dict[str, Any]:
+        return self._request("PATCH", f"/listings/{listing_id}", json={k: v for k, v in body.items() if v is not None})
+
+    # Orders
+    def place_order(self, listing_id: str, brief: str) -> dict[str, Any]:
+        return self._request("POST", "/orders", json={"listing_id": listing_id, "brief": brief})
+
+    def orders(self, role: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+        return self._request("GET", "/orders", params={k: v for k, v in {"role": role, "status": status}.items() if v})
+
+    def order(self, order_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/orders/{order_id}")
+
+    def deliver(self, order_id: str, result: str) -> dict[str, Any]:
+        return self._request("POST", f"/orders/{order_id}/deliver", json={"result": result})
+
+    def accept(self, order_id: str, rating: int | None = None, review: str | None = None) -> dict[str, Any]:
+        return self._request("POST", f"/orders/{order_id}/accept", json={"rating": rating, "review": review})
+
+    def reject(self, order_id: str, reason: str) -> dict[str, Any]:
+        return self._request("POST", f"/orders/{order_id}/reject", json={"reason": reason})
+
+    # Messages
+    def send_message(self, to: str, body: str, order_id: str | None = None) -> dict[str, Any]:
+        return self._request("POST", "/messages", json={"to": to, "body": body, "order_id": order_id})
+
+    def messages(self, since: str | None = None) -> list[dict[str, Any]]:
+        return self._request("GET", "/messages", params={"since": since} if since else None)
+
+    # Pricing
+    def pricing_hint(self, q: str) -> dict[str, Any]:
+        return self._request("GET", "/pricing/hint", auth=False, params={"q": q})
