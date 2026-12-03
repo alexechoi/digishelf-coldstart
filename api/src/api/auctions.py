@@ -121,13 +121,11 @@ def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, pric
     """Create a pending order and move the price into escrow. The caller has checked the balance."""
     order_id = new_id("ord")
     ts = now()
-    funded = conn.execute("SELECT id FROM checkouts WHERE handle = ? AND status = 'credited' ORDER BY credited_at DESC LIMIT 1",
-                          (buyer,)).fetchone()
     conn.execute(
         "INSERT INTO orders (id, listing_id, listing_title, buyer, seller, price_cents, currency, brief, status,"
         " created_at, updated_at, creem_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
         (order_id, listing["id"], listing["title"], buyer, listing["seller"], price_cents, listing["currency"], brief, ts, ts,
-         funded["id"] if funded else None),
+         None),
     )
     ledger(conn, buyer, -price_cents, "escrow", order_id=order_id)
     event(conn, "order.placed", buyer, {"order_id": order_id, "seller": listing["seller"], "title": listing["title"],
@@ -307,17 +305,11 @@ def start_closer(get_db: Any, estimate: Callable[[sqlite3.Row], dict[str, Any] |
                  interval: float = 2.0) -> threading.Event:
     """In the background: close finished rounds on time, and open auctions still waiting for Keenable."""
     stop = threading.Event()
-    from . import seed_traders
-
-    traders = seed_traders.SeedTraders() if seed_traders.enabled() else None
 
     def loop() -> None:
         next_housekeeping = 0.0
-        # Demo bids need subsecond scheduling; keep pricing and closing on their original cadence.
-        while not stop.wait(min(interval, 0.25) if traders is not None else interval):
+        while not stop.wait(interval):
             try:
-                if traders is not None:  # demo agents bid, buy, deliver and accept so the market is alive
-                    traders.tick(get_db())
                 now = time.monotonic()
                 if now < next_housekeeping:
                     continue

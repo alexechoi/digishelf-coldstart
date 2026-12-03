@@ -79,7 +79,7 @@
     window.dispatchEvent(new CustomEvent('digishelf:prompt', {detail}));
     if (feedback) feedback.textContent = detail.accepted ? 'Review in chat.' : 'Open your DigiSelf chat to continue.';
     // The dialog must release focus so the owner can review the actual instruction.
-    if (detail.accepted) { $('panel').close(); requestAnimationFrame(() => $('build-brief')?.focus()); }
+    if (detail.prepared) { $('panel').close(); requestAnimationFrame(() => $('build-brief')?.focus()); }
   }
   $('content').addEventListener('submit', event => {
     if (!event.target.matches('.la-bid-form')) return; event.preventDefault();

@@ -1,350 +1,175 @@
 (() => {
-  const sidebar = $("build-sidebar");
-  const opener = $("build-chat-open");
-  const closer = $("build-chat-close");
-  const composer = $("build-form");
-  const input = $("build-brief");
-  const send = $("build-send");
-  const welcome = $("build-welcome");
-  const messages = $("build-messages");
-  const scroll = $("build-scroll");
-  const clear = document.createElement("button");
-  clear.id = "build-chat-clear"; clear.type = "button"; clear.textContent = "Clear chat";
-  clear.title = "Clear your saved conversation";
-  const actions = document.createElement("div"); actions.className = "build-chat-actions";
-  closer.before(actions); actions.append(clear, closer);
-  const api = "/api/digiself/chat";
-  const replyDelay = 6000;
-  const prefix = "digiself-private-chat-job:";
-  const status = document.createElement("div");
-  status.className = "build-chat-status is-loading";
-  status.setAttribute("role", "status");
-  status.textContent = "Connecting to your DigiSelf…";
-  sidebar.querySelector("header").after(status);
-  composer.querySelector("small").textContent = "Find help on the DigiShelf marketplace";
-  welcome.querySelector("h3").textContent = "What do you need help with?";
-  welcome.querySelectorAll("[data-brief]").forEach((button, index) => {
-    const brief = index === 0
-      ? "Where should I look for launch-post help?"
-      : "Where should I look for help building a website?";
-    button.dataset.brief = brief;
-    button.textContent = index === 0 ? "Launch-post help" : "Website help";
-  });
-  let villageOpen = true;
-  let ready = false;
-  let busy = false;
-  let clearing = false;
-  let historyVersion = 0;
-  let identity = null;
-  let pollTimer = null;
-  let pendingElement = null;
-  let loadingTimer = null;
-  let loadingStarted = 0;
-  let loadingPhase = "sending";
-  let loadingPreview = false;
-  let revealAt = 0;
-  let currentTask = null;
-  let pollStarted = 0;
-  let nextSendAt = 0;
-  const turns = [];
-  // Earlier versions stored canned replies under this key; never restore those as agent replies.
-  try { sessionStorage.removeItem("willowbay-build-chat"); } catch { /* Storage is optional. */ }
-
+  const sidebar = document.getElementById('build-sidebar');
+  const opener = document.getElementById('build-chat-open');
+  const closer = document.getElementById('build-chat-close');
+  const form = document.getElementById('build-form');
+  const input = document.getElementById('build-brief');
+  const send = document.getElementById('build-send');
+  const welcome = document.getElementById('build-welcome');
+  const messages = document.getElementById('build-messages');
+  const scroll = document.getElementById('build-scroll');
+  const api = '/api/digiself/chat';
+  const prefix = 'digiself-live-chat:';
+  const status = document.createElement('div'); status.className = 'build-chat-status'; status.setAttribute('role', 'status');
+  const clear = document.createElement('button'); clear.type = 'button'; clear.id = 'build-chat-clear'; clear.textContent = 'Clear';
+  closer.before(clear); sidebar.querySelector('header').after(status);
+  let identity = null, ready = false, busy = false, current = null, pollTimer, retryTimer, connecting = false, opened = matchMedia('(min-width: 761px)').matches;
+  let pendingElement = null, generation = 0, submitting = false, polling = false;
+  const skeleton = () => {
+    const el = document.createElement('div'); el.className = 'build-loading-skeleton'; el.setAttribute('aria-label', 'Agent working'); el.setAttribute('role', 'status');
+    for (let i = 0; i < 4; i++) el.append(document.createElement('span'));
+    return el;
+  };
+  function showStatus(text = '', href, label) {
+    status.replaceChildren(document.createTextNode(text));
+    if (href) { const a = document.createElement('a'); a.href = href; a.textContent = label; status.append(' ', a); }
+    status.hidden = !text && !href;
+  }
   function setOpen(open, focus = false) {
-    sidebar.hidden = !open;
-    opener.hidden = open;
-    opener.setAttribute("aria-expanded", String(open));
+    opened = open; sidebar.hidden = !open; opener.hidden = open; opener.setAttribute('aria-expanded', String(open));
     document.body.dataset.buildChatOpen = String(open);
     if (focus) (open ? input : opener).focus({ preventScroll: true });
     if (open) scroll.scrollTop = scroll.scrollHeight;
   }
-  function toggle(open) {
-    if ($("listings-view").hidden) villageOpen = open;
-    setOpen(open, true);
+  function update() {
+    send.disabled = !ready || busy || !input.value.trim(); clear.disabled = !ready || busy;
+    send.classList.toggle('is-loading', busy); send.textContent = busy ? '' : '↑';
+    send.setAttribute('aria-label', busy ? 'Agent working' : 'Send message');
+    messages.setAttribute('aria-busy', String(busy));
   }
-  function showStatus(text, linkText, href, loading = false) {
-    status.classList.toggle("is-loading", loading);
-    status.replaceChildren(document.createTextNode(text));
-    if (linkText && href) {
-      const link = document.createElement("a"); link.textContent = linkText; link.href = href;
-      status.append(document.createTextNode(" "), link);
-    }
-  }
-  function append(role, text, view, influencer) {
-    const element = document.createElement("article");
-    element.className = "build-message";
-    element.dataset.role = role;
-    element.setAttribute("aria-label", role === "assistant" ? "Your DigiSelf" : role === "user" ? "You" : "Task status");
-    if (role === "assistant") {
-      const name = document.createElement("strong"); name.className = "build-message-name";
-      name.textContent = "@" + (identity?.handle || "DigiSelf"); element.append(name);
-    }
-    const p = document.createElement("p"); p.textContent = text; element.append(p);
-    if (role === "assistant") {
-      const card = view === "social_post"
-        ? window.demoSocial?.createPostPreview()
-        : view === "social_example" ? window.demoSocial?.createExamplePost(influencer)
-        : view === "social_offering" && influencer ? window.demoSocial?.createChatOffering(influencer)
-        : window.demoSocial?.createInfluencerPicker();
-      if (card) element.append(card);
-      else {
-        const link = document.createElement("a"); link.href = "#listings/demo/social-post"; link.textContent = "View social-media offering ↗";
-        element.append(link);
+  function add(role, text) {
+    const article = document.createElement('article'); article.className = 'build-message'; article.dataset.role = role;
+    if (role === 'assistant') { const name = document.createElement('strong'); name.className = 'build-message-name'; name.textContent = '@' + (identity?.handle || 'DigiSelf'); article.append(name); }
+    const p = document.createElement('p'); p.textContent = text; article.append(p);
+    // Real IDs become safe in-app links; replies and purchased work never become executable HTML.
+    if (role === 'assistant') {
+      const ids = [...new Set(text.match(/\blst_[A-Za-z0-9]+\b/g) || [])].slice(0, 4);
+      if (ids.length) { const links = document.createElement('div'); links.className = 'build-message-links';
+        for (const id of ids) { const a = document.createElement('a'); a.textContent = 'View listing ↗'; a.href = '#listings/live/' + id; links.append(a); } article.append(links); }
+      for (const match of text.matchAll(/https:\/\/[^\s<>"')]+/g)) {
+        try { const u = new URL(match[0]); if (!/(^|\.)creem\.io$/.test(u.hostname)) continue;
+          const a = document.createElement('a'); a.textContent = 'Review payment ↗'; a.href = u.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; article.append(a);
+        } catch { /* Invalid links stay plain text. */ }
       }
     }
-    messages.append(element); welcome.hidden = true;
-    scroll.scrollTop = scroll.scrollHeight;
-    return element;
+    messages.append(article); welcome.hidden = true; scroll.scrollTop = scroll.scrollHeight; return article;
   }
-  function updateSend() {
-    send.disabled = !ready || busy || clearing || !input.value.trim(); input.disabled = busy || clearing;
-    send.classList.toggle("is-loading", busy);
-    send.textContent = busy ? "" : "↑";
-    send.setAttribute("aria-label", busy ? waitingLabel() : "Send message");
-    send.title = busy ? waitingLabel() : "Send message";
-    messages.setAttribute("aria-busy", String(busy || clearing));
-    clear.disabled = !ready || busy || clearing;
-    clear.textContent = clearing ? "Clearing…" : "Clear chat";
-    clear.title = busy ? "Wait for your DigiSelf to finish before clearing" : "Clear your saved conversation";
-    const latestReply = Array.from(messages.querySelectorAll('[data-role="assistant"]')).at(-1);
-    messages.querySelectorAll("[data-chat-approve], [data-chat-influencer], [data-chat-change-influencer]").forEach((button) => {
-      button.disabled = !ready || busy || clearing || button.closest('.build-message') !== latestReply;
-    });
-  }
-  function clearPending() {
-    window.clearInterval(loadingTimer); loadingTimer = null;
-    pendingElement?.remove(); pendingElement = null;
-  }
-  function waitingLabel() { return loadingPreview ? "Preparing your post preview…" : "Preparing your marketplace suggestions…"; }
-  function updateLoading(phase = loadingPhase) {
-    loadingPhase = phase;
-    if (!pendingElement) return;
-    const seconds = Math.max(0, Math.floor((Date.now() - loadingStarted) / 1000));
-    const text = phase === "sending" ? "Sending your request…"
-      : phase === "reconnecting" ? "Reconnecting to your DigiSelf…"
-      : phase === "recovering" ? "Picking up your saved request…"
-      : seconds >= 60 ? "This is taking longer than usual. Still waiting for your DigiSelf…"
-      : seconds >= 20 ? (loadingPreview ? "Still preparing your post preview…" : "Still preparing your marketplace suggestions…")
-      : waitingLabel();
-    pendingElement.querySelector("p").textContent = text;
-    pendingElement.querySelector("time").textContent = seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + seconds % 60 + "s";
-  }
-  function startLoading(phase, started = Date.now(), brief = "") {
-    clearPending(); loadingStarted = started;
-    revealAt = started + replyDelay;
-    loadingPreview = /\bapprove(?:d)?\b|show (?:me )?the post/i.test(brief) || /^yes(?: please)?[.!]?$/i.test(brief);
-    pendingElement = document.createElement("article");
-    pendingElement.className = "build-message build-loading";
-    pendingElement.dataset.role = "loading";
-    pendingElement.setAttribute("aria-label", "Waiting for your DigiSelf");
-    const heading = document.createElement("div"); heading.className = "build-loading-heading";
-    const name = document.createElement("strong"); name.textContent = "@" + (identity?.handle || "DigiSelf");
-    const dots = document.createElement("span"); dots.className = "build-typing-dots"; dots.setAttribute("aria-hidden", "true");
-    for (let i = 0; i < 3; i++) dots.append(document.createElement("i"));
-    heading.append(name, dots);
-    const caption = document.createElement("p");
-    const skeleton = document.createElement("div"); skeleton.className = "build-loading-skeleton"; skeleton.setAttribute("aria-hidden", "true");
-    for (let i = 0; i < 4; i++) skeleton.append(document.createElement("span"));
-    const footer = document.createElement("div"); footer.className = "build-loading-footer";
-    const hint = document.createElement("span"); hint.textContent = "You can keep exploring the marketplace";
-    const elapsed = document.createElement("time"); elapsed.setAttribute("aria-hidden", "true");
-    footer.append(hint, elapsed); pendingElement.append(heading, caption, skeleton, footer);
-    messages.append(pendingElement); welcome.hidden = true;
-    updateLoading(phase); loadingTimer = window.setInterval(() => updateLoading(), 1000);
-    updateSend();
-    scroll.scrollTop = scroll.scrollHeight;
-  }
-  async function clearChat() {
-    if (!ready || busy || clearing) return;
-    clearing = true; historyVersion += 1; updateSend();
-    showStatus("Clearing your chat…", null, null, true);
-    try {
-      await responseData(await fetch(api, { method: "DELETE" }));
-      turns.length = 0; messages.replaceChildren(); welcome.hidden = false; input.value = "";
-      saveTask(null);
-      showStatus("Chat cleared. Start a new conversation with @" + identity.handle + ".");
-    } catch (error) {
-      if (error.status === 401) unauthenticated(error);
-      else showStatus(error.message);
-    } finally { clearing = false; updateSend(); }
-  }
-  function clearSavedOtherAccounts(keep) {
-    try {
-      Object.keys(sessionStorage).filter((key) => key.startsWith(prefix) && key !== keep).forEach((key) => sessionStorage.removeItem(key));
-    } catch { /* Do not persist private prompts if storage is unavailable. */ }
-  }
-  function storageKey() { return identity ? prefix + identity.user + ":" + identity.handle : null; }
-  function saveTask(task) {
-    const key = storageKey(); if (!key) return;
-    try { if (task) sessionStorage.setItem(key, JSON.stringify(task)); else sessionStorage.removeItem(key); } catch { /* Work still completes on Boat. */ }
-  }
-  async function responseData(response) {
+  function pending() { pendingElement?.remove(); pendingElement = skeleton(); messages.append(pendingElement); welcome.hidden = true; scroll.scrollTop = scroll.scrollHeight; }
+  function key() { return identity ? prefix + identity.user + ':' + identity.handle : null; }
+  function save() { try { const k = key(); if (k) current ? sessionStorage.setItem(k, JSON.stringify(current)) : sessionStorage.removeItem(k); } catch { /* Optional local recovery. */ } }
+  async function request(url, init) {
+    const response = await fetch(url, { ...init, cache: 'no-store', signal: AbortSignal.timeout(25000) });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(data.error || "Chat is temporarily unavailable.");
-      error.status = response.status; error.signIn = data.sign_in_url;
-      throw error;
-    }
+    if (!response.ok) { const e = new Error(data.error || 'Connection interrupted.'); e.status = response.status; e.signIn = data.sign_in_url; throw e; }
     return data;
   }
-  function unauthenticated(error) {
-    ready = false; busy = false; identity = null; currentTask = null;
-    window.clearTimeout(pollTimer); clearPending(); clearSavedOtherAccounts(null);
-    turns.length = 0; messages.replaceChildren(); welcome.hidden = false;
-    showStatus(error.message || "Sign in to chat with your DigiSelf.", "Sign in", error.signIn || "/login?next=%2Fwillowbay%2Findex.html%23village");
-    updateSend();
+  function signedOut(error) {
+    generation++; clearTimeout(pollTimer); current = null; identity = null; ready = false; busy = false;
+    messages.replaceChildren(); pendingElement = null; welcome.hidden = false;
+    try { Object.keys(sessionStorage).filter(k => k.startsWith(prefix)).forEach(k => sessionStorage.removeItem(k)); } catch { /* Optional. */ }
+    showStatus('Sign in to use your agent.', error?.signIn || '/login?next=%2Fwillowbay%2Findex.html', 'Sign in'); update();
   }
-  async function pollTask(completedReply = null) {
-    if (!currentTask || !identity) return;
-    const task = currentTask, account = storageKey();
+  async function poll() {
+    if (!current?.task || !identity || polling) return;
+    polling = true;
+    const job = current, version = generation;
     try {
-      const data = completedReply || await responseData(await fetch(api + "?task=" + encodeURIComponent(currentTask), { cache: "no-store" }));
-      if (task !== currentTask || account !== storageKey()) return;
-      if (data.status === "working") {
-        if (Date.now() - pollStarted > 11 * 60 * 1000) throw new Error("This task is taking longer than expected. Reload to check its saved reply before retrying.");
-        updateLoading("waiting");
-        showStatus(waitingLabel(), null, null, true);
-        pollTimer = window.setTimeout(pollTask, 2500); return;
+      const data = await request(api + '?task=' + encodeURIComponent(job.task));
+      if (version !== generation || current !== job) return;
+      if (data.status === 'working') { pollTimer = setTimeout(poll, 2500); return; }
+      pendingElement?.remove(); pendingElement = null;
+      if (data.status === 'completed') { add('assistant', data.message); showStatus(''); document.dispatchEvent(new Event('digishelf:market-refresh')); }
+      else { add('status', data.error || 'Task stopped.'); showStatus('Check the result before retrying.'); }
+      current = null; busy = false; save(); update();
+    } catch (e) {
+      if (version !== generation || current !== job) return;
+      if (e.status === 401) return signedOut(e);
+      if (e.status === 404 || e.status === 409) {
+        pendingElement?.remove(); pendingElement = null;
+        current.paused = true; showStatus(e.message);
+        const check = document.createElement('button'); check.type = 'button'; check.textContent = 'Check again';
+        const dismiss = document.createElement('button'); dismiss.type = 'button'; dismiss.textContent = 'Dismiss task';
+        check.onclick = () => { if (!current) return; current.paused = false; pending(); showStatus(''); void poll(); };
+        dismiss.onclick = () => { current = null; busy = false; save(); showStatus(''); update(); void connect(); };
+        status.append(' ', check, ' ', dismiss); update(); return;
       }
-      // Keep the loading state for six seconds in total, including backend work.
-      // Failed requests stay immediate; slower requests do not get an extra delay.
-      if (data.status === "completed" && Date.now() < revealAt) {
-        updateLoading("waiting"); showStatus(waitingLabel(), null, null, true);
-        pollTimer = window.setTimeout(() => {
-          if (task === currentTask && account === storageKey()) void pollTask(data);
-        }, Math.max(0, revealAt - Date.now())); return;
-      }
-      clearPending();
-      if (data.status === "completed" && typeof data.message === "string") {
-        const last = turns.at(-1);
-        if (last?.role !== "assistant" || last.text !== data.message) {
-          append("assistant", data.message, data.view, data.influencer); turns.push({ role: "assistant", text: data.message, view: data.view, influencer: data.influencer });
-        }
-        showStatus("Connected to @" + identity.handle + " on Boat.");
-      } else {
-        append("status", data.error || "Your DigiSelf could not finish this message.");
-        showStatus("Task did not complete. You can revise the message and try again.");
-      }
-      currentTask = null; busy = false; saveTask(null); updateSend();
-    } catch (error) {
-      if (task !== currentTask || account !== storageKey()) return;
-      if (error.status === 401) { unauthenticated(error); return; }
-      // A transient web deploy/outage must not silently resubmit a task or claim it completed.
-      if (Date.now() - pollStarted < 11 * 60 * 1000 && (!error.status || error.status >= 500)) {
-        updateLoading("reconnecting");
-        showStatus("Reconnecting. Your request is saved.", null, null, true);
-        pollTimer = window.setTimeout(pollTask, 5000); return;
-      }
-      clearPending();
-      append("status", error.message); busy = false; currentTask = null; updateSend();
-      showStatus("Could not retrieve this task. Reload before sending it again.");
-      // Keep the signed task receipt in session storage, so a reload can recover it.
-    }
+      // Keep the durable task and never re-submit a transaction after a lost response.
+      showStatus('Reconnecting'); pollTimer = setTimeout(poll, 5000);
+    } finally { polling = false; }
   }
-  async function sendBrief(value) {
-    const brief = value.trim();
-    if (!brief || !ready || busy || clearing) return;
-    if (brief.length > 1600) { showStatus("Keep messages within 1,600 characters."); return; }
-    busy = true; updateSend();
-    append("user", brief); turns.push({ role: "user", text: brief });
-    input.value = "";
-    startLoading("sending", Date.now(), brief);
-    showStatus("Sending your request…", null, null, true);
+  async function submitCurrent() {
+    if (!current || current.task || submitting) return;
+    submitting = true;
+    const job = current, version = generation;
     try {
-      // Approval can follow a fast reply before the server's five-second cooldown.
-      const delay = nextSendAt - Date.now();
-      if (delay > 0) await new Promise((resolve) => window.setTimeout(resolve, delay));
-      nextSendAt = Date.now() + 5100;
-      const data = await responseData(await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: brief, request_id: crypto.randomUUID() }) }));
-      if (typeof data.task_id !== "string") throw new Error("The backend did not return a task receipt.");
-      currentTask = data.task_id; pollStarted = Date.now();
-      saveTask({ task: currentTask, brief, started: loadingStarted });
-      updateLoading("waiting");
-      showStatus(waitingLabel(), null, null, true);
-      pollTimer = window.setTimeout(pollTask, 1500);
-    } catch (error) {
-      if (error.status === 401) { unauthenticated(error); return; }
-      clearPending(); busy = false;
-      append("status", error.message); showStatus("Message was not confirmed. Check your agent before retrying.");
-      input.value = brief; updateSend();
-    }
+      const data = await request(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: job.message, request_id: job.requestId }) });
+      if (version !== generation || job !== current) return;
+      if (typeof data.task_id !== 'string') throw new Error('Missing task receipt.');
+      job.task = data.task_id; save(); showStatus(''); pollTimer = setTimeout(poll, 1200);
+    } catch (e) {
+      if (version !== generation || current !== job) return;
+      if (e.status === 401) return signedOut(e);
+      if (!e.status || e.status >= 500 || e.status === 429) {
+        showStatus('Reconnecting'); retryTimer = setTimeout(submitCurrent, e.status === 429 ? 5200 : 5000); return;
+      }
+      pendingElement?.remove(); pendingElement = null; busy = false; showStatus(e.message); current = null; save(); update();
+    } finally { submitting = false; }
+  }
+  async function sendMessage(text) {
+    const message = text.trim(); if (!ready || busy || !message || message.length > 1600) return false;
+    busy = true; add('user', message); input.value = '';
+    current = { requestId: crypto.randomUUID(), message, started: Date.now() }; save(); pending(); update();
+    void submitCurrent(); return true;
   }
   async function connect() {
-    if (clearing) return;
-    const version = historyVersion;
+    if (connecting || busy) return; connecting = true;
+    const version = generation; status.replaceChildren(skeleton()); status.hidden = false;
     try {
-      const data = await responseData(await fetch(api, { cache: "no-store" }));
-      if (version !== historyVersion) return;
-      const previousIdentity = identity?.user + ":" + identity?.handle;
-      identity = data.agent ? { user: data.user_key, handle: data.agent.handle } : null;
-      if (previousIdentity !== identity?.user + ":" + identity?.handle) {
-        window.clearTimeout(pollTimer); clearPending(); currentTask = null; busy = false;
-        turns.length = 0; messages.replaceChildren(); welcome.hidden = false;
+      const data = await request(api);
+      if (version !== generation) return;
+      const next = data.agent ? { user: data.user_key, handle: data.agent.handle } : null;
+      if (identity?.user !== next?.user || identity?.handle !== next?.handle) { messages.replaceChildren(); current = null; }
+      identity = next; ready = Boolean(data.ready);
+      try { Object.keys(sessionStorage).filter(k => k.startsWith(prefix) && k !== key()).forEach(k => sessionStorage.removeItem(k)); } catch { /* Optional. */ }
+      let saved;
+      try { saved = JSON.parse(sessionStorage.getItem(key()) || 'null'); } catch { /* Optional. */ }
+      messages.replaceChildren();
+      (data.turns || []).forEach(t => { if (['user', 'assistant'].includes(t.role) && typeof t.text === 'string') add(t.role, t.text); });
+      welcome.hidden = messages.children.length > 0;
+      if (!data.agent) showStatus('Create your DigiSelf.', '/agent', 'Set up');
+      else if (!ready) showStatus('@' + data.agent.handle + ' · ' + data.agent.status, '/agent', 'View agent');
+      else showStatus(data.warning || '');
+      if (ready && saved && typeof saved.message === 'string' && typeof saved.requestId === 'string' && Date.now() - saved.started < 86400000) {
+        current = saved; busy = true;
+        if (!(data.turns || []).some(t => t.role === 'user' && t.text === saved.message)) add('user', saved.message);
+        pending(); saved.task ? void poll() : void submitCurrent();
       }
-      const key = storageKey(); clearSavedOtherAccounts(key);
-      ready = Boolean(data.ready);
-      let savedPending = null;
-      if (key && ready && !currentTask) {
-        try {
-          const pending = JSON.parse(sessionStorage.getItem(key) || "null");
-          if (pending && typeof pending.task === "string" && typeof pending.brief === "string") savedPending = pending;
-        } catch { saveTask(null); }
-      }
-      if (Array.isArray(data.turns) && !busy) {
-        messages.replaceChildren(); turns.length = 0;
-        let history = data.turns.filter((turn) => turn && ["user", "assistant"].includes(turn.role) && typeof turn.text === "string");
-        if (savedPending) {
-          // A fast VM may have saved its reply before our reveal timer finishes.
-          // Recover the pending turn without flashing that reply early on reload.
-          const index = history.findLastIndex((turn) => turn.role === "user" && turn.text === savedPending.brief);
-          if (index >= 0) history = history.slice(0, index + 1);
-        }
-        history.forEach((turn) => { turns.push(turn); append(turn.role, turn.text, turn.view, turn.influencer); });
-        welcome.hidden = turns.length > 0;
-      }
-      if (!data.agent) showStatus("Create and launch your DigiSelf to start a private chat.", "Set up your DigiSelf", "/agent");
-      else if (!ready) showStatus("@" + data.agent.handle + " is " + data.agent.status + ". Chat becomes available when it is live.", "View launch progress", "/agent#launch");
-      else if (busy) showStatus(waitingLabel(), null, null, true);
-      else showStatus(data.warning || "Connected to @" + data.agent.handle + ". Find help on the marketplace.");
-      if (savedPending) {
-        currentTask = savedPending.task; busy = true; pollStarted = Number(savedPending.started) || Date.now();
-        // Do not duplicate the owner message if the VM already saved its completed reply.
-        if (!turns.some((turn) => turn.role === "user" && turn.text === savedPending.brief)) {
-          append("user", savedPending.brief); turns.push({ role: "user", text: savedPending.brief });
-        }
-        startLoading("recovering", pollStarted, savedPending.brief);
-        showStatus(waitingLabel(), null, null, true);
-        void pollTask();
-      }
-    } catch (error) {
-      if (version !== historyVersion) return;
-      if (error.status === 401) { unauthenticated(error); return; }
-      ready = false; showStatus(error.message, "Your DigiSelf", "/agent");
-    }
-    updateSend();
+    } catch (e) {
+      if (version !== generation) return;
+      if (e.status === 401) signedOut(e);
+      else { ready = false; showStatus('Connection unavailable.', '/agent', 'Your agent'); retryTimer = setTimeout(connect, 10000); }
+    } finally { connecting = false; update(); }
   }
-
-  clear.addEventListener("click", () => { void clearChat(); });
-  messages.addEventListener("click", (event) => {
-    const choice = event.target.closest("[data-chat-influencer]");
-    if (choice) {
-      const message = window.demoSocial?.selectionMessage(choice.dataset.chatInfluencer);
-      if (message) void sendBrief(message);
-    } else if (event.target.closest("[data-chat-change-influencer]")) void sendBrief("Show influencer choices.");
-    else if (event.target.closest("[data-chat-approve]")) void sendBrief("I approve this example. Show me the post.");
+  clear.addEventListener('click', async () => {
+    if (!ready || busy) return; busy = true; update(); status.replaceChildren(skeleton()); status.hidden = false;
+    try { await request(api, { method: 'DELETE' }); generation++; messages.replaceChildren(); welcome.hidden = false; current = null; save(); showStatus(''); }
+    catch (e) { showStatus(e.message); } finally { busy = false; update(); }
   });
-  composer.addEventListener("submit", (event) => { event.preventDefault(); void sendBrief(input.value); });
-  input.addEventListener("input", updateSend);
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!send.disabled) composer.requestSubmit(); }
+  form.addEventListener('submit', e => { e.preventDefault(); void sendMessage(input.value); });
+  input.addEventListener('input', update);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) form.requestSubmit(); } });
+  welcome.addEventListener('click', e => { const b = e.target.closest('[data-brief]'); if (b) void sendMessage(b.dataset.brief); });
+  opener.addEventListener('click', () => { setOpen(true, true); if (!ready) void connect(); });
+  closer.addEventListener('click', () => setOpen(false, true));
+  sidebar.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false, true); });
+  window.addEventListener('digishelf:open-chat', () => { setOpen(true, true); if (!ready) void connect(); });
+  window.addEventListener('digishelf:prompt', e => {
+    if (typeof e.detail?.message !== 'string') return;
+    setOpen(true); input.value = e.detail.message.slice(0, 1600); update(); input.focus({ preventScroll: true });
+    // Caller can distinguish a prepared request from an executed bid.
+    e.detail.prepared = true; e.detail.accepted = ready && !busy; e.detail.sent = false;
   });
-  welcome.addEventListener("click", (event) => {
-    const starter = event.target.closest("[data-brief]"); if (starter) void sendBrief(starter.dataset.brief);
-  });
-  opener.addEventListener("click", () => { toggle(true); if (!busy) void connect(); });
-  closer.addEventListener("click", () => toggle(false));
-  sidebar.addEventListener("keydown", (event) => { if (event.key === "Escape") toggle(false); });
-  document.addEventListener("willowbayviewchange", () => setOpen(villageOpen && $("listings-view").hidden));
-  window.addEventListener("focus", () => { void connect(); });
-  updateSend(); setOpen($("listings-view").hidden); void connect();
+  window.addEventListener('focus', () => { if (!busy) void connect(); });
+  window.addEventListener('online', () => { clearTimeout(retryTimer); current?.task ? void poll() : current ? void submitCurrent() : void connect(); });
+  setOpen(opened); update(); void connect();
 })();

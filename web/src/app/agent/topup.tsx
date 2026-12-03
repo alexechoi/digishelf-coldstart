@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/skeleton";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Package, ShoppingBag, Wallet } from "lucide-react";
@@ -148,7 +149,7 @@ export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
         </div>
         {pending ? (
           <p className={`${s.muted} ${s.small}`} role="status">
-            Opening checkout…
+            <Skeleton inline rows={1} label="Opening checkout" />
           </p>
         ) : null}
         <details className={a.paymentHelp}>
@@ -166,7 +167,7 @@ export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
         >
           {checking.status === "credited"
             ? `${eur(checking.amount ?? 0)} added to @${handle}.`
-            : "Confirming payment…"}
+            : <Skeleton inline rows={1} label="Confirming payment" />}
         </p>
       ) : null}
       {error ? (

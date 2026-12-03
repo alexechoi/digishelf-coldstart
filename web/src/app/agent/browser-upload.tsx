@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/skeleton";
 import { useContext, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { completeBrowserUpload, startBrowserUpload } from "./actions";
@@ -138,7 +139,7 @@ export function BrowserUpload() {
             agents.
           </span>
           <button type="button" disabled={busy} onClick={upload} className={w.primary}>
-            {busy ? "Uploading…" : "Upload"}
+            {busy ? <Skeleton inline rows={1} label="Uploading" /> : "Upload"}
           </button>
         </div>
       ) : null}

@@ -1,22 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { phaseOf, type FleetSnapshot, type FleetVM } from "@/lib/fleet-types";
+import { phaseOf, type FleetSnapshot } from "@/lib/fleet-types";
 import { Console } from "./console";
-import { demoFleet, stepDemo } from "./demo";
 import { Harbor } from "./harbor";
 import s from "./fleet.module.css";
 
 export type View = "harbor" | "console";
 const POLL_MS = 5000;
 
-export function FleetClient({ initial, view: initialView, demo }: { initial: FleetSnapshot; view: View; demo: number }) {
+export function FleetClient({ initial, view: initialView }: { initial: FleetSnapshot; view: View }) {
   const [snap, setSnap] = useState(initial);
   const [view, setView] = useState<View>(initialView);
   const [now, setNow] = useState(() => new Date(initial.fetchedAt).getTime());
   const [lastOk, setLastOk] = useState(() => new Date(initial.fetchedAt).getTime());
   const [pollError, setPollError] = useState<string | null>(null);
-  const [demoVMs, setDemoVMs] = useState<FleetVM[]>(() => (demo ? demoFleet(demo, new Date(initial.fetchedAt).getTime()) : []));
 
   // Poll the fleet. Stops while the tab is hidden; picks up again at once when it's shown.
   useEffect(() => {
@@ -57,15 +55,7 @@ export function FleetClient({ initial, view: initialView, demo }: { initial: Fle
     return () => clearInterval(id);
   }, []);
 
-  // Synthetic boats change state now and then so the demo shows transitions.
-  useEffect(() => {
-    if (!demo) return;
-    let tick = 0;
-    const id = setInterval(() => setDemoVMs((vms) => stepDemo(vms, ++tick, Date.now())), 3500);
-    return () => clearInterval(id);
-  }, [demo]);
-
-  const vms = useMemo(() => [...snap.vms, ...demoVMs], [snap.vms, demoVMs]);
+  const vms = snap.vms;
   const stats = useMemo(() => {
     const c = { total: vms.length, running: 0, launching: 0, failed: 0, docked: 0 };
     for (const v of vms) {
@@ -86,7 +76,6 @@ export function FleetClient({ initial, view: initialView, demo }: { initial: Fle
     window.history.replaceState(null, "", url);
   };
 
-  const exitDemo = new URLSearchParams({ ...(view === "console" ? { view } : {}) }).toString();
   const secs = Math.max(0, Math.round((now - lastOk) / 1000));
 
   return (
@@ -105,16 +94,6 @@ export function FleetClient({ initial, view: initialView, demo }: { initial: Fle
         </div>
       </div>
 
-      {demo ? (
-        <div className={s.demoBanner} role="status">
-          <b>Demo mode.</b> {demoVMs.length} synthetic boats are added for scale and tagged <span className={s.demoTag}>demo</span>. Real VMs:{" "}
-          {snap.vms.length}.{" "}
-          <a href={`/fleet${exitDemo ? `?${exitDemo}` : ""}`} className={s.link}>
-            Show only real VMs
-          </a>
-        </div>
-      ) : null}
-
       <div className={s.stats}>
         <Stat label="total" value={stats.total} />
         <Stat label="running" value={stats.running} tone={s.statRun} />
@@ -129,7 +108,7 @@ export function FleetClient({ initial, view: initialView, demo }: { initial: Fle
         <p className={`${s.notice} ${s.noticeErr}`}>Couldn&apos;t reach Boat ({snap.boatError}). Showing DigiSelf status only.</p>
       ) : null}
 
-      <div role="tabpanel">{view === "harbor" ? <Harbor vms={vms} now={now} demo={Boolean(demo)} /> : <Console vms={vms} now={now} />}</div>
+      <div role="tabpanel">{view === "harbor" ? <Harbor vms={vms} now={now} /> : <Console vms={vms} now={now} />}</div>
 
       <div className={s.statusBar}>
         <span className={s.sbTag}>[fleet]</span>

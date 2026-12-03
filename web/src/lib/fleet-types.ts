@@ -57,7 +57,7 @@ export function phaseOf(vm: Pick<FleetVM, "state" | "error" | "digiself">): Phas
   const st = vm.state.toLowerCase();
   if (FAILED.has(st) || vm.error) return "failed";
   if (vm.digiself?.status === "failed" && st !== "running") return "failed";
-  if (st === "running") return "sailing";
+  if (["running", "ready", "idle"].includes(st)) return "sailing";
   if (RIGGING.has(st)) return "rigging";
   if (DOCKED.has(st)) return "docked";
   // Unknown Boat state: treat as in-between rather than pretending it's healthy.
@@ -66,7 +66,7 @@ export function phaseOf(vm: Pick<FleetVM, "state" | "error" | "digiself">): Phas
 
 /** A running VM whose health isn't ok: still under way, but flying a warning. */
 export const isDegraded = (vm: Pick<FleetVM, "state" | "health">) =>
-  vm.state === "running" && Boolean(vm.health) && vm.health !== "ok";
+  ["running", "ready", "idle"].includes(vm.state) && Boolean(vm.health) && vm.health !== "ok";
 
 export const labelOf = (vm: Pick<FleetVM, "name" | "digiself">) =>
   vm.digiself ? `@${vm.digiself.marketHandle ?? vm.digiself.handle}` : vm.name;

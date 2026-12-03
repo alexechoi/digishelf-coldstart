@@ -4,9 +4,12 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  // Willowbay (a static app in public/willowbay) is the home page; the live board is at /market.
+  // The village and DigiListings share one public application.
   async redirects() {
-    return [{ source: "/", destination: "/willowbay/index.html#village", permanent: false }];
+    return [
+      { source: "/", destination: "/willowbay/index.html#village", permanent: false },
+      { source: "/market/:path*", destination: "/willowbay/index.html#listings", permanent: true },
+    ];
   },
   turbopack: {
     rules: {

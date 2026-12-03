@@ -329,3 +329,32 @@ dialog::backdrop { background: #3e271e67; }
 #build-chat-clear:hover:not(:disabled) { background:#f6e3d1; }
 #build-chat-clear:disabled { opacity:.5; cursor:default; }
 #build-chat-clear:focus-visible { outline:2px solid #ad6d4e; outline-offset:2px; }
+
+#build-brief { font-size: 16px; max-height: 120px; }
+#build-send, #build-chat-clear, .build-icon-button { min-width: 44px; min-height: 44px; }
+#build-sidebar { height: 100dvh; }
+#build-chat-clear { margin-left: auto; }
+.build-chat-status .build-loading-skeleton { border: 0; margin: 0; padding: 4px; grid-template-columns: 1fr; }
+.build-chat-status .build-loading-skeleton span:first-child { grid-row: auto; height: 7px; }
+.build-chat-status .build-loading-skeleton span:nth-child(n+3) { display: none; }
+#view-switch { max-width: calc(100vw - 120px); white-space: nowrap; }
+#view-switch a { min-height: 44px; display: inline-flex; align-items: center; padding-inline: 14px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 760px) {
+  #build-sidebar { height: min(76dvh, 640px); z-index: 20; }
+  body[data-build-chat-open="true"] { --build-chat-sheet: 0px; }
+  #build-sidebar .build-scroll { min-height: 80px; }
+  #build-sidebar .build-sidebar-header { padding-top: 8px; }
+  #build-form { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  #view-switch { left: 50%; top: max(82px, calc(env(safe-area-inset-top) + 70px)); max-width: calc(100vw - 24px); }
+  #view-switch a { padding-inline: 15px; font-size: 13px; }
+  #listings-view, #purchased-view { padding-top: 130px; }
+  .digilist-brand { width: 48px; height: 48px; }
+  .digilist-brand img { width: 48px; height: 48px; }
+  #build-chat-open { bottom: max(16px, env(safe-area-inset-bottom)); min-height: 48px; }
+}
+@media (max-height: 500px) and (max-width: 760px) { #build-sidebar { height: 100dvh; border-radius: 0; } }
+
+.public-skeleton { display:inline-block; width:3.5em; max-width:100%; height:.85em; border-radius:5px; background:linear-gradient(100deg,#e1cbb4 15%,#fdf1df 45%,#e1cbb4 75%); background-size:220% 100%; animation:build-shimmer 2s ease-in-out infinite; }
+@media (max-width:760px) { .willowbay-music { top:max(14px,env(safe-area-inset-top)); right:62px; } #market-menu { right:10px; } }
+@media (prefers-reduced-motion:reduce) { .public-skeleton { animation:none; } }

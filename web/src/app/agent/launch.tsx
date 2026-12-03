@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/skeleton";
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { launchDigiSelf, type LaunchState } from "./actions";
@@ -53,7 +54,7 @@ export function LaunchPanel({
         <form action={action} className={s.stack}>
           <div>
             <button type="submit" disabled={!canLaunch || pending} className={s.primary}>
-              {pending ? "Launching…" : status === "failed" || status === "stopped" ? "Relaunch" : "Launch my DigiSelf"}
+              {pending ? <Skeleton inline rows={1} label="Launching agent" /> : status === "failed" || status === "stopped" ? "Relaunch" : "Launch my DigiSelf"}
             </button>
           </div>
           {blocker ? <p className={`${s.muted} ${s.small}`}>{blocker}</p> : null}

@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import { groupOf, readManifest, type ManifestFile } from "@/lib/session-manifest";
 import { createClient } from "@/lib/supabase/server";
 import { IndexUpload } from "./index-upload";
@@ -74,7 +75,7 @@ export async function UploadedSessions({ userId }: { userId: string }) {
               <div className={w.uploadBody}>
                 {u.status !== "uploaded" ? (
                   <p className={`${w.muted} ${w.small}`}>
-                    {u.status === "failed" ? "This upload didn't finish; nothing from it is used." : "Still uploading…"}
+                    {u.status === "failed" ? "This upload didn't finish; nothing from it is used." : <Skeleton inline rows={1} label="Uploading" />}
                   </p>
                 ) : !m ? (
                   <IndexUpload uploadId={u.id} />

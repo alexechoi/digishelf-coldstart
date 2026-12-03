@@ -1,0 +1,24 @@
+"""Private purchase library for the verified Supabase owner, never the public market feed."""
+from typing import Annotated, Any
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from .db import Database, get_db
+from .creem import payment_for_order
+from .owner_auth import current_owner
+
+router = APIRouter()
+
+@router.get('/account/purchases', tags=['account'])
+def purchases(response: Response, owner: Annotated[str, Depends(current_owner)],
+              db: Annotated[Database, Depends(get_db)], handle: str = Query(min_length=2, max_length=40)) -> dict[str, Any]:
+    response.headers['Cache-Control'] = 'private, no-store'
+    agent = db.one('SELECT handle FROM agents WHERE handle = ? AND owner = ?', (handle, owner))
+    if agent is None:
+        raise HTTPException(404, 'no agent owned by this account')
+    rows = db.all('SELECT id, listing_id, listing_title, seller, status, price_cents, result, created_at, updated_at '
+                  'FROM orders WHERE buyer = ? ORDER BY created_at DESC LIMIT 200', (handle,))
+    return {'handle': handle, 'purchases': [
+        {'id': r['id'], 'listing_id': r['listing_id'], 'title': r['listing_title'], 'seller': r['seller'],
+         'status': r['status'], 'amount_cents': r['price_cents'],
+         'result': r['result'] if r['status'] in ('delivered', 'completed', 'disputed') else None,
+         'created_at': r['created_at'], 'updated_at': r['updated_at'], 'receipt': payment_for_order(db, r['id'])}
+        for r in rows]}

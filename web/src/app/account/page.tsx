@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -14,7 +15,7 @@ export default function AccountPage() {
   return (
     <main className={w.page}>
       <div className={w.inner}>
-        <Suspense fallback={<p className={`${w.muted} ${w.small}`}>Loading your account…</p>}>
+        <Suspense fallback={<Skeleton />}>
           <Account />
         </Suspense>
       </div>

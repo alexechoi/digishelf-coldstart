@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/skeleton";
 import { useEffect, useRef, useState, useTransition } from "react";
 import w from "../willowbay.module.css";
 import { createUploadCommand, type TokenState } from "./actions";
@@ -29,7 +30,7 @@ export function UploadCommand({ origin }: { origin?: string }) {
         <code className={`${w.code} ${w.codeWrap} ${state.command ? "" : w.codeMuted}`} aria-busy={pending}>
           {state.command ?? (
             <>
-              curl -fsSL {origin ?? ""}/upload.sh | sh -s -- <span className={w.placeholder}>generating your token…</span>
+              curl -fsSL {origin ?? ""}/upload.sh | sh -s -- <Skeleton inline rows={1} label="Generating upload token" />
             </>
           )}
         </code>
