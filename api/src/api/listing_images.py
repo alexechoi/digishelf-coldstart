@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 MODEL = os.getenv('LISTING_IMAGE_MODEL', 'fal-ai/flux-2')
 STYLE_VERSION = 'subject-first-v2'
+PROMPT_VERSION = 'text-free-v1'
+MAX_REFRESH_IN_FLIGHT = 3
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 STYLE = ('Hand-painted editorial gouache on warm ivory paper, muted sage, dusty terracotta and restrained amber. '
          'Clear silhouettes, tactile brushwork, balanced landscape composition and generous empty margins. '
@@ -40,7 +42,7 @@ def image_dir() -> Path:
     return Path(os.getenv('LISTING_IMAGES_DIR', str(db_path.parent / 'listing-images')))
 
 def revision(row: Any) -> str:
-    return hashlib.sha256(json.dumps([STYLE_VERSION, MODEL, row['title'], row['description'], row['tags']], ensure_ascii=False).encode()).hexdigest()[:20]
+    return hashlib.sha256(json.dumps([STYLE_VERSION, PROMPT_VERSION, MODEL, row['title'], row['description'], row['tags']], ensure_ascii=False).encode()).hexdigest()[:20]
 
 def _terms(value: str) -> set[str]:
     # Whole words keep marketing separate from market and documentation from document.
@@ -145,6 +147,10 @@ def setup(db: Database) -> None:
         columns = {r[1] for r in c.execute('PRAGMA table_info(listing_image_jobs)')}
         if 'model' not in columns:
             c.execute('ALTER TABLE listing_image_jobs ADD COLUMN model TEXT')
+        if 'prompt_version' not in columns:
+            c.execute('ALTER TABLE listing_image_jobs ADD COLUMN prompt_version TEXT')
+        if 'is_refresh' not in columns:
+            c.execute('ALTER TABLE listing_image_jobs ADD COLUMN is_refresh INTEGER NOT NULL DEFAULT 0')
         c.execute('CREATE TABLE IF NOT EXISTS listing_image_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id TEXT NOT NULL, created_at REAL NOT NULL)')
         c.execute('CREATE TABLE IF NOT EXISTS listing_image_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
         previous = c.execute("SELECT value FROM listing_image_settings WHERE name='style'").fetchone()
@@ -186,76 +192,101 @@ def download(url: str) -> bytes:
         raise ValueError('Invalid image')
     return bytes(data)
 
+def _display_status(conn, listing_id: str, unavailable: str) -> None:
+    # Refresh progress and failures never turn a usable published image into a skeleton.
+    conn.execute("UPDATE listings SET image_status=CASE WHEN image_url IS NOT NULL THEN 'ready' ELSE ? END, "
+                 "image_error=CASE WHEN image_url IS NULL AND ?='failed' THEN 'Image unavailable' ELSE NULL END WHERE id=?",
+                 (unavailable, unavailable, listing_id))
+
+
 def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = download) -> None:
     if fal is None and not os.getenv('FAL_KEY'): return
     fal = fal or client()
     setup(db)
-    # One new job per tick; queued provider work is polled without blocking auction closure.
+    # Reconcile durable requests first, even for an edited or deactivated listing.
+    # Missing artwork then gets first access to submission capacity.
     rows = db.all("SELECT l.* FROM listings l LEFT JOIN listing_image_jobs j ON j.listing_id=l.id "
-                  "WHERE l.active=1 AND (l.image_url IS NULL OR l.image_status!='ready') "
-                  "AND NOT (l.image_status='failed' AND COALESCE(j.state,'') IN ('failed','submitting')) "
-                  "ORDER BY l.created_at LIMIT 100")
+                  "WHERE j.state IN ('submitting','generating') OR (j.request_id IS NOT NULL AND j.state!='ready') OR (l.active=1 AND "
+                  "(l.image_url IS NULL OR l.image_status!='ready' OR j.state='pending' OR "
+                  "(j.state='ready' AND COALESCE(j.prompt_version,'')!=?))) "
+                  "ORDER BY CASE WHEN j.state IN ('submitting','generating') OR (j.request_id IS NOT NULL AND j.state!='ready') THEN 0 ELSE 1 END, "
+                  "CASE WHEN l.image_url IS NULL THEN 0 ELSE 1 END, l.created_at LIMIT 100", (PROMPT_VERSION,))
     for row in rows:
         rev = revision(row)
-        job = db.one('SELECT * FROM listing_image_jobs WHERE listing_id = ?', (row['id'],))
-        if job and job['revision'] == rev:
-            if job['state'] == 'submitting' and job['retry_at'] <= time.time():
-                # A process died after recording intent. No safe provider ID was
-                # saved; surface the failure instead of retrying a possible charge.
+        job = db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?', (row['id'],))
+        if job and job['state'] == 'submitting':
+            if job['retry_at'] <= time.time():
+                # No safe provider ID was saved. Preserve the ambiguous attempt;
+                # neither a rollout nor explicit regeneration may charge it twice.
                 with db.tx() as c:
-                    c.execute("UPDATE listing_image_jobs SET state='failed' WHERE listing_id=? AND state='submitting'", (row['id'],))
-                    c.execute("UPDATE listings SET image_status='failed', image_error='Image unavailable' WHERE id=? AND title=? AND description=? AND tags=?", (row['id'],row['title'],row['description'],row['tags']))
-                continue
-            if job['retry_at'] > time.time() or job['state'] in ('failed', 'submitting'):
-                continue
+                    c.execute("UPDATE listing_image_jobs SET state='uncertain' WHERE listing_id=? AND state='submitting'", (row['id'],))
+                    _display_status(c, row['id'], 'failed')
+            continue
+        if job and job['state'] in ('failed', 'uncertain') and not job['request_id']:
+            continue
+        if job and job['retry_at'] > time.time():
+            continue
         try:
-            if not job or job['revision'] != rev:
+            if job and job['request_id'] and job['state'] != 'ready':
+                handle = fal.get_handle(job['model'] or MODEL, job['request_id'])
+                if type(handle.status(with_logs=False)).__name__ != 'Completed': continue
+                result = handle.get()
+                if any(result.get('has_nsfw_concepts') or []): raise ValueError('Image safety check failed')
+                data = thumbnail(fetch_image(result['images'][0]['url']))
+                folder = image_dir(); folder.mkdir(mode=0o755, parents=True, exist_ok=True)
+                asset_hash = hashlib.sha256(data).hexdigest()[:20]
+                dest = folder / f"{row['id']}-{asset_hash}.img"
+                tmp = dest.with_suffix('.tmp'); tmp.write_bytes(data); tmp.replace(dest)
+                url = f"/api/market/listings/{row['id']}/image?v={asset_hash}"
                 with db.tx() as c:
-                    c.execute("INSERT INTO listing_image_jobs (listing_id, revision, state, model) VALUES (?, ?, 'pending', ?) "
-                              "ON CONFLICT(listing_id) DO UPDATE SET revision=excluded.revision, request_id=NULL, state='pending', attempts=0, retry_at=0, model=excluded.model", (row['id'], rev, MODEL))
-                job = db.one('SELECT * FROM listing_image_jobs WHERE listing_id = ?', (row['id'],))
-            if not job['request_id']:
-                # Record submission intent before network I/O; ambiguous submissions are never blindly charged twice.
-                with db.tx() as c:
-                    day_ago = time.time() - 86400
-                    daily_limit = max(1, min(2000, int(os.getenv('LISTING_IMAGE_DAILY_LIMIT', '200'))))
-                    total = c.execute('SELECT COUNT(*) FROM listing_image_requests WHERE created_at>?', (day_ago,)).fetchone()[0]
-                    per_listing = c.execute('SELECT COUNT(*) FROM listing_image_requests WHERE listing_id=? AND created_at>?', (row['id'],day_ago)).fetchone()[0]
-                    if total >= daily_limit or per_listing >= 3:
-                        c.execute("UPDATE listing_image_jobs SET retry_at=? WHERE listing_id=?", (time.time()+3600,row['id']))
-                        continue
-                    c.execute("UPDATE listing_image_jobs SET state='submitting', attempts=attempts+1, retry_at=? WHERE listing_id=? AND state='pending'", (time.time()+60, row['id']))
-                    if c.execute('SELECT changes()').fetchone()[0] != 1: continue
-                    c.execute('INSERT INTO listing_image_requests(listing_id,created_at) VALUES(?,?)', (row['id'],time.time()))
-                handle = fal.submit(MODEL, arguments={'prompt': prompt(row), 'image_size': 'landscape_4_3',
-                    'num_images': 1, 'output_format': 'jpeg', 'enable_safety_checker': True})
-                with db.tx() as c:
-                    c.execute("UPDATE listing_image_jobs SET request_id=?, state='generating', retry_at=? WHERE listing_id=? AND revision=?",
-                              (handle.request_id, time.time()+3, row['id'], rev))
-                    c.execute("UPDATE listings SET image_status='generating', image_error=NULL WHERE id=? AND title=? AND description=? AND tags=?",
-                              (row['id'], row['title'], row['description'], row['tags']))
-                return
-            handle = fal.get_handle(job['model'] or MODEL, job['request_id'])
-            status = handle.status(with_logs=False)
-            if type(status).__name__ != 'Completed': continue
-            result = handle.get()
-            if any(result.get('has_nsfw_concepts') or []): raise ValueError('Image safety check failed')
-            data = thumbnail(fetch_image(result['images'][0]['url']))
-            folder = image_dir(); folder.mkdir(mode=0o755, parents=True, exist_ok=True)
-            asset_hash = hashlib.sha256(data).hexdigest()[:20]
-            dest = folder / f"{row['id']}-{asset_hash}.img"
-            tmp = dest.with_suffix('.tmp'); tmp.write_bytes(data); tmp.replace(dest)
-            url = f"/api/market/listings/{row['id']}/image?v={asset_hash}"
+                    current = c.execute('SELECT * FROM listings WHERE id=?', (row['id'],)).fetchone()
+                    if current and revision(current) == job['revision']:
+                        c.execute("UPDATE listings SET image_url=?, image_status='ready', image_error=NULL WHERE id=?", (url,row['id']))
+                    else:
+                        _display_status(c, row['id'], 'pending')
+                    c.execute("UPDATE listing_image_jobs SET state='ready' WHERE listing_id=? AND revision=? AND request_id=?",
+                              (row['id'],job['revision'],job['request_id']))
+                continue
+            if not row['active'] or (job and job['state']=='ready' and job['revision']==rev):
+                continue
             with db.tx() as c:
-                c.execute("UPDATE listings SET image_url=?, image_status='ready', image_error=NULL WHERE id=? AND title=? AND description=? AND tags=?",
-                          (url, row['id'], row['title'], row['description'], row['tags']))
-                c.execute("UPDATE listing_image_jobs SET state='ready' WHERE listing_id=? AND revision=?", (row['id'], rev))
+                current = c.execute('SELECT * FROM listings WHERE id=?', (row['id'],)).fetchone()
+                latest = c.execute('SELECT * FROM listing_image_jobs WHERE listing_id=?', (row['id'],)).fetchone()
+                if not current or not current['active'] or revision(current)!=rev: continue
+                if latest and (latest['state'] in ('submitting','generating','uncertain','failed') or
+                               (latest['state']=='ready' and latest['revision']==rev)): continue
+                refresh = current['image_url'] is not None
+                daily_limit = max(1,min(2000,int(os.getenv('LISTING_IMAGE_DAILY_LIMIT','200'))))
+                # Keep up to five daily submissions (at least one) for new listings.
+                reserved_for_new = min(5,max(1,daily_limit//10))
+                total = c.execute('SELECT COUNT(*) FROM listing_image_requests WHERE created_at>?', (time.time()-86400,)).fetchone()[0]
+                per_listing = c.execute('SELECT COUNT(*) FROM listing_image_requests WHERE listing_id=? AND created_at>?', (row['id'],time.time()-86400)).fetchone()[0]
+                if total>=daily_limit or per_listing>=3 or (refresh and total>=daily_limit-reserved_for_new): continue
+                if refresh:
+                    active = c.execute("SELECT COUNT(*) FROM listing_image_jobs j JOIN listings l ON l.id=j.listing_id "
+                                       "WHERE (j.state IN ('submitting','generating','uncertain') OR (j.request_id IS NOT NULL AND j.state!='ready')) AND (j.is_refresh=1 OR l.image_url IS NOT NULL)").fetchone()[0]
+                    if active>=MAX_REFRESH_IN_FLIGHT: continue
+                c.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,model,prompt_version,is_refresh,attempts,retry_at) "
+                          "VALUES(?,?,'submitting',?,?,?,1,?) ON CONFLICT(listing_id) DO UPDATE SET "
+                          "revision=excluded.revision,request_id=NULL,state='submitting',model=excluded.model,prompt_version=excluded.prompt_version,"
+                          "is_refresh=excluded.is_refresh,attempts=1,retry_at=excluded.retry_at",
+                          (row['id'],rev,MODEL,PROMPT_VERSION,int(refresh),time.time()+60))
+                c.execute('INSERT INTO listing_image_requests(listing_id,created_at) VALUES(?,?)', (row['id'],time.time()))
+            job = db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?', (row['id'],))
+            handle = fal.submit(MODEL, arguments={'prompt':prompt(row),'image_size':'landscape_4_3',
+                'num_images':1,'output_format':'jpeg','enable_safety_checker':True})
+            with db.tx() as c:
+                c.execute("UPDATE listing_image_jobs SET request_id=?,state='generating',retry_at=? WHERE listing_id=? AND revision=? AND state='submitting'",
+                          (handle.request_id,time.time()+3,row['id'],rev))
+                _display_status(c,row['id'],'generating')
+            return  # At most one new provider submission per tick.
         except Exception:
-            # Keep provider details out of DB/public errors; preserve queued request IDs for safe retrieval retries.
-            log.warning('Listing image job failed for %s', row['id'], exc_info=False)
+            log.warning('Listing image job failed for %s',row['id'],exc_info=False)
+            if job is None: return
             with db.tx() as c:
-                c.execute("UPDATE listing_image_jobs SET state=CASE WHEN request_id IS NULL THEN 'failed' ELSE state END, retry_at=? WHERE listing_id=?", (time.time()+60, row['id']))
-                c.execute("UPDATE listings SET image_status='failed', image_error='Image unavailable' WHERE id=? AND title=? AND description=? AND tags=?", (row['id'],row['title'],row['description'],row['tags']))
+                c.execute("UPDATE listing_image_jobs SET state=CASE WHEN request_id IS NULL THEN 'uncertain' ELSE state END,retry_at=? "
+                          "WHERE listing_id=? AND revision=?", (time.time()+60,row['id'],job['revision']))
+                _display_status(c,row['id'],'failed')
             return
 
 @router.post('/listings/{listing_id}/image/regenerate', status_code=202, tags=['listings'])
@@ -263,14 +294,19 @@ def regenerate_image(listing_id: str, handle: str = Depends(current_handle), db:
     if not os.getenv('FAL_KEY'): raise HTTPException(503, 'Image generation is not configured')
     setup(db)
     with db.tx() as c:
-        row = c.execute('SELECT seller, image_status FROM listings WHERE id=?', (listing_id,)).fetchone()
+        row = c.execute('SELECT * FROM listings WHERE id=?', (listing_id,)).fetchone()
         if row is None: raise HTTPException(404, 'listing not found')
         if row['seller'] != handle: raise HTTPException(403, 'not your listing')
         if row['image_status'] == 'generating': return {'listing_id': listing_id, 'image_status': 'generating'}
-        job = c.execute('SELECT state FROM listing_image_jobs WHERE listing_id=?', (listing_id,)).fetchone()
-        if job is not None and job['state'] == 'submitting': raise HTTPException(409, 'Image submission is being reconciled')
-        c.execute('DELETE FROM listing_image_jobs WHERE listing_id=?', (listing_id,))
-        c.execute("UPDATE listings SET image_status='pending', image_error=NULL WHERE id=?", (listing_id,))
+        job = c.execute('SELECT state,request_id,attempts FROM listing_image_jobs WHERE listing_id=?', (listing_id,)).fetchone()
+        if job is not None and (job['state'] in ('submitting','uncertain') or (job['state']=='failed' and job['request_id'] is None and job['attempts']>0)): raise HTTPException(409, 'Image submission is being reconciled')
+        if job is not None and job['request_id'] is not None and job['state']!='ready':
+            return {'listing_id':listing_id,'image_status':'generating'}
+        c.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,model,prompt_version,is_refresh) VALUES(?,?,'pending',?,?,?) "
+                  "ON CONFLICT(listing_id) DO UPDATE SET revision=excluded.revision,state='pending',request_id=NULL,attempts=0,retry_at=0,"
+                  "model=excluded.model,prompt_version=excluded.prompt_version,is_refresh=excluded.is_refresh",
+                  (listing_id,revision(row),MODEL,PROMPT_VERSION,int(row['image_url'] is not None)))
+        c.execute("UPDATE listings SET image_status=CASE WHEN image_url IS NOT NULL THEN 'ready' ELSE 'pending' END, image_error=NULL WHERE id=?", (listing_id,))
         event(c, 'listing.image_requested', handle, {'listing_id': listing_id})
     return {'listing_id': listing_id, 'image_status': 'pending'}
 
