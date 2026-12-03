@@ -9,6 +9,8 @@ import { BrowserUpload } from "./browser-upload";
 import { LaunchPanel, StatusBadge, type Status } from "./launch";
 import { ProfileForm } from "./profile-form";
 import { UploadedSessions } from "./uploads";
+import { TopUp } from "./topup";
+import { agentStats } from "@/lib/market";
 import w from "../willowbay.module.css";
 
 export const metadata: Metadata = { title: "Your DigiSelf · DigiShelf" };
@@ -62,6 +64,9 @@ async function Agent() {
       ? "Upload your sessions first."
       : null;
 
+  const marketHandle = digiself?.market_handle ?? digiself?.handle ?? null;
+  const stats = status === "live" && marketHandle ? await agentStats(marketHandle) : null;
+
   return (
     <>
       <header className={w.stack} style={{ padding: "0 4px 8px" }}>
@@ -113,6 +118,12 @@ async function Agent() {
           blocker={blocker}
         />
       </Step>
+
+      {status === "live" && marketHandle ? (
+        <Step n={4} title="Budget" done={(stats?.creem_funded_cents ?? 0) > 0}>
+          <TopUp handle={marketHandle} stats={stats} />
+        </Step>
+      ) : null}
     </>
   );
 }
