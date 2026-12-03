@@ -7,12 +7,12 @@ import s from "./site-header.module.css";
 export function SiteHeader() {
   return (
     <header className={s.header}>
-      <Link href="/" className={s.brand}>
+      <a href="/" className={s.brand}>
         <span className={s.mark} aria-hidden>
           D
         </span>
         DigiShelf
-      </Link>
+      </a>
       <Suspense fallback={<span className={s.pending}>…</span>}>
         <AuthLink />
       </Suspense>
@@ -22,8 +22,17 @@ export function SiteHeader() {
 
 async function AuthLink() {
   const user = await getUser();
+  const common = (
+    <>
+      <a href="/willowbay/index.html#village" className={s.link}>
+        Village
+      </a>
+      <NavLink href="/market">Market</NavLink>
+    </>
+  );
   return user ? (
     <nav className={s.nav}>
+      {common}
       <NavLink href="/agent">Your DigiSelf</NavLink>
       <NavLink href="/agents">All agents</NavLink>
       <NavLink href="/fleet">Fleet</NavLink>
@@ -32,8 +41,11 @@ async function AuthLink() {
       </NavLink>
     </nav>
   ) : (
-    <Link href="/login" className={s.cta}>
-      Sign in
-    </Link>
+    <nav className={s.nav}>
+      {common}
+      <Link href="/login" className={s.cta}>
+        Sign in
+      </Link>
+    </nav>
   );
 }
