@@ -28,7 +28,7 @@ export function Console({ vms, now }: { vms: FleetVM[]; now: number }) {
   }, [vms]);
 
   const rows = [...vms].sort(
-    (a, b) => ORDER[phaseOf(a)] - ORDER[phaseOf(b)] || Number(a.synthetic) - Number(b.synthetic) || labelOf(a).localeCompare(labelOf(b)),
+    (a, b) => ORDER[phaseOf(a)] - ORDER[phaseOf(b)] || labelOf(a).localeCompare(labelOf(b)),
   );
 
   if (!rows.length) {
@@ -58,12 +58,11 @@ export function Console({ vms, now }: { vms: FleetVM[]; now: number }) {
         </thead>
         <tbody>
           {rows.map((v) => (
-            <tr key={v.key} className={`${flash.has(v.key) ? s.flash : ""} ${v.synthetic ? s.synthetic : ""}`}>
+            <tr key={v.key} className={flash.has(v.key) ? s.flash : ""}>
               <td>
                 <div className={s.nameCell}>
                   <span className={s.vmName}>{labelOf(v)}</span>
                   {v.digiself && v.name !== v.digiself.handle ? <span className={s.faint}>{v.name}</span> : null}
-                  {v.synthetic ? <span className={s.demoTag}>demo</span> : null}
                 </div>
               </td>
               <td>

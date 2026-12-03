@@ -35,7 +35,6 @@ export function VmCard({ vm, now, compact, onClose }: { vm: FleetVM; now: number
       <div className={s.cardHead}>
         <span className={s.cardTitle}>{labelOf(vm)}</span>
         <StatePill vm={vm} />
-        {vm.synthetic ? <span className={s.demoTag}>demo</span> : null}
         {onClose ? (
           <button type="button" className={s.close} onClick={onClose} aria-label="Close details">
             ×

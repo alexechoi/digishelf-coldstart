@@ -55,7 +55,6 @@ function vmOf(s: BoatSandbox, a: AgentRow | null): FleetVM {
     digiself: a ? digiselfOf(a) : null,
     activity: null,
     usage: null,
-    synthetic: false,
   };
 }
 
@@ -86,7 +85,6 @@ export async function loadFleet(): Promise<FleetSnapshot> {
         digiself: digiselfOf(a),
         activity: null,
         usage: null,
-        synthetic: false,
       });
     }
   }

@@ -34,8 +34,6 @@ export type FleetVM = {
     top: { name: string; cpuPercent: number; memoryMB: number }[];
   } | null;
   usage: { seconds: number; dollars: number; running: boolean } | null;
-  /** Demo-mode boat (`?demo=N`). Never sent by the API. */
-  synthetic: boolean;
 };
 
 export type FleetSnapshot = {
