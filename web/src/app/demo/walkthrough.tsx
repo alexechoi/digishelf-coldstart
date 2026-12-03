@@ -33,13 +33,15 @@ const kindLabel = (t: Trade) => t.kind === "ui" ? "UI component kit" : "Social l
 const subscribe = (listener: () => void) => {
   window.addEventListener("hashchange", listener);
   window.addEventListener("popstate", listener);
-  return () => { window.removeEventListener("hashchange", listener); window.removeEventListener("popstate", listener); };
+  window.addEventListener("digishelf:demo-navigation", listener);
+  return () => { window.removeEventListener("hashchange", listener); window.removeEventListener("popstate", listener); window.removeEventListener("digishelf:demo-navigation", listener); };
 };
 function locationState() { return window.location.hash; }
 function navigate(index: number, kind: Kind, replace = false) {
   const url = `#${stages[index].id}/${kind}`;
   window.history[replace ? "replaceState" : "pushState"](null, "", url);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  // Notify our external store without replaying Next.js's router popstate handler.
+  window.dispatchEvent(new Event("digishelf:demo-navigation"));
 }
 
 export function Demo() {
