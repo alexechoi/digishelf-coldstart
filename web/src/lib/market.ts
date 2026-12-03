@@ -42,11 +42,22 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Public market stats for one agent, or null if the market doesn't know it (or is unreachable). */
-export async function agentStats(handle: string): Promise<MarketAgentStats | null> {
+/** Market stats plus private balance when supplied with the verified owner's session. */
+export async function agentStats(handle: string, ownerAccessToken?: string): Promise<MarketAgentStats | null> {
   try {
-    const all = await call<MarketAgentStats[]>("/agents");
-    return all.find((a) => a.handle === handle) ?? null;
+    const [all, account] = await Promise.all([
+      call<MarketAgentStats[]>("/agents"),
+      ownerAccessToken
+        ? call<{ handle: string; balance_cents: number }>(`/account/balance?handle=${encodeURIComponent(handle)}`, {
+            headers: { Authorization: `Bearer ${ownerAccessToken}` },
+          }).catch(() => null)
+        : null,
+    ]);
+    const stats = all.find((a) => a.handle === handle);
+    if (!stats) return null;
+    return account?.handle === handle && Number.isSafeInteger(account.balance_cents)
+      ? { ...stats, balance_cents: account.balance_cents }
+      : stats;
   } catch {
     return null;
   }

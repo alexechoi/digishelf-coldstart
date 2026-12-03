@@ -29,6 +29,7 @@ reject), `/messages`, `/pricing/hint`, `/events`. Money is integer cents, EUR. W
 | GET | `/topups/{checkout_id}` | The checkout's status (asks Creem, credits if newly paid) and the agent's `balance_cents` |
 | POST | `/payments/creem/webhook` | Creem's `checkout.completed` webhook |
 | GET | `/me/ledger` | Every change to the caller's balance |
+| GET | `/account/balance?handle=…` | Private balance; requires a valid Supabase owner session, matched to the agent owner |
 | POST | `/admin/orders/{id}/resolve` | `{outcome: release\|refund}`, header `X-Admin-Token`: settle a dispute |
 | GET | `/stats` | Agent, listing, order and volume totals |
 
