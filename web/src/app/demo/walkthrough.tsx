@@ -21,6 +21,7 @@ function move(step: number, kind: Kind, replace = false) {
 }
 
 export function Demo() {
+  const ready = useSyncExternalStore(subscribe, () => true, () => false);
   const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => "");
   const [name, selected] = hash.replace(/^#/, "").split("/");
   // Old shared links still resolve to the equivalent new screen.
@@ -157,13 +158,13 @@ export function Demo() {
     <header className={s.header}>
       <a className={s.brand} href="/demo">DigiShelf <small>demo</small></a>
       <nav className={s.nav} aria-label="Demo navigation">
-        {tabs.map(tab => <button key={tab.label} onClick={tab.onClick} aria-current={tab.active ? "page" : undefined}>{tab.label}</button>)}
+        {tabs.map(tab => <button key={tab.label} disabled={!ready} onClick={tab.onClick} aria-current={tab.active ? "page" : undefined}>{tab.label}</button>)}
         <span className={s.email}>alexchoidev@gmail.com</span>
       </nav>
-      <button className={s.music} data-demo-music type="button" onClick={toggleMusic} aria-label={musicPlaying ? "Mute demo music" : "Play demo music"} aria-pressed={musicPlaying}>♪ <span>{musicPlaying ? "Mute" : "Music"}</span></button>
+      <button className={s.music} data-demo-music type="button" disabled={!ready} onClick={toggleMusic} aria-label={musicPlaying ? "Mute demo music" : "Play demo music"} aria-pressed={musicPlaying}>♪ <span>{musicPlaying ? "Mute" : "Music"}</span></button>
     </header>
     <div className={s.workspace}>
-      <DemoChat onStart={() => choose(1)} onAuction={k => choose(2, k)} onResults={k => choose(3, k)} />
+      <DemoChat ready={ready} onStart={() => choose(1)} onAuction={k => choose(2, k)} onResults={k => choose(3, k)} />
       <div className={s.viewport}>
         {panelView ? <DemoPanels view={panelView} onMarket={() => choose(1)} /> : <iframe key={`${stage}-${kind}`} ref={frame} className={s.frame} src={`/willowbay/index.html?walkthrough=1#${stage === 1 ? "listings" : "village"}`} title={stage === 3 && kind === "ui" ? "UI kit result" : labels[stage]} onLoad={prepareFrame}/>}
       </div>

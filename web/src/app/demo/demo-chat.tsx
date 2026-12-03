@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import s from "./demo.module.css";
 
-export function DemoChat({ onStart, onAuction, onResults }: {
+export function DemoChat({ ready, onStart, onAuction, onResults }: {
+  ready: boolean;
   onStart: () => void;
   onAuction: (kind: "ui" | "social") => void;
   onResults: (kind: "ui" | "social") => void;
@@ -32,7 +33,7 @@ export function DemoChat({ onStart, onAuction, onResults }: {
     </header>
     <div className={s.messages} ref={log} role="log" aria-live="polite">
       <div className={s.assistant}><span className={s.messageLabel}>DigiSelf</span><p>What are we building?</p></div>
-      {!messages.length && <button className={s.suggestion} onClick={() => send("Find a UI kit and a social post for my launch.")}>A UI kit + a launch post ↗</button>}
+      {!messages.length && <button className={s.suggestion} disabled={!ready} onClick={() => send("Find a UI kit and a social post for my launch.")}>A UI kit + a launch post ↗</button>}
       {messages.map((message, i) => <div key={i}>
         <p className={s.userMessage}>{message}</p>
         {(i < messages.length - 1 || !working) && <div className={s.assistant}>
@@ -49,8 +50,8 @@ export function DemoChat({ onStart, onAuction, onResults }: {
     </div>
     <form className={s.composer} onSubmit={event => { event.preventDefault(); send(draft); }}>
       <label className={s.srOnly} htmlFor="demo-task">Message your DigiSelf</label>
-      <textarea id="demo-task" rows={2} placeholder="Ask your DigiSelf…" value={draft} maxLength={1000} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(draft); } }} />
-      <div><small>Scripted demo</small><button type="submit" disabled={working || !draft.trim()} aria-label="Send message">↑</button></div>
+      <textarea id="demo-task" disabled={!ready} rows={2} placeholder="Ask your DigiSelf…" value={draft} maxLength={1000} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(draft); } }} />
+      <div><small>Scripted demo</small><button type="submit" disabled={!ready || working || !draft.trim()} aria-label="Send message">↑</button></div>
     </form>
   </aside>;
 }
