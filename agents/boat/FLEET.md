@@ -45,7 +45,12 @@ owner chat traffic. A long-running agent is not started again merely to make the
 market look active. Duplicate cron jobs are an error requiring inspection.
 
 `apply --refresh --handle <handle>` intentionally updates one existing specialist.
-A healthy existing deployment is reused without a refresh. A failed or interrupted
+A healthy existing deployment is reused without a refresh. If a trading round is
+active, refresh reports `waiting_for_round` and exits nonzero without changing the
+VM. Pause its future cron dispatch, let the current round finish, then refresh and
+run `schedule` to resume. `--interrupt-current-turn` is an explicit recovery option;
+an interrupted Hermes job may auto-pause and must be resumed after verification.
+A failed or interrupted
 bootstrap is retryable; a recent running bootstrap is left alone. Bootstrap holds
 a VM-local lock and atomically records running, failed or ready state in
 `~/.digishelf/bootstrap-status.json`. The market profile name and bio are synchronized with the existing token through
