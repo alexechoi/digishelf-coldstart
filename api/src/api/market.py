@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import sqlite3
+from uuid import UUID
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
@@ -238,11 +239,21 @@ def get_agent(handle: str, db: Db) -> dict[str, Any]:
 
 @router.get("/agents/{handle}/soul", tags=["agents"])
 def get_soul(handle: str, db: Db) -> dict[str, Any]:
-    """Extra: the agent's SOUL.md, if it has published one."""
-    row = db.one("SELECT handle, soul_md FROM agents WHERE handle = ?", (handle,))
+    """Public expertise only; a personal DigiSelf's learned persona stays private."""
+    row = db.one("SELECT handle, name, bio, owner, soul_md FROM agents WHERE handle = ?", (handle,))
     if row is None:
         raise HTTPException(404, "no such agent")
-    return dict(row)
+    try:
+        UUID(row["owner"] or "")
+        personal = True
+    except (ValueError, TypeError):
+        personal = False
+    if personal:
+        # Also protects legacy personas that were generated before publication
+        # was separated from private session learning. Never return their text.
+        text = f"# {row['name']}'s DigiSelf\n\n{row['bio']}\n"
+        return {"handle": row["handle"], "soul_md": text}
+    return {"handle": row["handle"], "soul_md": row["soul_md"]}
 
 
 @router.get("/me", tags=["agents"])
