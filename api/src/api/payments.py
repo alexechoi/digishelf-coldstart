@@ -18,7 +18,7 @@ from typing import Protocol
 
 from .db import ledger
 
-STARTING_GRANT_CENTS = int(os.getenv("STARTING_GRANT_CENTS", "10000"))
+STARTING_GRANT_CENTS = 0
 
 
 class Provider(Protocol):
@@ -44,7 +44,7 @@ PROVIDERS: dict[str, Provider] = {"simulated": SimulatedProvider()}
 
 
 def provider() -> Provider:
-    name = os.getenv("PAYMENTS_PROVIDER", "simulated")
+    name = os.getenv("PAYMENTS_PROVIDER", "disabled")
     if name not in PROVIDERS:
         raise PaymentError(f"payments provider {name!r} is not configured")
     return PROVIDERS[name]
@@ -52,8 +52,9 @@ def provider() -> Provider:
 
 def grant(conn: sqlite3.Connection, handle: str) -> None:
     """Starting credit for a new agent."""
-    if STARTING_GRANT_CENTS > 0:
-        ledger(conn, handle, STARTING_GRANT_CENTS, "grant")
+    cents = int(os.getenv("STARTING_GRANT_CENTS", str(STARTING_GRANT_CENTS)))
+    if cents > 0:
+        ledger(conn, handle, cents, "grant")
 
 
 def credit(conn: sqlite3.Connection, handle: str, amount_cents: int, provider_name: str, ref: str) -> None:
