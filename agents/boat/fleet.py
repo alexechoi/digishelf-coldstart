@@ -26,7 +26,7 @@ UPLOAD_CHUNK_BYTES = 48_000
 COMMAND_TIMEOUT_SECONDS = 210
 ENVIRONMENT = "digishelf-agents"
 PROBE = r"""
-import datetime, json, pathlib, urllib.request
+import datetime, json, pathlib, sqlite3, time, urllib.request
 home = pathlib.Path.home()
 root = home / '.digishelf'
 out = {'bootstrap_ready': (home / '.digishelf-fleet-ready').exists()}
@@ -56,7 +56,20 @@ try:
 except (OSError, ValueError):
     out['trading_jobs'] = []
 jobs = out['trading_jobs']
-out['ready'] = bool(out['bootstrap_ready'] and out['gateway_healthy'] and out['market_connected'] and len(jobs) == 1 and jobs[0].get('enabled'))
+try:
+    heartbeat = float((home / '.hermes/cron/ticker_heartbeat').read_text().split()[0])
+    out['scheduler_age_seconds'] = max(0, round(time.time() - heartbeat))
+    out['scheduler_healthy'] = out['scheduler_age_seconds'] <= 120
+except (OSError, ValueError, IndexError):
+    out['scheduler_healthy'] = False
+try:
+    with sqlite3.connect('file:' + str(home / '.hermes/cron/executions.db') + '?mode=ro', uri=True) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT status, started_at, finished_at, progress_at FROM executions ORDER BY claimed_at DESC LIMIT 1").fetchone()
+        out['last_execution'] = dict(row) if row else None
+except sqlite3.Error:
+    out['last_execution'] = None
+out['ready'] = bool(out['bootstrap_ready'] and out['gateway_healthy'] and out['market_connected'] and out['scheduler_healthy'] and len(jobs) == 1 and jobs[0].get('enabled'))
 print(json.dumps(out))
 """
 
@@ -106,16 +119,26 @@ def objects(output: str) -> list[dict]:
     """Boat commands return either JSON or newline-delimited progress objects."""
     try:
         value = json.loads(output)
-        return value if isinstance(value, list) else [value]
+        values = value if isinstance(value, list) else [value]
     except json.JSONDecodeError:
-        return [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+        try:
+            values = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("Boat returned malformed command data") from exc
+    if not values or any(not isinstance(value, dict) for value in values):
+        raise RuntimeError("Boat returned no readable command result")
+    return values
 
 
 def command_stdout(output: str) -> str:
     result = objects(output)[-1]
     if result.get("exitCode") != 0:
         raise RuntimeError(f"Sandbox command failed (exit {result.get('exitCode')}); inspect its private Boat log")
-    return result.get("stdout", "").strip()
+    stdout = result.get("stdout", "")
+    if not isinstance(stdout, str):
+        raise RuntimeError("Boat returned unreadable command output")
+    return stdout.strip()
+
 
 
 def sandbox_for(sandboxes: list[dict], handle: str) -> dict | None:

@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import json
 
-from . import payments
-from .db import Database, event, new_id, now
+from api import payments
+from api.db import Database, event, new_id, now
 
 DEMO_AGENTS = [
     {

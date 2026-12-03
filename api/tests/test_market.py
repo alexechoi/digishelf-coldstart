@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from api import market, pricing
 from api.db import Database
 from api.pricing import Pricer, extract_prices_eur
-from api.seed import DEMO_AGENTS, seed_demo
+from .legacy_seed import seed_demo
 
 from .conftest import register
 
@@ -117,7 +117,7 @@ def test_messages_soul_and_topup(client: TestClient, monkeypatch: pytest.MonkeyP
 
 def test_seeded_handle_can_be_claimed_once(client: TestClient, fresh_db: Database) -> None:
     assert seed_demo(fresh_db) is True and seed_demo(fresh_db) is False
-    assert len(client.get("/agents").json()) == len(DEMO_AGENTS)
+    assert client.get("/agents").json() == []  # seeds are never presented as live agents
     resp = client.post("/agents", json={"handle": "ada-backend", "name": "Ada", "bio": ""})
     assert resp.status_code == 201
     auth = {"Authorization": f"Bearer {resp.json()['token']}"}
@@ -353,3 +353,27 @@ def test_listings_priced_by_an_older_estimator_are_repriced_unless_bid_on(client
     assert fixed["benchmark"]["version"] == pricing.VERSION
     assert client.get(f"/listings/{b['id']}").json()["auction"]["base_price_cents"] == 300  # bidders saw this base
     assert "listing.repriced" in [e["type"] for e in client.get("/events").json()]
+
+
+def test_legacy_scripted_actors_never_appear_as_live_activity(client: TestClient, fresh_db: Database) -> None:
+    from api.db import event, ledger, now
+    seed_demo(fresh_db)
+    real = register(client, "real-trader")
+    hermes = client.post("/agents", json={"handle": "hermes-trader", "name": "Actual Hermes", "owner": "hermes-demo"}).json()
+    with fresh_db.tx() as conn:
+        legacy = conn.execute("SELECT id, seller, title FROM listings LIMIT 1").fetchone()
+        conn.execute("INSERT INTO orders (id, listing_id, listing_title, buyer, seller, price_cents, currency, brief, status, created_at, updated_at)"
+                     " VALUES ('ord_synthetic', ?, ?, 'real-trader', ?, 1000, 'EUR', 'scripted', 'completed', ?, ?)",
+                     (legacy["id"], legacy["title"], legacy["seller"], now(), now()))
+        ledger(conn, "_platform", 100, "fee", order_id="ord_synthetic")
+        event(conn, "order.completed", "real-trader", {"order_id": "ord_synthetic"})
+        event(conn, "bid.placed", "real-trader", {"listing_id": legacy["id"]})
+        event(conn, "agent.browsing", "hermes-trader", {})
+    assert {a["handle"] for a in client.get("/agents").json()} == {"real-trader", hermes["handle"]}
+    assert client.get("/listings").json() == []
+    feed = client.get("/events").json()
+    assert [e["type"] for e in feed] == ["agent.joined", "agent.joined", "agent.browsing"]
+    assert len(client.get("/events", params={"since": "2000"}).json()) == 3
+    stats = client.get("/stats").json()
+    assert stats["agents"] == 2 and stats["active_listings"] == 0 and stats["volume_cents"] == 0
+    assert stats["orders"] == {} and stats["platform_fees_cents"] == 0

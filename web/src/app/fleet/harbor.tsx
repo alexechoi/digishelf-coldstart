@@ -351,7 +351,7 @@ function dockSlots(geo: Geo, docked: string[]) {
   return { slots, lengths };
 }
 
-export function Harbor({ vms, now, demo }: { vms: FleetVM[]; now: number; demo: boolean }) {
+export function Harbor({ vms, now }: { vms: FleetVM[]; now: number }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const boats = useRef(new Map<string, Boat>());
@@ -704,7 +704,7 @@ export function Harbor({ vms, now, demo }: { vms: FleetVM[]; now: number; demo: 
       </div>
       <div className={s.legend}>
         <span>Running boats sail; the busier the VM, the faster they go. Booting boats raise their sails. Stopped VMs tie up at the jetty. A red flag marks a failure; amber, degraded health.</span>
-        {demo ? null : <span>Click a boat for details.</span>}
+        <span>Click a boat for details.</span>
       </div>
       {chosen ? (
         <div className={s.pinned}>

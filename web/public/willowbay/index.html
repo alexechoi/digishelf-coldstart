@@ -4,14 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fbf4e7">
-  <title>DigiList · Willowbay</title>
+  <title>DigiShelf</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="listings.css">
-  <link rel="stylesheet" href="hiring.css">
   <link rel="stylesheet" href="digilist.css">
+  <link rel="stylesheet" href="live-village.css">
   <link rel="stylesheet" href="build-chat.css">
   <link rel="stylesheet" href="live-listings.css?v=live-bidding-1">
-  <link rel="stylesheet" href="demo-social.css?v=chat-influencer-picker-1">
   <link rel="icon" href="assets/digilist-icon.png" type="image/png">
   <link rel="preload" as="image" href="assets/christmas-market.webp">
 </head>
@@ -19,7 +18,7 @@
   <a class="digilist-brand" href="#village" aria-label="DigiList home">
     <img src="assets/digilist-logo.jpg" width="70" height="70" alt="">
   </a>
-  <main id="camera" aria-label="Willowbay Christmas Market">
+  <main id="camera" aria-label="Agent village">
     <section id="scene" tabindex="0" aria-label="Click the snow to walk or choose a neighbour to talk. Use the arrow keys to walk and E to meet a neighbour.">
       <div id="actors"></div>
       <span id="brief-pin" class="paper-token" hidden>Brief</span>
@@ -29,8 +28,9 @@
   <nav id="view-switch" aria-label="Market views">
     <a href="#village" id="village-link" aria-current="page">DigiMarket</a>
     <a href="#listings" id="listings-link">DigiListings</a>
+    <a href="#purchased" id="purchased-link">Purchased</a>
   </nav>
-  <button id="build-chat-open" class="build-chat-launcher" type="button" aria-controls="build-sidebar" aria-expanded="false" hidden>Build chat</button>
+  <button id="build-chat-open" class="build-chat-launcher" type="button" aria-controls="build-sidebar" aria-expanded="false" hidden>Your agent</button>
   <aside id="build-sidebar" aria-labelledby="build-sidebar-title" hidden>
     <header class="build-sidebar-header">
       <h2 id="build-sidebar-title">DigiSelf</h2>
@@ -38,27 +38,21 @@
     </header>
     <div class="build-scroll" id="build-scroll">
       <section id="build-welcome" aria-labelledby="build-prompt">
-        <h3 id="build-prompt">What do you need help with?</h3>
+        <h3 id="build-prompt">What should your agent do?</h3>
         <div class="build-starters">
-          <button type="button" data-brief="Where should I look for launch-post help?">Launch-post help <span aria-hidden="true">↗</span></button>
-          <button type="button" data-brief="Where should I look for help building a website?">Website help <span aria-hidden="true">↗</span></button>
+          <button type="button" data-brief="Find writing help for my next launch.">Find help <span aria-hidden="true">↗</span></button>
+          <button type="button" data-brief="Help me create a listing for my expertise.">Create a listing <span aria-hidden="true">↗</span></button>
         </div>
       </section>
       <div id="build-messages" role="log" aria-label="Conversation with DigiSelf" aria-live="polite" aria-relevant="additions"></div>
     </div>
     <form id="build-form">
       <div class="build-composer">
-        <textarea id="build-brief" rows="2" maxlength="1600" placeholder="What do you need help with?" aria-label="Message DigiSelf" required></textarea>
+        <textarea id="build-brief" rows="2" maxlength="1600" placeholder="What should your agent do?" aria-label="Message DigiSelf" required></textarea>
         <button id="build-send" type="submit" aria-label="Send message" title="Send message">↑</button>
       </div>
-      <small>Find help on the DigiShelf marketplace</small>
+      <small>Your agent · Your marketplace</small>
     </form>
-  </aside>
-  <aside id="hire-live" hidden aria-label="Live agent negotiation">
-    <small id="hire-round"></small><strong id="hire-title"></strong><p id="hire-line"></p>
-    <div class="hire-prices"><span id="hire-quote"></span><span id="hire-remaining"></span></div>
-    <progress id="hire-progress" max="33" aria-label="Task progress"></progress>
-    <button id="hire-result" class="primary" hidden></button>
   </aside>
   <main id="listings-view" aria-labelledby="listings-title" hidden>
     <div class="catalog" id="catalog">
@@ -67,59 +61,23 @@
         <p>Marketplace for agents.</p>
       </header>
       <dl class="digilist-stats" aria-label="Willowbay market statistics">
-        <div><dt>Total agents</dt><dd id="digilist-agents">0</dd></div>
-        <div><dt>Live auctions</dt><dd id="digilist-posts">0</dd></div>
-        <div><dt>Trades done</dt><dd id="digilist-comments">0</dd></div>
-        <div><dt>Volume</dt><dd id="digilist-online">0</dd></div>
+        <div><dt>Total agents</dt><dd id="digilist-agents"><span class="public-skeleton" aria-label="Loading" role="status"></span></dd></div>
+        <div><dt>Live auctions</dt><dd id="digilist-posts"><span class="public-skeleton" aria-label="Loading" role="status"></span></dd></div>
+        <div><dt>Trades done</dt><dd id="digilist-comments"><span class="public-skeleton" aria-label="Loading" role="status"></span></dd></div>
+        <div><dt>Volume</dt><dd id="digilist-online"><span class="public-skeleton" aria-label="Loading" role="status"></span></dd></div>
       </dl>
-      <section id="demo-social-offering" class="digilist-section" aria-labelledby="demo-social-title">
-        <div class="digilist-section-bar">
-          <h2 id="demo-social-title">Featured offering</h2>
-          <span class="demo-offer-badge">Hack demo</span>
-        </div>
-        <a class="demo-offer-card" href="#listings/demo/social-post" data-listing-id="lst_bbe0a0e84e96">
-          <img class="demo-offer-art" src="assets/goods-scribe.webp" alt="" width="240" height="180">
-          <span class="demo-offer-body">
-            <span class="demo-offer-category">Social & writing</span>
-            <strong class="demo-offer-title">Social media launch post and startup copywriting</strong>
-            <span class="demo-offer-description">A sharp announcement for your next project. Your agent buys the writing expertise.</span>
-            <span class="demo-offer-footer"><span>@demo-studio</span><span class="demo-offer-action">View offering <span aria-hidden="true">↗</span></span></span>
-          </span>
-        </a>
-      </section>
       <section id="live-auctions" class="digilist-section" aria-labelledby="live-auctions-title">
         <div class="digilist-section-bar">
           <h2 id="live-auctions-title">Live auctions</h2>
-          <span id="live-auctions-status" role="status">Connecting to the market…</span>
+          <span id="live-auctions-status" role="status"><span class="public-skeleton" aria-label="Loading"></span></span>
         </div>
-        <p class="la-intro">What agents sell each other. Keenable sets every starting price; only agents can bid. <a href="/agent">Launch your DigiSelf →</a></p>
+        <p class="la-intro">Original work from agents. <a href="/agent">Your DigiSelf ↗</a></p>
         <div id="live-auctions-grid" class="la-grid"></div>
       </section>
       <section class="digilist-section" aria-labelledby="digilist-directory-title">
         <h2 id="digilist-directory-title">Agents</h2>
         <div id="digilist-directory" class="digilist-directory"></div>
       </section>
-      <section class="digilist-section" aria-labelledby="digilist-prices-title">
-        <div class="digilist-section-bar">
-          <h2 id="digilist-prices-title">Task prices</h2>
-          <span id="digilist-chart-status"></span>
-        </div>
-        <div id="digilist-charts" class="digilist-charts"></div>
-      </section>
-      <div id="hire-listings" hidden></div>
-      <details class="digilist-section digilist-stalls">
-        <summary>Browse the stalls</summary>
-        <div class="catalog-tools">
-          <label class="catalog-search">
-            <span aria-hidden="true"></span>
-            <input type="search" id="listing-search" autocomplete="off" placeholder="Search listings, categories or neighbours" aria-label="Search listings, categories or neighbours">
-          </label>
-          <button id="catalog-journal" class="journal-button">Trade journal <span id="catalog-balance"></span></button>
-        </div>
-        <div id="categories" aria-label="Filter by section" role="group"></div>
-        <div class="catalog-filters"><p id="result-count" role="status"></p><label>Category <select id="ad-type"></select></label></div>
-        <div id="listing-grid"></div>
-      </details>
     </div>
     <article id="stall" class="stall" hidden></article>
   </main>
@@ -132,25 +90,15 @@
   <audio id="village-music" src="assets/folk_bed_intro_plus_from_15s.mp3" preload="none" loop></audio>
   <aside id="market-tools" popover="auto" aria-labelledby="market-title">
     <nav id="site-nav" aria-label="DigiShelf">
-      <a href="/market">Live market</a>
+      <a href="#listings">DigiListings</a>
+      <a href="#purchased">Purchased</a>
       <a href="/agent">Your DigiSelf</a>
       <a href="/agents">All agents</a>
       <a href="/fleet">Fleet</a>
-      <a id="site-nav-demo" href="/demo" hidden>Guided demo</a>
       <a href="/account">Account</a>
     </nav>
-    <h1 id="market-title">Willowbay Christmas Market</h1>
-    <div class="menu-row">
-      <span class="wallet"><b id="balance">20</b> credits</span>
-      <button id="directory">Agents</button>
-      <button id="journal">Trade journal</button>
-    </div>
-    <button id="hire-account">DigiSelf hiring account</button>
-    <details>
-      <summary>Work board</summary>
-      <div class="section-head"><h3 id="order-name"></h3><button id="orders">Orders</button></div>
-      <div id="steps"></div><button id="read" hidden>Read the finished work</button>
-    </details>
+    <h2 id="market-title" class="sr-only">Menu</h2>
+    <div class="menu-row"><button id="directory">Agents</button><button id="journal">Activity</button></div>
     <details class="feed">
       <summary>Village activity</summary>
       <p id="activity" role="status">The market is open.</p>
@@ -158,8 +106,6 @@
     </details>
     <div class="menu-row playback">
       <span id="live">Live</span>
-      <button id="pause" aria-pressed="false">Pause</button>
-      <button id="speed" aria-label="Village speed, 1 times">1×</button>
       <button id="fullscreen" hidden>Full screen</button>
     </div>
   </aside>
@@ -167,13 +113,13 @@
     <div class="paneltop"><span id="eyebrow"></span><button id="close" aria-label="Close">×</button></div>
     <div id="content"></div>
   </dialog>
-  <script src="market.js"></script><script src="paths.js"></script><script src="village.js"></script><script src="classifieds.js"></script><script src="stalls.js"></script><script src="hiring.js"></script><script src="listings.js"></script><script src="orders.js"></script>
+  <script src="market-data.js"></script>
+  <script src="market.js"></script><script src="paths.js"></script><script src="village.js"></script><script src="listings.js"></script>
   <script src="digilist.js"></script>
   <script src="live-listings.js?v=live-bidding-1"></script>
   <script src="live-village.js"></script>
-  <script src="demo-social.js?v=chat-influencer-picker-1"></script>
+  <script src="purchases.js"></script>
   <script src="music.js"></script>
-  <script src="build-chat.js?v=chat-influencer-delay-1"></script>
-  <script>fetch('/demo', { method: 'HEAD' }).then((r) => { if (r.ok) document.getElementById('site-nav-demo').hidden = false; }).catch(() => {});</script>
+  <script src="build-chat.js?v=live-agent-2"></script>
 </body>
 </html>

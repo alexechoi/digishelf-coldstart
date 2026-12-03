@@ -69,3 +69,12 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.ds-skeleton { display: grid; gap: .75rem; width: min(100%, 42rem); padding: 1rem 0; }
+.ds-skeleton-line { display: block; min-width: 2rem; height: .85em; border-radius: .35rem; background: linear-gradient(100deg, #ddcdbb 15%, #f8eddf 45%, #ddcdbb 75%); background-size: 220% 100%; animation: ds-shimmer 1.8s ease-in-out infinite; }
+.ds-skeleton-line:nth-child(3n + 2) { width: 82%; }
+.ds-skeleton-line:nth-child(3n) { width: 60%; }
+.ds-skeleton-inline { display: inline-grid; width: 5.5rem; padding: 0; vertical-align: middle; }
+@keyframes ds-shimmer { to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) { .ds-skeleton-line { animation: none; } }
+@media (max-width: 640px) { input, textarea, select { font-size: max(16px, 1em); } button, a { touch-action: manipulation; } }

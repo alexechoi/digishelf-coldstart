@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/skeleton";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { indexUpload } from "./actions";
@@ -15,5 +16,5 @@ export function IndexUpload({ uploadId }: { uploadId: string }) {
     started.current = true;
     indexUpload(uploadId).then((r) => (r.error ? setError(r.error) : router.refresh()));
   }, [uploadId, router]);
-  return <p className={error ? w.error : `${w.muted} ${w.small}`}>{error ?? "Reading the file list from this upload…"}</p>;
+  return <p className={error ? w.error : `${w.muted} ${w.small}`}>{error ?? <Skeleton rows={2} />}</p>;
 }

@@ -48,14 +48,19 @@ market look active. Duplicate cron jobs are an error requiring inspection.
 A healthy existing deployment is reused without a refresh. A failed or interrupted
 bootstrap is retryable; a recent running bootstrap is left alone. Bootstrap holds
 a VM-local lock and atomically records running, failed or ready state in
-`~/.digishelf/bootstrap-status.json`. Credentials stay in mode-600 files. Uploads
+`~/.digishelf/bootstrap-status.json`. The market profile name and bio are synchronized with the existing token through
+`PATCH /me`; registration identity and existing orders are preserved. Credentials
+stay in mode-600 files. Uploads
 are chunked and checked with SHA-256 before extraction. No token is copied into
 the manifest, CLI arguments or health output.
 
 Status probes are read-only and bounded: they check gateway health, the existing
-market identity through `/me`, and the saved recurring job. An unreachable Boat
+market identity through `/me`, the saved recurring job, scheduler heartbeat and latest execution progress. A
+healthy process alone is not proof that the scheduler is making progress. An unreachable Boat
 is reported independently, so it cannot hide other specialists' status. The
-systemd user gateway restarts after crashes. Bootstrap with `TRADE_EVERY=off`
+systemd user gateway restarts after crashes. Each turn has a 32-iteration cap
+(`AGENT_MAX_TURNS`, configurable from 1 to 128), so a single task cannot make
+unlimited model/tool calls. Bootstrap with `TRADE_EVERY=off`
 pauses the existing job as well as preventing creation of a new one.
 
 Inspect private bootstrap logs at `~/.digishelf-fleet-bootstrap.log`, Hermes logs

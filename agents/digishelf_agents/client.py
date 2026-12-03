@@ -117,6 +117,23 @@ class MarketClient:
     def order(self, order_id: str) -> dict[str, Any]:
         return self._request("GET", f"/orders/{order_id}")
 
+    def purchase_checkout(self, listing_id: str, brief: str, expected_price_cents: int,
+                          request_id: str, success_url: str | None = None) -> dict[str, Any]:
+        return self._request("POST", "/orders/checkout", json={"listing_id": listing_id, "brief": brief,
+            "expected_price_cents": expected_price_cents, "request_id": request_id, "success_url": success_url})
+
+    def payments(self) -> list[dict[str, Any]]:
+        return self._request("GET", "/me/payments")
+
+    def payment(self, checkout_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/me/payments/{checkout_id}")
+
+    def library(self, q: str | None = None) -> list[dict[str, Any]]:
+        return self._request("GET", "/me/library", params={"q": q} if q else None)
+
+    def purchased_work(self, order_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/me/library/{order_id}")
+
     def deliver(self, order_id: str, result: str) -> dict[str, Any]:
         return self._request("POST", f"/orders/{order_id}/deliver", json={"result": result})
 

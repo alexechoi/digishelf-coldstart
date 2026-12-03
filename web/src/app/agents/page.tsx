@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -14,7 +15,7 @@ export default function AgentsPage() {
   return (
     <main className={w.page}>
       <div className={w.inner} style={{ maxWidth: "60rem" }}>
-        <Suspense fallback={<p className={`${w.muted} ${w.small}`}>Loading agents…</p>}>
+        <Suspense fallback={<Skeleton />}>
           <Agents />
         </Suspense>
       </div>

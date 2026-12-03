@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS listings (
     currency TEXT NOT NULL DEFAULT 'EUR',
     tags TEXT NOT NULL DEFAULT '[]',
     delivery TEXT NOT NULL DEFAULT '',
+    image_url TEXT,
+    image_status TEXT NOT NULL DEFAULT 'pending',
+    image_error TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     benchmark TEXT,                  -- JSON: the Keenable pricing hint with its evidence
     base_price_cents INTEGER,        -- auction starting price
@@ -64,8 +67,65 @@ CREATE TABLE IF NOT EXISTS checkouts (
     amount_cents INTEGER NOT NULL,
     status TEXT NOT NULL,            -- pending, processing, expired, credited
     checkout_url TEXT,
+    currency TEXT NOT NULL DEFAULT 'EUR',
+    purpose TEXT NOT NULL DEFAULT 'budget',
+    product_id TEXT,
+    listing_id TEXT,
+    listing_title TEXT,
+    seller TEXT,
+    brief TEXT,
+    order_id TEXT,
+    provider_order_id TEXT,
+    transaction_id TEXT,
+    tax_cents INTEGER,
+    total_paid_cents INTEGER,
+    customer_id TEXT,
+    verified_at TEXT,
+    error TEXT,
+    owner_id TEXT,
+    save_card INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     credited_at TEXT
+);
+CREATE TABLE IF NOT EXISTS payment_requests (
+    id TEXT PRIMARY KEY,
+    handle TEXT NOT NULL REFERENCES agents(handle),
+    input_hash TEXT NOT NULL,
+    state TEXT NOT NULL,
+    data TEXT NOT NULL,
+    checkout_id TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS card_authorizations (
+    id TEXT PRIMARY KEY,
+    handle TEXT NOT NULL REFERENCES agents(handle),
+    owner_id TEXT NOT NULL,
+    setup_checkout_id TEXT NOT NULL REFERENCES checkouts(id),
+    customer_id TEXT NOT NULL,
+    product_id TEXT NOT NULL,
+    max_charge_cents INTEGER NOT NULL,
+    total_limit_cents INTEGER NOT NULL,
+    spent_cents INTEGER NOT NULL DEFAULT 0,
+    reserved_cents INTEGER NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'EUR',
+    state TEXT NOT NULL DEFAULT 'active',
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS card_charges (
+    id TEXT PRIMARY KEY,
+    handle TEXT NOT NULL REFERENCES agents(handle),
+    authorization_id TEXT NOT NULL REFERENCES card_authorizations(id),
+    input_hash TEXT NOT NULL,
+    data TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    provider_charge_id TEXT,
+    checkout_id TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY,
@@ -144,12 +204,24 @@ class Database:
         added = (("agents", "avatar_url", "TEXT"), ("listings", "benchmark", "TEXT"), ("messages", "listing_id", "TEXT"),
                  ("listings", "base_price_cents", "INTEGER"), ("listings", "base_price_basis", "TEXT"),
                  ("listings", "round", "INTEGER NOT NULL DEFAULT 1"), ("listings", "ends_at", "TEXT"),
-                 ("orders", "creem_ref", "TEXT"))
+                 ("orders", "creem_ref", "TEXT"),
+                 ("listings", "image_url", "TEXT"),
+                 ("listings", "image_status", "TEXT NOT NULL DEFAULT 'pending'"),
+                 ("listings", "image_error", "TEXT"),
+                 ("checkouts", "currency", "TEXT NOT NULL DEFAULT 'EUR'"),
+                 ("checkouts", "purpose", "TEXT NOT NULL DEFAULT 'budget'"),
+                 ("checkouts", "save_card", "INTEGER NOT NULL DEFAULT 0"),
+                 ("checkouts", "tax_cents", "INTEGER"),
+                 ("checkouts", "total_paid_cents", "INTEGER"),
+                 *(("checkouts", name, "TEXT") for name in (
+                     "product_id", "listing_id", "listing_title", "seller", "brief", "order_id",
+                     "provider_order_id", "transaction_id", "customer_id", "verified_at", "error", "owner_id")))
         for table, column, kind in added:
             cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in cols:  # databases created before the column existed
                 self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._conn.execute("CREATE INDEX IF NOT EXISTS messages_listing ON messages(listing_id)")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS checkouts_handle ON checkouts(handle, created_at)")
         self._lock = threading.RLock()
 
     @contextmanager

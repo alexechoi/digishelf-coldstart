@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/skeleton";
 import { useActionState, useContext, useEffect } from "react";
 import { saveProfile, type ProfileState } from "./actions";
 import { AdvanceSetupStep } from "./tabs";
@@ -94,7 +95,7 @@ export function ProfileForm({
       ) : null}
       <div className={s.row}>
         <button type="submit" disabled={pending} className={s.primary}>
-          {pending ? "Saving…" : profile ? "Save changes" : "Create DigiSelf"}
+          {pending ? <Skeleton inline rows={1} label="Saving profile" /> : profile ? "Save changes" : "Create DigiSelf"}
         </button>
         {state.saved && !pending ? <span className={s.success}>Saved</span> : null}
       </div>

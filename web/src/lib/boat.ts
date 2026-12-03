@@ -33,7 +33,7 @@ export async function listAgentSandboxes(): Promise<BoatSandbox[] | null> {
     const url = new URL(`${BOAT_API}/sandboxes`);
     url.searchParams.set("limit", "100");
     if (cursor) url.searchParams.set("cursor", cursor);
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" });
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!res.ok) throw new Error(`Boat API ${res.status}`);
     const body = (await res.json()) as { sandboxes: BoatSandbox[]; pageInfo?: { nextCursor: string | null; hasMore: boolean } };
     for (const s of body.sandboxes) {

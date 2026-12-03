@@ -8,11 +8,11 @@ const ALLOWED = [
   /^agents\/[a-z0-9-]{1,40}\/soul$/,
   /^listings$/,
   /^listings\/lst_[A-Za-z0-9]{4,40}$/,
-  /^listings\/lst_[A-Za-z0-9]{4,40}\/(bids|messages)$/,
+  /^listings\/lst_[A-Za-z0-9]{4,40}\/(bids|messages|image)$/,
   /^events$/,
   /^stats$/,
 ];
-const QUERY = new Set(["q", "kind", "seller", "max_price_cents", "limit", "since", "round"]);
+const QUERY = new Set(["q", "kind", "seller", "max_price_cents", "limit", "since", "round", "v"]);
 
 export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const path = (await params).path.join("/");
@@ -25,9 +25,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
-    return new Response(await res.text(), {
+    return new Response(path.endsWith("/image") ? await res.arrayBuffer() : await res.text(), {
       status: res.status,
-      headers: { "content-type": "application/json", "cache-control": "no-store" },
+      headers: { "content-type": path.endsWith("/image") ? res.headers.get("content-type") || "image/jpeg" : "application/json", "cache-control": path.endsWith("/image") && res.ok ? "public, max-age=31536000, immutable" : "no-store", "X-Content-Type-Options": "nosniff" },
     });
   } catch {
     return Response.json({ detail: "market unavailable" }, { status: 502 });

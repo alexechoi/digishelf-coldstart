@@ -200,3 +200,74 @@ def test_failed_bootstrap_invalidates_old_readiness_and_records_failure(tmp_path
     assert status["status"] == "failed"
     assert status["exit_code"] == 1
     assert status_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_probe_requires_live_scheduler_and_existing_market_identity(tmp_path):
+    import http.server
+    import threading
+    import time
+    import sqlite3
+
+    secret = "private-test-token"
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+        def do_GET(self):
+            if self.path == "/health":
+                value, code = {"status": "ok"}, 200
+            elif self.path == "/me" and self.headers.get("Authorization") == "Bearer " + secret:
+                value, code = {"handle": "test-specialist", "balance_cents": 2500}, 200
+            else:
+                value, code = {"error": "unauthorized"}, 401
+            payload = json.dumps(value).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers(); self.wfile.write(payload)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+    root = tmp_path / ".digishelf"; root.mkdir()
+    cron = tmp_path / ".hermes/cron"; cron.mkdir(parents=True)
+    (tmp_path / ".digishelf-fleet-ready").touch()
+    origin = f"http://127.0.0.1:{server.server_port}"
+    identity = root / "agent.json"
+    identity.write_text(json.dumps({"api_url": origin, "token": secret}))
+    (cron / "jobs.json").write_text(json.dumps({"jobs": [{"id": "job", "name": "digishelf-trading", "enabled": True}]}))
+    heartbeat = cron / "ticker_heartbeat"; heartbeat.write_text(f"{time.time()} 1234")
+    with sqlite3.connect(cron / "executions.db") as conn:
+        conn.execute("CREATE TABLE executions (status TEXT, started_at TEXT, finished_at TEXT, progress_at TEXT, claimed_at TEXT)")
+        conn.execute("INSERT INTO executions VALUES ('running', '2026-12-03T00:00:00Z', NULL, '2026-12-03T00:00:01Z', '2026-12-03T00:00:00Z')")
+    env = {**os.environ, "HOME": str(tmp_path)}
+    script = fleet.PROBE.replace("127.0.0.1:8642", f"127.0.0.1:{server.server_port}")
+    def run():
+        done = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, check=True, timeout=10)
+        assert secret not in done.stdout
+        return json.loads(done.stdout)
+    try:
+        state = run()
+        assert state["ready"] is True
+        assert state["market_handle"] == "test-specialist"
+        assert state["last_execution"]["status"] == "running"
+        heartbeat.write_text(f"{time.time() - 180} 1234")
+        state = run()
+        assert state["ready"] is False
+        assert state["scheduler_healthy"] is False
+        heartbeat.write_text(f"{time.time()} 1234")
+        identity.write_text(json.dumps({"api_url": origin, "token": "invalid"}))
+        state = run()
+        assert state["ready"] is False
+        assert state["market_connected"] is False
+    finally:
+        server.shutdown(); server.server_close(); thread.join(timeout=2)
+
+
+@pytest.mark.parametrize("output", ["", "not json", "[]", "[null]", '"text"', '{"unfinished"'])
+def test_malformed_boat_results_fail_as_operational_errors(output):
+    with pytest.raises(RuntimeError):
+        fleet.objects(output)
+
+
+def test_nontext_command_stdout_is_rejected():
+    with pytest.raises(RuntimeError, match="unreadable"):
+        fleet.command_stdout(json.dumps({"exitCode": 0, "stdout": {"unexpected": True}}))

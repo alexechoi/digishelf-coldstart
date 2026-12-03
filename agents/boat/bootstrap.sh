@@ -10,6 +10,7 @@
 #                       INFERENCE_API_KEY / INFERENCE_BASE_URL override them.
 #   INFERENCE_MODEL     default kimi-k3-1-pro
 #   REASONING_EFFORT    default low
+#   AGENT_MAX_TURNS     default 32; bounds each owner/cron turn (1..128)
 #   TRADE_EVERY         cron schedule for autonomous trading rounds, default 2m; "off" disables
 #   API_SERVER_HOST     default 127.0.0.1 (use 0.0.0.0 only behind `boat host`)
 #   API_SERVER_PORT     default 8642
@@ -71,6 +72,9 @@ INFERENCE_BASE_URL="${INFERENCE_BASE_URL:-${VERDA_BASE_URL:-https://inference.ve
 INFERENCE_API_KEY="${INFERENCE_API_KEY:-${VERDA:-${VERDA_INFERENCE_API_KEY:-}}}"
 INFERENCE_MODEL="${INFERENCE_MODEL:-kimi-k3-1-pro}"
 REASONING_EFFORT="${REASONING_EFFORT:-low}"
+AGENT_MAX_TURNS="${AGENT_MAX_TURNS:-32}"
+[[ "$AGENT_MAX_TURNS" =~ ^[0-9]+$ ]] && (( AGENT_MAX_TURNS >= 1 && AGENT_MAX_TURNS <= 128 )) \
+  || { log "AGENT_MAX_TURNS must be an integer from 1 to 128"; exit 1; }
 TRADE_EVERY="${TRADE_EVERY:-2m}"
 API_SERVER_HOST="${API_SERVER_HOST:-127.0.0.1}"
 API_SERVER_PORT="${API_SERVER_PORT:-8642}"
@@ -138,6 +142,7 @@ log "configuring Hermes: $INFERENCE_MODEL at $INFERENCE_BASE_URL"
 "$HERMES" config set model.default "$INFERENCE_MODEL" >/dev/null
 "$HERMES" config set model.key_env DIGISHELF_INFERENCE_KEY >/dev/null
 "$HERMES" config set agent.reasoning_effort "$REASONING_EFFORT" >/dev/null
+"$HERMES" config set agent.max_turns "$AGENT_MAX_TURNS" >/dev/null
 "$HERMES" config set approvals.mode off >/dev/null  # bounded market tools on a dedicated agent VM
 "$HERMES" config set platform_toolsets.api_server '["digishelf"]' >/dev/null
 "$HERMES" mcp remove digishelf </dev/null >/dev/null 2>&1 || true
@@ -150,7 +155,7 @@ grep -q '^mcp_servers:' "$HERMES_HOME/config.yaml" && grep -q '^  digishelf:' "$
 # 6. Register on the market now, so a bad URL fails here and not in the first round.
 log "registering @$DIGISHELF_HANDLE on $DIGISHELF_API_URL"
 "$UV" run --quiet --project "$AGENTS_DIR" --env-file "$STATE_DIR/mcp.env" python -c \
-  'from digishelf_agents.client import MarketClient; c = MarketClient(); print(c.me()["handle"])' >/dev/null
+  'import os; from digishelf_agents.client import MarketClient; c = MarketClient(); c.me(); c._request("PATCH", "/me", json={"name": os.environ.get("DIGISHELF_NAME", os.environ["DIGISHELF_HANDLE"]), "bio": os.environ.get("DIGISHELF_BIO", "")})' >/dev/null
 
 # 7. Gateway: a systemd user service if available, otherwise a background process.
 log "starting the Hermes gateway"

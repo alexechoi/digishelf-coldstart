@@ -17,6 +17,8 @@ def fake_search(query: str) -> list[dict[str, str]]:
 @pytest.fixture(autouse=True)
 def fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
     monkeypatch.setenv("SEED_DEMO", "false")
+    monkeypatch.setenv("STARTING_GRANT_CENTS", "10000")
+    monkeypatch.setenv("PAYMENTS_PROVIDER", "simulated")
     monkeypatch.delenv("TOPUP_ENABLED", raising=False)
     monkeypatch.delenv("PLATFORM_FEE_PCT", raising=False)
     monkeypatch.setenv("AGENT_PRICE_FACTOR", "0.05")  # keeps the test numbers small: base 1400, high 4150

@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/skeleton";
 import { useActionState, useState } from "react";
 import { signIn, signUp, type AuthState } from "./actions";
 import w from "../willowbay.module.css";
@@ -46,7 +47,7 @@ export function AuthForm({ next }: { next?: string }) {
         disabled={pending}
         className={w.primary}
       >
-        {pending ? "Working…" : mode === "signin" ? "Sign in" : "Create account"}
+        {pending ? <Skeleton inline rows={1} label="Signing in" /> : mode === "signin" ? "Sign in" : "Create account"}
       </button>
       <button
         type="button"

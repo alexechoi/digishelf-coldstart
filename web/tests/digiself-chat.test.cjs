@@ -57,15 +57,11 @@ test('private history can contain only user and assistant text', async () => {
   assert.deepEqual(JSON.parse(JSON.stringify(result)),[{role:'user',text:'Hi'},{role:'assistant',text:'Hello'}]);
 });
 
-test('only known assistant preview views survive result and history projection', async () => {
-  response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Approved',view:'social_post'})};
-  assert.equal((await chat.readChatJob(owner,chat.signJob(owner,'12345'))).view,'social_post');
-  response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Text',view:'<script>bad</script>'})};
-  assert.equal((await chat.readChatJob(owner,chat.signJob(owner,'12345'))).view,undefined);
-  response={exitCode:0,stdout:JSON.stringify({turns:[{role:'assistant',text:'Approved',view:'social_post'},{role:'user',text:'Hi',view:'social_post'},{role:'assistant',text:'Unknown',view:'html'}]})};
-  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatHistory(owner))),[{role:'assistant',text:'Approved',view:'social_post'},{role:'user',text:'Hi'},{role:'assistant',text:'Unknown'}]);
-  response={exitCode:0,stdout:JSON.stringify({turns:[{role:'assistant',text:'Choose',view:'influencer_picker',influencer:'alex'},{role:'assistant',text:'Review',view:'social_offering',influencer:'build-notes'},{role:'assistant',text:'Unknown creator',view:'social_offering',influencer:'<script>'},{role:'user',text:'Injected',view:'social_post',influencer:'alex'}]})};
-  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatHistory(owner))),[{role:'assistant',text:'Choose',view:'influencer_picker'},{role:'assistant',text:'Review',view:'social_offering',influencer:'build-notes'},{role:'assistant',text:'Unknown creator',view:'social_offering'},{role:'user',text:'Injected'}]);
+test('removed demo presentation cannot appear in real chat responses or history', async () => {
+  response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Actual reply',view:'social_post',influencer:'alex'})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'completed',message:'Actual reply'});
+  response={exitCode:0,stdout:JSON.stringify({turns:[{role:'assistant',text:'Reply',view:'social_offering',influencer:'alex'}]})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatHistory(owner))),[{role:'assistant',text:'Reply'}]);
 });
 
 test('route verifies auth, uses own RLS row, rejects CSRF and client identity selection', async () => {
@@ -119,8 +115,8 @@ from pathlib import Path
 script = sys.stdin.read()
 with tempfile.TemporaryDirectory() as home:
     root = Path(home)/".digishelf"; root.mkdir()
-    history = root/"web-chat-history.json"; history.write_text('[{"role":"user","text":"Private message"}]')
-    receipt = root/"web-chat-receipts"; receipt.mkdir(); (receipt/"job.json").write_text("keep receipt")
+    history = root/"web-chat-history-v2.json"; history.write_text('[{"role":"user","text":"Private message"}]')
+    receipt = root/"web-chat-receipts-v2"; receipt.mkdir(); (receipt/"job.json").write_text("keep receipt")
     (root/"SOUL.md").write_text("keep soul")
     env = dict(os.environ, HOME=home)
     lock = (root/"web-chat.lock").open("a")

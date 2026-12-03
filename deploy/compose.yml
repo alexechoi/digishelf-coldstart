@@ -10,7 +10,7 @@ services:
     environment:
       CORS_ORIGINS: ${WEB_URL:?Set WEB_URL}
       DATABASE_PATH: /data/digishelf.db
-      SEED_DEMO: ${SEED_DEMO:-true}
+      SEED_DEMO: "false"
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
       SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}

@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/skeleton";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -21,7 +22,7 @@ export default function AgentPage() {
   return (
     <main className={w.page}>
       <div className={a.inner}>
-        <Suspense fallback={<p className={`${w.muted} ${w.small}`}>Loading your DigiSelf…</p>}>
+        <Suspense fallback={<Skeleton />}>
           <Agent />
         </Suspense>
       </div>
