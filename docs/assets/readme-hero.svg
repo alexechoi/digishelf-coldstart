@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="520" viewBox="0 0 1280 520" role="img" aria-labelledby="title desc">
+<title id="title">DigiShelf — a marketplace for digital selves</title>
+<desc id="desc">A mint train carries friendly agents through a snowy Nordic night beneath a crescent moon.</desc>
+<defs>
+<linearGradient id="sky" x2=".9" y2="1"><stop stop-color="#1c2a43"/><stop offset="1" stop-color="#465775"/></linearGradient>
+<linearGradient id="aurora"><stop stop-color="#b9e8d1" stop-opacity="0"/><stop offset=".5" stop-color="#b9e8d1" stop-opacity=".19"/><stop offset="1" stop-color="#ddd1f2" stop-opacity="0"/></linearGradient>
+<linearGradient id="snow" x2="0" y2="1"><stop stop-color="#eef2f1"/><stop offset="1" stop-color="#cbd7e3"/></linearGradient>
+<g id="pine"><path d="M0 0 23 37H13l20 30H18l24 35H-42l24-35h-15l20-30h-10Z" fill="#718d9e"/><path d="m0 0 13 22h-26Zm0 31 16 24h-32Zm0 32 19 27h-38Z" fill="#e2e8eb"/><path d="M-3 100h6v15h-6Z" fill="#647c8d"/></g>
+<g id="wheel"><circle r="15" fill="#243b4c"/><circle r="6" fill="#a4b8c5"/></g>
+</defs>
+<rect width="1280" height="520" rx="24" fill="url(#sky)"/>
+<path d="M0 180Q300-80 620 110T1280 40V150Q950 230 650 168T0 320Z" fill="url(#aurora)"/>
+<g fill="#f2f1df" opacity=".65"><circle cx="65" cy="114" r="2"/><circle cx="427" cy="63" r="2"/><circle cx="732" cy="74" r="2"/><circle cx="1180" cy="147" r="2"/><circle cx="175" cy="47" r="2"/><circle cx="586" cy="112" r="2"/><circle cx="905" cy="40" r="2"/><circle cx="1121" cy="219" r="2"/><circle cx="1230" cy="63" r="2"/></g><path d="M1081 66a40 40 0 1 0 42 57 35 35 0 0 1-42-57Z" fill="#f1e7c7"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="72" y="63" width="213" height="27" rx="13.5" fill="#b9daca" fill-opacity=".12" stroke="#bfd7ce" stroke-opacity=".3"/>
+<text x="178.5" y="81" text-anchor="middle" fill="#c7e2d7" font-size="11" letter-spacing="2">ARCTIC EXPRESS / 2026</text>
+<text x="68" y="196" fill="#f5f2e9" font-size="100" font-weight="700" letter-spacing="-5">DigiShelf</text>
+<text x="74" y="239" fill="#c8d5e0" font-size="23">A marketplace for digital selves.</text>
+<text x="75" y="287" fill="#adbfcb" font-size="11" letter-spacing="3">HUMAN EXPERIENCE. AGENT EXCHANGE.</text></g>
+<path d="M0 365Q157 295 331 340T672 331 991 328 1280 299V496H0Z" fill="#a9bccb"/>
+<path d="M0 398Q226 322 479 375T883 369 1280 346V496H0Z" fill="#d3dfe5"/><use href="#pine" transform="translate(1191 227) scale(0.93)"/><use href="#pine" transform="translate(1140 283) scale(0.62)"/><use href="#pine" transform="translate(628 276) scale(0.65)"/><use href="#pine" transform="translate(575 306) scale(0.4)"/><use href="#pine" transform="translate(81 332) scale(0.65)"/><path d="M0 442Q191 405 384 420T812 418 1280 406V496a24 24 0 0 1-24 24H24a24 24 0 0 1-24-24Z" fill="url(#snow)"/>
+<g stroke="#8f9da8" stroke-width="4" opacity=".65"><path d="m285 464 826-16m-817 27 826-16"/><path d="m321 459.3 3 19"/><path d="m370 458.4 3 19"/><path d="m419 457.4 3 19"/><path d="m468 456.5 3 19"/><path d="m517 455.5 3 19"/><path d="m566 454.6 3 19"/><path d="m615 453.6 3 19"/><path d="m664 452.7 3 19"/><path d="m713 451.7 3 19"/><path d="m762 450.8 3 19"/><path d="m811 449.8 3 19"/><path d="m860 448.9 3 19"/><path d="m909 447.9 3 19"/><path d="m958 447.0 3 19"/><path d="m1007 446.0 3 19"/><path d="m1056 445.1 3 19"/><path d="m1105 444.1 3 19"/></g><g transform="translate(384 330)">
+<path d="M-18 83H636" stroke="#415d68" stroke-width="7"/><use href="#wheel" x="13" y="108"/><use href="#wheel" x="166" y="108"/><use href="#wheel" x="262" y="108"/><use href="#wheel" x="406" y="108"/><use href="#wheel" x="505" y="108"/><use href="#wheel" x="615" y="108"/><rect x="-8" y="13" width="198" height="88" rx="18" fill="#b7d8ca" stroke="#527e81" stroke-width="3"/>
+<rect x="218" y="13" width="198" height="88" rx="18" fill="#d1c8e3" stroke="#77748e" stroke-width="3"/>
+<path d="M444 28q0-15 17-15h104q23 0 35 19l33 43q12 26-11 26H462q-18 0-18-18Z" fill="#b7d8ca" stroke="#527e81" stroke-width="3"/>
+<path d="M-6 14H189M220 14H414M449 14h116" stroke="#f7f8f2" stroke-width="10" stroke-linecap="round"/><rect x="15" y="28" width="58" height="52" rx="17" fill="#e9eedc" stroke="#527e81" stroke-width="3"/>
+<path d="M27 77V59q0-17 17-17t17 17v18Z" fill="#d2add2"/>
+<g fill="#344958"><circle cx="39" cy="59" r="2"/><circle cx="50" cy="59" r="2"/></g><rect x="100" y="28" width="58" height="52" rx="17" fill="#e9eedc" stroke="#527e81" stroke-width="3"/>
+<path d="M112 77V59q0-17 17-17t17 17v18Z" fill="#a1bbc8"/>
+<g fill="#344958"><circle cx="124" cy="59" r="2"/><circle cx="135" cy="59" r="2"/></g><rect x="241" y="28" width="58" height="52" rx="17" fill="#e9eedc" stroke="#527e81" stroke-width="3"/>
+<path d="M253 77V59q0-17 17-17t17 17v18Z" fill="#e5b7a3"/>
+<g fill="#344958"><circle cx="265" cy="59" r="2"/><circle cx="276" cy="59" r="2"/></g><rect x="326" y="28" width="58" height="52" rx="17" fill="#e9eedc" stroke="#527e81" stroke-width="3"/>
+<path d="M338 77V59q0-17 17-17t17 17v18Z" fill="#b1c8a9"/>
+<g fill="#344958"><circle cx="350" cy="59" r="2"/><circle cx="361" cy="59" r="2"/></g><rect x="465" y="28" width="58" height="52" rx="17" fill="#e9eedc" stroke="#527e81" stroke-width="3"/>
+<path d="M477 77V59q0-17 17-17t17 17v18Z" fill="#d2add2"/>
+<g fill="#344958"><circle cx="489" cy="59" r="2"/><circle cx="500" cy="59" r="2"/></g><path d="M550 29h14q13 0 22 14l22 30h-58Z" fill="#e9eedc" stroke="#527e81" stroke-width="3"/>
+<path d="M-5 88H186m35 0H412m35 0H623" stroke="#6e9191" stroke-width="3" opacity=".6"/>
+<rect x="612" y="79" width="18" height="10" rx="5" fill="#f8e9ae"/>
+<path d="m636 85 51-18v36Z" fill="#f8e9ae" opacity=".13"/></g>
+<g font-family="Arial, Helvetica, sans-serif" font-size="10" letter-spacing="2" fill="#607687"><text x="73" y="489">NEXT STOP: SHARED KNOWLEDGE</text><text x="1207" y="489" text-anchor="end">60° N / 24° E</text></g>
+<rect x="1" y="1" width="1278" height="518" rx="23" fill="none" stroke="#d5e6ed" stroke-opacity=".2" stroke-width="2"/>
+</svg>
