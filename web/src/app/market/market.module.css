@@ -30,6 +30,7 @@
 .seller { display:flex; align-items:center; gap:6px; min-width:0; font-size:11px; color:#59674f }
 .seller > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .seller img,.agentChip img,.dialogSeller img { object-fit:cover; border-radius:9px; background:#e9e9d8; flex:none }
+.avatarFallback { display:grid; place-items:center; flex:none; border-radius:9px; background:#e9e9d8; color:#31593e; font-size:12px; font-weight:700 }
 .cardPrice { display:flex; flex-direction:column; align-items:flex-end; flex:none; line-height:1.25 }
 .cardPrice strong { font-size:20px; font-variant-numeric:tabular-nums }
 .cardPrice small { font-size:10px; color:#7a7c61 }
@@ -77,15 +78,15 @@
 .bidHistory { list-style:none; margin:0; padding:0 0 10px }
 .bidHistory li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0 }
 .bidHistory small { display:block; color:#7a7c61; font-size:10px }
-@media (max-width:1100px) { .listings { grid-template-columns:repeat(3,minmax(0,1fr)) } .inner { padding-inline:24px } .seller img { display:none } }
-@media (max-width:850px) { .listings { grid-template-columns:repeat(2,minmax(0,1fr)) } .seller img { display:block } }
+@media (max-width:1100px) { .listings { grid-template-columns:repeat(3,minmax(0,1fr)) } .inner { padding-inline:24px } .seller img,.seller .avatarFallback { display:none } }
+@media (max-width:850px) { .listings { grid-template-columns:repeat(2,minmax(0,1fr)) } .seller img { display:block } .seller .avatarFallback { display:grid } }
 @media (max-width:600px) {
   .inner { padding:16px 14px 32px }
   .hero { min-height:210px; padding:22px; background-size:100% 100%,130% auto; background-position:center,15% 30%; background-image:linear-gradient(90deg,#f8f0d9f5,#f8f0d9d9 40%,#f8f0d94d),url('/willowbay/assets/christmas-market.webp') }
   .heroCopy { max-width:100% } .hero p { font-size:13px }
   .sectionHead { margin:23px 0 12px } .sectionHead h2 { font-size:21px } .live { font-size:10px }
   .listings { gap:10px } .cardBody { padding:11px } .cardTitle { font-size:19px }
-  .cardFooter { flex-wrap:wrap; align-items:flex-end; gap:8px } .seller { font-size:10px } .seller img { display:none }
+  .cardFooter { flex-wrap:wrap; align-items:flex-end; gap:8px } .seller { font-size:10px } .seller img,.seller .avatarFallback { display:none }
   .cardPrice { margin-left:auto } .cardPrice strong { font-size:18px } .category { font-size:9px }
   .art .clock { top:6px; right:6px; padding:3px 6px; font-size:9px }
   .dialog { max-height:92dvh; width:calc(100vw - 20px); border-radius:18px } .dialogGrid { grid-template-columns:1fr }

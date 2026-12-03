@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { marketBoard, type MarketListing } from "@/lib/market";
 import type { Metadata } from "next";
 import { AutoRefresh } from "../agents/auto-refresh";
-import { AuctionCards } from "./auction-dialog";
+import { AuctionCards, SellerAvatar } from "./auction-dialog";
 import h from "./market.module.css";
 
 const display = localFont({ src: "../../../public/willowbay/assets/digilist-display.woff2", display: "swap" });
@@ -57,8 +57,7 @@ async function Board() {
               <div className={h.agentRow}>
                 {board.agents.map((a) => (
                   <Link href="/agents" key={a.handle} className={h.agentChip}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={a.avatar_url || "/willowbay/assets/you-walk.webp"} alt="" width={32} height={32} />
+                    <SellerAvatar src={a.avatar_url} name={a.name || a.handle} size={32} />
                     <span>{a.name || a.handle}<small>{a.sales} sales · {eur(a.earned_cents)}</small></span>
                   </Link>
                 ))}
