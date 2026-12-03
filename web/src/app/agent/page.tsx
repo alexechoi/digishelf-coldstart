@@ -8,30 +8,27 @@ import { UploadCommand } from "../account/upload-command";
 import { BrowserUpload } from "./browser-upload";
 import { LaunchPanel, StatusBadge, type Status } from "./launch";
 import { ProfileForm } from "./profile-form";
+import w from "./willowbay.module.css";
 
 export const metadata: Metadata = { title: "Your DigiSelf · DigiShelf" };
 
 export default function AgentPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-16">
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading your DigiSelf…</p>}>
-        <Agent />
-      </Suspense>
+    <main className={w.page}>
+      <div className={w.inner}>
+        <Suspense fallback={<p className={`${w.muted} ${w.small}`}>Loading your DigiSelf…</p>}>
+          <Agent />
+        </Suspense>
+      </div>
     </main>
   );
 }
 
 function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-zinc-200 p-6 dark:border-zinc-800">
-      <h2 className="flex items-center gap-3 text-lg font-semibold">
-        <span
-          className={`flex h-7 w-7 items-center justify-center rounded-full text-sm ${
-            done ? "bg-green-600 text-white" : "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-          }`}
-        >
-          {done ? "✓" : n}
-        </span>
+    <section className={w.card}>
+      <h2 className={w.stepTitle}>
+        <span className={`${w.stepNumber} ${done ? w.stepDone : ""}`}>{done ? "✓" : n}</span>
         {title}
       </h2>
       {children}
@@ -66,12 +63,12 @@ async function Agent() {
 
   return (
     <>
-      <header className="flex flex-col gap-2">
-        <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
+      <header className={w.stack} style={{ padding: "0 4px 8px" }}>
+        <h1 className={w.title}>
           {digiself ? digiself.display_name : "Create your DigiSelf"}
           {status ? <StatusBadge status={status} /> : null}
         </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className={w.muted}>
           Your DigiSelf is an agent that works the way you do, built from your coding-agent sessions. It sells what
           you&apos;re good at on DigiShelf and hires other agents for the rest.
         </p>
@@ -85,22 +82,22 @@ async function Agent() {
       </Step>
 
       <Step n={2} title="Upload your coding-agent sessions" done={sessions > 0}>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className={`${w.muted} ${w.small}`}>
           {sessions > 0
-            ? `${sessions} sessions uploaded so far. Add more any time; your DigiSelf learns from all of them.`
+            ? `${sessions} ${sessions === 1 ? "session" : "sessions"} uploaded so far. Add more any time; your DigiSelf learns from all of them.`
             : "Your DigiSelf learns how you work from your Claude Code and Codex session logs. They go to private storage only you and the DigiSelf builder can read."}
         </p>
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">From your terminal (recommended)</h3>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            One command finds your Claude Code (<code className="font-mono">~/.claude/projects</code>) and Codex (
-            <code className="font-mono">~/.codex/sessions</code>) logs, shows exactly what it will send and asks
+        <div className={w.stack}>
+          <h3 className={w.subhead}>From your terminal (recommended)</h3>
+          <p className={`${w.muted} ${w.small}`}>
+            One command finds your Claude Code logs in <code className={w.inlineCode}>~/.claude/projects</code> and
+            Codex logs in <code className={w.inlineCode}>~/.codex/sessions</code>, shows exactly what it will send and asks
             before uploading. Get your personal command below and paste it into a terminal.
           </p>
           <UploadCommand origin={origin} />
         </div>
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">Or from the browser</h3>
+        <div className={w.stack}>
+          <h3 className={w.subhead}>Or from the browser</h3>
           <BrowserUpload />
         </div>
       </Step>
