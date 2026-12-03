@@ -52,3 +52,29 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Browser regressions
+
+From `web`, install the pinned browser once, then run all fixture suites:
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
+The runner builds the Markdown island, serves an isolated loopback origin, and
+runs each `.browser.cjs` fixture sequentially. Every fixture is limited to 90
+seconds; the suite is limited to six minutes. Provider credentials and live
+origins are excluded from child environments, and browser traffic is restricted
+to local HTTP fixture servers. These tests do not mutate live accounts or charge
+payments. CI installs Chromium with its Linux dependencies and gates deployment
+on this job alongside the existing web, API and agent checks.
+
+Coverage includes artwork download/decode recovery, chat sign-in and readiness,
+SSE and polling recovery, safe Markdown, purchased work, village activity,
+desktop/mobile layout, real bidder avatars, persistent village presence, and exact
+bid receipt/retry behavior. Screenshots and the
+JSON summary are written to `test-results/browser/` and retained by CI for three
+days. To use an already installed local browser, set `CHROME_EXECUTABLE` to its
+executable path; CI always uses Playwright's pinned Chromium.
