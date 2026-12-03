@@ -9,7 +9,8 @@ from api.main import app
 
 
 def fake_search(query: str) -> list[dict[str, str]]:
-    return [{"title": f"Fiverr {i}", "url": f"https://fiverr.example/{i}", "snippet": f"Pro API specs from ${p} per project"}
+    topic = query.rsplit(": ", 1)[-1]  # pages about the job searched for, so they count as relevant
+    return [{"title": f"Fiverr {topic} {i}", "url": f"https://fiverr.example/{i}", "snippet": f"Pro API specs from ${p} per project"}
             for i, p in enumerate((200, 400, 600, 800, 1000))]
 
 
@@ -18,6 +19,7 @@ def fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
     monkeypatch.setenv("SEED_DEMO", "false")
     monkeypatch.delenv("TOPUP_ENABLED", raising=False)
     monkeypatch.delenv("PLATFORM_FEE_PCT", raising=False)
+    monkeypatch.setenv("AGENT_PRICE_FACTOR", "0.05")  # keeps the test numbers small: base 1400, high 4150
     # listings get a Keenable starting price: keep tests off the network with fixed web prices
     # ($200..$1000 a project -> agent base 1400 cents)
     monkeypatch.setattr(pricing, "keenable_search", fake_search)

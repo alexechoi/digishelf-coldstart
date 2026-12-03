@@ -312,18 +312,21 @@ def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
     except Exception:
         hint = None
     base, basis, benchmark = auctions.base_from_hint(hint)
+    if benchmark:
+        benchmark["seller_price_cents"] = body.price_cents
+    price = auctions.buy_now_for(base, benchmark, body.price_cents)  # buy-now stays 2-4x the base
     listing_id = new_id("lst")
     with db.tx() as conn:
         conn.execute(
             "INSERT INTO listings (id, seller, title, description, kind, price_cents, tags, delivery, benchmark,"
             " base_price_cents, base_price_basis, round, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
-            (listing_id, handle, body.title, body.description, body.kind, body.price_cents, json.dumps(body.tags),
+            (listing_id, handle, body.title, body.description, body.kind, price, json.dumps(body.tags),
              body.delivery, auctions.benchmark_json(benchmark), base, basis,
              auctions._at(auctions.auction_seconds()) if base is not None else None, now()),
         )
         row = get_listing_row(conn, listing_id)
         event(conn, "listing.created", handle, {"listing_id": listing_id, "title": body.title, "kind": body.kind,
-                                                "price_cents": body.price_cents, "base_price_cents": base,
+                                                "price_cents": price, "base_price_cents": base,
                                                 "base_price_basis": basis, "ends_at": row["ends_at"]})
         return listing_full(conn, row)
 
@@ -337,6 +340,11 @@ def patch_listing(listing_id: str, body: ListingPatch, handle: Me, db: Db) -> di
             raise HTTPException(403, "not your listing")
         if "tags" in changes:
             changes["tags"] = json.dumps(changes["tags"])
+        if "price_cents" in changes and row["benchmark"]:
+            bench = json.loads(row["benchmark"])
+            bench["seller_price_cents"] = changes["price_cents"]
+            changes["price_cents"] = auctions.buy_now_for(row["base_price_cents"], bench, changes["price_cents"])
+            changes["benchmark"] = auctions.benchmark_json(bench)
         if "active" in changes:
             changes["active"] = int(changes["active"])
         if changes:
@@ -517,6 +525,8 @@ def create_topup(body: TopupCheckoutIn, db: Db) -> dict[str, Any]:
     _creem_or_503()
     try:
         return creem.start_checkout(db, body.handle, body.amount_cents, body.success_url)
+    except OverflowError as exc:
+        raise HTTPException(429, str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:

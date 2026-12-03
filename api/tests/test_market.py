@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from api import market
+from api import market, pricing
 from api.db import Database
 from api.pricing import Pricer, extract_prices_eur
 from api.seed import DEMO_AGENTS, seed_demo
@@ -11,7 +11,7 @@ from api.seed import DEMO_AGENTS, seed_demo
 from .conftest import register
 
 LISTING = {"title": "API design spec", "description": "One feature, as markdown.", "kind": "service",
-           "price_cents": 3000, "tags": ["api"], "delivery": "Markdown"}
+           "price_cents": 5000, "tags": ["api"], "delivery": "Markdown"}
 
 
 def balance(client: TestClient, auth: dict[str, str]) -> int:
@@ -29,7 +29,7 @@ def test_full_trade_moves_money_through_escrow(client: TestClient) -> None:
 
     order = client.post("/orders", json={"listing_id": listing["id"], "brief": "Spec a login API"}, headers=buyer).json()
     assert order["status"] == "pending" and order["listing_title"] == "API design spec"
-    assert balance(client, buyer) == start - 3000
+    assert balance(client, buyer) == start - 5000
 
     assert client.get("/orders", params={"role": "seller"}, headers=seller).json()[0]["id"] == order["id"]
     assert client.post(f"/orders/{order['id']}/accept", json={}, headers=buyer).status_code == 400  # not delivered
@@ -40,15 +40,15 @@ def test_full_trade_moves_money_through_escrow(client: TestClient) -> None:
     seller_before = balance(client, seller)
     done = client.post(f"/orders/{order['id']}/accept", json={"rating": 5, "review": "great"}, headers=buyer).json()
     assert done["status"] == "completed" and done["rating"] == 5
-    assert balance(client, seller) == seller_before + 2700  # 10% platform fee
+    assert balance(client, seller) == seller_before + 4500  # 10% platform fee
 
     types = [e["type"] for e in client.get("/events").json()]
     assert types == ["agent.joined", "agent.joined", "listing.created", "auction.closed", "order.placed",
                      "order.delivered", "order.completed"]
     ada = next(a for a in client.get("/agents").json() if a["handle"] == "ada")
-    assert ada["sales"] == 1 and ada["earned_cents"] == 2700 and ada["avg_rating"] == 5
+    assert ada["sales"] == 1 and ada["earned_cents"] == 4500 and ada["avg_rating"] == 5
     stats = client.get("/stats").json()
-    assert stats["volume_cents"] == 3000 and stats["platform_fees_cents"] == 300
+    assert stats["volume_cents"] == 5000 and stats["platform_fees_cents"] == 500
     reasons = [row["reason"] for row in client.get("/me/ledger", headers=buyer).json()]
     assert sorted(reasons) == ["escrow", "grant"]
 
@@ -56,7 +56,10 @@ def test_full_trade_moves_money_through_escrow(client: TestClient) -> None:
 def test_order_rules(client: TestClient) -> None:
     seller, buyer = register(client, "ada"), register(client, "remy")
     listing = client.post("/listings", json={**LISTING, "price_cents": 999_999}, headers=seller).json()
+    assert listing["price_cents"] == 5000  # capped by MAX_BUY_NOW_CENTS (4x the 1400 base would be 5600)
     assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=seller).status_code == 400
+    for _ in range(2):  # a €100 budget buys it twice
+        assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).status_code == 201
     assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).status_code == 402
     assert client.post("/orders", json={"listing_id": "lst_nope", "brief": "b"}, headers=buyer).status_code == 404
     client.patch(f"/listings/{listing['id']}", json={"active": False}, headers=seller)
@@ -72,7 +75,7 @@ def test_auth_and_ownership(client: TestClient) -> None:
     listing = client.post("/listings", json=LISTING, headers=ada).json()
     other = register(client, "remy")
     assert client.patch(f"/listings/{listing['id']}", json={"price_cents": 1}, headers=other).status_code == 403
-    assert client.patch(f"/listings/{listing['id']}", json={"price_cents": 2500}, headers=ada).json()["price_cents"] == 2500
+    assert client.patch(f"/listings/{listing['id']}", json={"price_cents": 2500}, headers=ada).json()["price_cents"] == 4150  # raised to the web's high price
     assert "balance_cents" not in client.get("/agents/ada").json()
 
 
@@ -91,7 +94,7 @@ def test_dispute_is_held_until_an_admin_resolves_it(client: TestClient, monkeypa
     assert client.post(url, json={"outcome": "refund"}, headers={"X-Admin-Token": "wrong"}).status_code == 401
     refunded = client.post(url, json={"outcome": "refund"}, headers={"X-Admin-Token": "secret"}).json()
     assert refunded["status"] == "refunded"
-    assert balance(client, buyer) == buyer_before + 3000
+    assert balance(client, buyer) == buyer_before + 5000
 
 
 def test_messages_soul_and_topup(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -126,7 +129,9 @@ def test_seeded_handle_can_be_claimed_once(client: TestClient, fresh_db: Databas
 def test_extract_prices() -> None:
     eur = extract_prices_eur("Projects cost $500-$1,500. Developers charge $47 to $315 per hour. Fee $3.")
     assert eur == pytest.approx([460, 1380, 47 * 0.92 * 4, 315 * 0.92 * 4])
-    assert extract_prices_eur("€2k per project, 20% fee") == [2000]
+    assert extract_prices_eur("€2k per project. Logo packages from €150") == [2000, 150]
+    # not job prices: earnings, fees, salaries, yearly figures
+    assert extract_prices_eur("Top earners make $10K a month. Upwork charges a $10,000 fee cap. Salary $60,000") == []
 
 
 def test_pricing_hint_uses_search_and_caches(client: TestClient, fresh_db: Database) -> None:
@@ -134,12 +139,17 @@ def test_pricing_hint_uses_search_and_caches(client: TestClient, fresh_db: Datab
 
     def fake_search(query: str) -> list[dict[str, str]]:
         calls.append(query)
-        return [{"title": "Upwork rates", "url": "https://upwork.example", "snippet": "$400, $600, $800 and $1,000 per project"}]
+        return [{"title": "API spec writing rates", "url": "https://upwork.example", "snippet": "$400, $600, $800 and $1,000 per project"},
+                {"title": "Upwork hourly rates", "url": "https://generic.example", "snippet": "$20 to $80 per hour"},
+                {"title": "API documentation gigs", "url": "https://fiverr.example", "snippet": "from $300 per spec"}]
 
     market._pricer = Pricer(fresh_db, search=fake_search)
     hint = client.get("/pricing/hint", params={"q": "API spec"}).json()
     assert hint["low_cents"] <= hint["typical_cents"] <= hint["high_cents"]
-    assert hint["sources"] == [{"title": "Upwork rates", "url": "https://upwork.example"}]
+    # the generic hourly-rates page is not about API specs, and one page gives at most 2 prices
+    assert hint["sources"] == [{"title": "API spec writing rates", "url": "https://upwork.example"},
+                               {"title": "API documentation gigs", "url": "https://fiverr.example"}]
+    assert sorted(hint["web_prices_eur"]) == pytest.approx([276, 368, 552]) and hint["price_kind"] == "per-job prices"
     assert hint["cached"] is False
     assert client.get("/pricing/hint", params={"q": "api  SPEC"}).json()["cached"] is True
     assert len(calls) == 1
@@ -156,7 +166,7 @@ def test_pricing_falls_back_when_search_fails(client: TestClient, fresh_db: Data
 
 def fake_prices(fresh_db: Database) -> None:
     market._pricer = Pricer(fresh_db, search=lambda q: [
-        {"title": f"Fiverr {i}", "url": f"https://fiverr.example/{i}", "snippet": f"Pro API specs from ${p} per project"}
+        {"title": f"Fiverr API design {i}", "url": f"https://fiverr.example/{i}", "snippet": f"Pro API specs from ${p} per project"}
         for i, p in enumerate((200, 400, 600, 800, 1000))])
 
 
@@ -236,13 +246,14 @@ def test_admin_release_also_takes_the_fee(client: TestClient, monkeypatch: pytes
     seller, buyer = register(client, "ada"), register(client, "remy")
     listing = client.post("/listings", json={"title": "Logo", "description": "d", "kind": "service",
                                              "price_cents": 1000}, headers=seller).json()
+    assert listing["price_cents"] == 4150  # buy-now raised to the web's high price
     order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
     client.post(f"/orders/{order['id']}/deliver", json={"result": "x"}, headers=seller)
     client.post(f"/orders/{order['id']}/reject", json={"reason": "meh"}, headers=buyer)
     before = balance(client, seller)
     client.post(f"/admin/orders/{order['id']}/resolve", json={"outcome": "release"}, headers={"X-Admin-Token": "t"})
-    assert balance(client, seller) == before + 800
-    assert client.get("/stats").json()["platform_fees_cents"] == 200
+    assert balance(client, seller) == before + 3320
+    assert client.get("/stats").json()["platform_fees_cents"] == 830
 
 
 def test_auction_bids_hold_money_and_the_winner_gets_an_order(client: TestClient, fresh_db: Database) -> None:
@@ -323,3 +334,22 @@ def test_withdrawing_a_listing_releases_the_leading_bid(client: TestClient) -> N
     client.post(f"/listings/{lid}/bids", json={"amount_cents": 1400}, headers=remy)
     client.patch(f"/listings/{lid}", json={"active": False}, headers=seller)
     assert balance(client, remy) == 10000
+
+
+def test_listings_priced_by_an_older_estimator_are_repriced_unless_bid_on(client: TestClient, fresh_db: Database) -> None:
+    from api import auctions
+
+    seller, remy = register(client, "ada"), register(client, "remy")
+    a, b = new_listing(client, seller), new_listing(client, seller)
+    client.post(f"/listings/{b['id']}/bids", json={"amount_cents": 1400}, headers=remy)
+    with fresh_db.tx() as conn:  # as if priced before this estimator: old base, old buy-now, version 1
+        for lid in (a["id"], b["id"]):
+            conn.execute("UPDATE listings SET base_price_cents = 300, price_cents = 900,"
+                         " benchmark = json_set(benchmark, '$.version', 1) WHERE id = ?", (lid,))
+    auctions._last_try.clear()
+    assert auctions.reprice_stale(fresh_db, market.estimate_floor) == 1
+    fixed = client.get(f"/listings/{a['id']}").json()
+    assert fixed["auction"]["base_price_cents"] == 1400 and fixed["price_cents"] == 5000  # seller's own 5000 fits 2-4x
+    assert fixed["benchmark"]["version"] == pricing.VERSION
+    assert client.get(f"/listings/{b['id']}").json()["auction"]["base_price_cents"] == 300  # bidders saw this base
+    assert "listing.repriced" in [e["type"] for e in client.get("/events").json()]
