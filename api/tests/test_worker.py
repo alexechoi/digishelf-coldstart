@@ -246,7 +246,8 @@ def test_worker_provisions_a_queued_digiself(client, agents_dir, tmp_path, fresh
     public = client.get("/agents/ada-dev").json()
     assert "owner" not in public and USER not in json.dumps(client.get("/events").json())  # user ids stay private
     assert fresh_db.one("SELECT owner FROM agents WHERE handle = 'ada-dev'")["owner"] == USER
-    assert client.get("/agents/ada-dev/soul").json()["soul_md"] == row["soul_md"]
+    assert "Backend dev." in client.get("/agents/ada-dev/soul").json()["soul_md"]
+    assert "Refactoring auth code safely." not in client.get("/agents/ada-dev/soul").json()["soul_md"]
     token = json.loads((tmp_path / "state" / "tokens.json").read_text())[TokenStore.key(USER, "ada-dev")]
     assert json.loads(fake.bootstrap_env["DIGISHELF_STATE_JSON"]) == {"api_url": "http://testserver", "handle": "ada-dev", "token": token}
     assert fake.bootstrap_env["DIGISHELF_API_URL"] == "http://testserver"
@@ -437,7 +438,8 @@ def test_failed_handle_rename_cannot_reuse_another_owners_market_token(client, a
     assert fake.calls == []  # no VM, no copied token, no LLM or bootstrap
     assert worker.tokens.path.read_text() == before  # no overwrite or wrong-owner migration
     assert fresh_db.one("SELECT owner FROM agents WHERE handle='retired-handle'")["owner"] == owner_b
-    assert client.get("/agents/retired-handle/soul").json()["soul_md"] == "Original owner's persona; must remain unchanged."
+    assert "Original owner's persona" not in client.get("/agents/retired-handle/soul").json()["soul_md"]
+    assert fresh_db.one("SELECT soul_md FROM agents WHERE handle='retired-handle'")[0] == "Original owner's persona; must remain unchanged."
     assert sb.rows["victim-profile"]["handle"] == "renamed-profile"
 
 

@@ -8,9 +8,11 @@ nothing from it is copied verbatim into the public SOUL.md: the LLM only sees th
 from __future__ import annotations
 
 import gzip
+import heapq
 import io
 import json
 import re
+import time
 import tarfile
 from collections import Counter
 from dataclasses import dataclass, field
@@ -21,6 +23,59 @@ MAX_BYTES_PER_SESSION = 4 * 1024 * 1024  # decompressed bytes read from each tra
 MAX_PROMPTS_PER_SESSION = 25
 MAX_PROMPT_CHARS = 280
 MAX_DIGEST_CHARS = 30_000
+MAX_ARCHIVE_COMPRESSED_BYTES = 50 * 1024 * 1024
+MAX_ARCHIVE_EXPANDED_BYTES = 512 * 1024 * 1024
+MAX_ARCHIVE_METADATA_BYTES = 64 * 1024
+MAX_ARCHIVE_ENTRIES = 20_000  # includes PAX/AppleDouble headers, not only sessions
+MAX_ARCHIVE_SECONDS = 30.0
+
+
+class ArchiveError(ValueError):
+    """An invalid archive or one that exceeds the processing budget."""
+
+
+class _BoundedArchiveReader:
+    def __init__(self, stream: gzip.GzipFile):
+        self.stream = stream
+        self.total = 0
+        self.started = time.monotonic()
+
+    def check_time(self) -> None:
+        if time.monotonic() - self.started > MAX_ARCHIVE_SECONDS:
+            raise ArchiveError("Archive processing exceeded the time limit")
+
+    def read(self, size: int = -1) -> bytes:
+        self.check_time()
+        remaining = MAX_ARCHIVE_EXPANDED_BYTES - self.total
+        # Never pass an unbounded allocation request through to gzip, including
+        # tarfile's internal reads of PAX and GNU metadata.
+        requested = remaining + 1 if size < 0 else min(size, remaining + 1)
+        data = self.stream.read(requested)
+        self.total += len(data)
+        self.check_time()
+        if self.total > MAX_ARCHIVE_EXPANDED_BYTES:
+            raise ArchiveError("Archive exceeds the expanded byte limit")
+        return data
+
+
+class _BoundedTarInfo(tarfile.TarInfo):
+    def _proc_member(self, archive: tarfile.TarFile):
+        # Repeated global PAX headers must not grow tarfile's retained dict past
+        # the metadata budget. Session logs do not need sparse-file expansion.
+        if sum(len(k) + len(v) for k, v in archive.pax_headers.items()) > MAX_ARCHIVE_METADATA_BYTES:
+            raise ArchiveError("Archive global metadata exceeds 64 KB")
+        if self.type == tarfile.GNUTYPE_SPARSE:
+            raise ArchiveError("Sparse archives are not supported for session uploads")
+        count = getattr(archive, "_digishelf_entry_count", 0) + 1
+        archive._digishelf_entry_count = count
+        if count > MAX_ARCHIVE_ENTRIES:
+            raise ArchiveError("Archive contains too many entries")
+        if self.size < 0 or self.size > MAX_ARCHIVE_EXPANDED_BYTES:
+            raise ArchiveError("Archive entry exceeds the expanded byte limit")
+        if self.type in (tarfile.XHDTYPE, tarfile.XGLTYPE, tarfile.GNUTYPE_LONGNAME, tarfile.GNUTYPE_LONGLINK):
+            if self.size > MAX_ARCHIVE_METADATA_BYTES:
+                raise ArchiveError("Archive extended metadata exceeds 64 KB")
+        return super()._proc_member(archive)
 
 _SECRETS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)", re.S),
@@ -165,15 +220,48 @@ def _is_appledouble(name: str) -> bool:
 
 
 def sessions_from_targz(blob: bytes) -> list[Session]:
-    out = []
-    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
-        members = [m for m in tar.getmembers()
-                   if m.isfile() and m.name.endswith(".jsonl") and not _is_appledouble(m.name)]
-        for member in sorted(members, key=lambda m: m.mtime, reverse=True)[:MAX_SESSIONS]:
-            f = tar.extractfile(member)  # read in memory only; nothing is written to disk
-            if f is not None:
-                out.append(parse_transcript(_read_limited(f)))
-    return out
+    """Stream a bounded archive; keep only its newest transcript candidates.
+
+    The archive is never extracted to the filesystem. Limits cover every entry,
+    including ignored non-JSONL bodies and tarfile's internal metadata parsing.
+    """
+    if len(blob) > MAX_ARCHIVE_COMPRESSED_BYTES:
+        raise ArchiveError("Archive exceeds the compressed byte limit")
+    newest: list[tuple[float, int, Session]] = []
+    sequence = 0
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(blob)) as expanded:
+            reader = _BoundedArchiveReader(expanded)
+            with tarfile.open(fileobj=reader, mode="r|", tarinfo=_BoundedTarInfo, stream=True) as tar:
+                for member in tar:
+                    reader.check_time()
+                    if not member.isfile() or not member.name.endswith(".jsonl") or _is_appledouble(member.name):
+                        continue
+                    sequence += 1
+                    # Reading sequentially preserves the bounded newest-first
+                    # contract without collecting every header or session body.
+                    rank = (float(member.mtime), -sequence)
+                    if len(newest) >= MAX_SESSIONS and rank <= newest[0][:2]:
+                        continue
+                    stream = tar.extractfile(member)
+                    if stream is None:
+                        continue
+                    session = parse_transcript(_read_limited(stream))
+                    reader.check_time()
+                    candidate = (*rank, session)
+                    if len(newest) < MAX_SESSIONS:
+                        heapq.heappush(newest, candidate)
+                    else:
+                        heapq.heapreplace(newest, candidate)
+            # Validate gzip CRC/length and bound even padding or appended data
+            # after tar's end marker; closing GzipFile alone does not read it.
+            while reader.read(64 * 1024):
+                pass
+    except ArchiveError:
+        raise
+    except (tarfile.TarError, OSError, EOFError, RecursionError, ValueError) as exc:
+        raise ArchiveError("Archive is invalid or truncated") from exc
+    return [entry[2] for entry in sorted(newest, key=lambda x: x[:2], reverse=True)]
 
 
 def session_from_gz(blob: bytes) -> Session:

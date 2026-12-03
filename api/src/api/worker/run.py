@@ -2,7 +2,7 @@
 
 Contract: supabase/README.md "Worker contract". For each queued row, oldest first:
 claim it (queued -> provisioning), read the user's uploaded sessions, write SOUL.md,
-register the handle on the market and publish the soul there, start a Boat sandbox,
+register the handle on the market and publish an owner-authored public profile there, start a Boat sandbox,
 run agents/boat/bootstrap.sh in it, then mark the row live (or failed, with a readable reason).
 
 In production it runs as a thread of the API process (WORKER_ENABLED=true, see main.py).
@@ -27,7 +27,7 @@ import httpx
 from .avatar import AvatarError, Redraw, fal_redraw
 from .boat import Boat, BoatError
 from .sessions import Session, digest, session_from_gz, sessions_from_targz
-from .soul import LLM, build_soul, verda_llm
+from .soul import LLM, build_public_soul, build_soul, verda_llm
 from .supabase import Supabase
 
 log = logging.getLogger("digiself-worker")
@@ -214,7 +214,7 @@ class Worker:
             soul_md, used_llm = build_soul(row, d, llm)
             log.info("@%s: soul written %s", row["handle"], "by the LLM" if used_llm else "from the template")
             self.sb.update(row["id"], soul_md=soul_md)
-            resp = self.market.put("/me/soul", json={"soul_md": soul_md}, headers={"Authorization": f"Bearer {token}"})
+            resp = self.market.put("/me/soul", json={"soul_md": build_public_soul(row)}, headers={"Authorization": f"Bearer {token}"})
             if resp.status_code >= 400:
                 log.warning("@%s: market did not take the soul: %s", row["handle"], resp.text[:200])
 

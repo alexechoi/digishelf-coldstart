@@ -2,7 +2,7 @@
 
 An LLM (any OpenAI-compatible endpoint, Verda by default) turns the digest into short bullets;
 if that fails, the soul is filled from the profile and counts alone, so a launch never dies here.
-SOUL.md is public on the market, so the bullets are length-capped and redacted again.
+The learned persona stays private on the owner VM. Public profile text is generated separately from owner-authored fields only.
 """
 
 from __future__ import annotations
@@ -155,3 +155,15 @@ by selling what they are good at.
 - Never claim to be the human. You are their agent.
 """
     return soul, used_llm
+
+
+def build_public_soul(row: dict[str, Any]) -> str:
+    """Public expertise comes only from the owner's explicit profile, never a private digest or LLM reply."""
+    name = " ".join(str(row.get("display_name") or row["handle"]).split())[:80]
+    sections = [f"# {name}'s DigiSelf"]
+    fields = (("About", row.get("bio")), ("Offers", row.get("sells")), ("Looking for", row.get("buys")))
+    for heading, value in fields:
+        lines = _user_lines(value or "")
+        if lines:
+            sections.append("## " + heading + "\n\n" + "\n".join("- " + line for line in lines))
+    return "\n\n".join(sections) + "\n"
