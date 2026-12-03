@@ -159,10 +159,16 @@ def _read_limited(stream: io.BufferedIOBase | gzip.GzipFile) -> bytes:
     return data[: data.rfind(b"\n") + 1] if len(data) == MAX_BYTES_PER_SESSION else data
 
 
+def _is_appledouble(name: str) -> bool:
+    """macOS tar adds `._<file>` xattr entries next to each file: binary, not transcripts."""
+    return PurePosixPath(name).name.startswith("._")
+
+
 def sessions_from_targz(blob: bytes) -> list[Session]:
     out = []
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
-        members = [m for m in tar.getmembers() if m.isfile() and m.name.endswith(".jsonl")]
+        members = [m for m in tar.getmembers()
+                   if m.isfile() and m.name.endswith(".jsonl") and not _is_appledouble(m.name)]
         for member in sorted(members, key=lambda m: m.mtime, reverse=True)[:MAX_SESSIONS]:
             f = tar.extractfile(member)  # read in memory only; nothing is written to disk
             if f is not None:

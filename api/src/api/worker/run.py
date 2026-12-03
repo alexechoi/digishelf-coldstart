@@ -19,7 +19,7 @@ import logging
 import os
 import threading
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import httpx
@@ -93,7 +93,9 @@ class Worker:
         for upload in self.sb.uploads(row["user_id"])[:MAX_UPLOADS]:
             try:
                 if upload.get("format") == "files":
-                    for name in self.sb.list_objects(upload["storage_path"])[-MAX_FILES_PER_UPLOAD:]:
+                    names = [n for n in self.sb.list_objects(upload["storage_path"])
+                             if not n.endswith(".manifest.json") and not PurePosixPath(n).name.startswith("._")]
+                    for name in names[-MAX_FILES_PER_UPLOAD:]:
                         sessions.append(session_from_gz(self.sb.download(name)))
                 else:
                     sessions += sessions_from_targz(self.sb.download(upload["storage_path"]))

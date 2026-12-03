@@ -372,3 +372,10 @@ def test_put_avatar_needs_https(client):
     assert client.put("/me/avatar", json={"avatar_url": "javascript:alert(1)"}, headers=auth).status_code == 422
     assert client.put("/me/avatar", json={"avatar_url": "https://x.example/a.png"}, headers=auth).status_code == 200
     assert client.get("/agents/pic-test").json()["avatar_url"] == "https://x.example/a.png"
+
+
+def test_appledouble_entries_are_skipped():
+    files = {f"proj/._s{i}.jsonl": b"\x00\x05\x16\x07binary xattrs" for i in range(50)}
+    files["proj/s1.jsonl"] = transcript("Real prompt")
+    d = sessions.digest(sessions.sessions_from_targz(targz(files)))
+    assert d.sessions == 1 and d.prompts == ["Real prompt"]
