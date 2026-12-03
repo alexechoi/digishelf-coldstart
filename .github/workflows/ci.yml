@@ -76,5 +76,9 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          CREEM_API_KEY: ${{ secrets.CREEM_API_KEY }}
+          CREEM_MODE: ${{ vars.CREEM_MODE }}
+          CREEM_EARNINGS_USER_IDS: ${{ vars.CREEM_EARNINGS_USER_IDS }}
+          CREEM_PRODUCT_ID: ${{ vars.CREEM_PRODUCT_ID }}
           PUBLIC_SITE_URL: ${{ vars.BOAT_WEB_URL }}
         run: bash deploy/boat-deploy.sh
