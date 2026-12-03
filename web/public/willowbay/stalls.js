@@ -60,7 +60,7 @@ function renderStall(ad) {
     <section class="featured-offer" aria-labelledby="selected-item">
       <img class="selected-art" src="${ad.image}" alt="${ad.item}">
       <div class="offer-description"><small>${ad.section} / ${ad.type}</small><h2 id="selected-item">${ad.item}</h2><p>${ad.offer}</p>
-        <div class="order-block"><strong>${adPrice(ad)}</strong><small>${ad.hiring?'Hired through your DigiSelf’s simulated pound account.':classifiedSections[ad.section].delivery}</small><button class="primary" data-checkout></button></div>
+        <div class="order-block"><strong>${adPrice(ad)}</strong><small>${ad.hiring?'Hired through your DigiSelf’s simulated pound account.':classifiedSections[ad.section].delivery}</small><a class="stall-watch" href="#village" data-stall-watch hidden>Watch negotiation</a></div>
       </div>
     </section>
     <section class="stall-section" aria-labelledby="reviews-title"><div class="stall-section-heading">
@@ -68,12 +68,10 @@ function renderStall(ad) {
     <section class="stall-section" aria-labelledby="other-title"><div class="stall-section-heading"><h2 id="other-title">Also at this stall</h2></div><div class="other-grid">${otherCards}</div></section>`;
   $('stall').querySelector('[data-reviews]').onclick = () => $('reviews-title').focus();
   $('stall').querySelector('[data-meet-stall]').onclick = () => meetInVillage(ad.seller);
-  $('stall').querySelector('[data-checkout]').onclick = () => ad.hiring ? goToHiring() : showListing(ad.id);
   updateStallAction(ad);
 }
 
 function updateStallAction(ad) {
-  const button = $('stall').querySelector('[data-checkout]');
-  if (ad.hiring) {button.textContent=hireIsPlaying()?'Watch negotiation':'Open DigiSelf'; return;}
-  button.textContent = adReceipt(ad) ? 'View journal receipt' : gigs[ad.id] ? 'Review gig' : 'Continue to checkout';
+  const link = $('stall').querySelector('[data-stall-watch]');
+  link.hidden = !ad.hiring || !hireIsPlaying();
 }

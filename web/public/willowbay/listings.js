@@ -37,7 +37,12 @@ function switchView() {
   } else if (browsing) {
     renderCatalog();
     listingsView.scrollTop = catalogScroll;
-    if (previous) catalogGrid.querySelector('[data-offer="'+previous.id+'"]')?.focus({preventScroll:true});
+    if (previous) {
+      const source = catalogGrid.querySelector('[data-offer="'+previous.id+'"]');
+      const stallList = source?.closest('details');
+      const fallback = $('digilist-directory').querySelector('[data-stall-agent="'+previous.seller+'"]');
+      (stallList?.open ? source : fallback)?.focus({preventScroll:true});
+    }
   }
 }
 
