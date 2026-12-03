@@ -312,10 +312,16 @@ def start_closer(get_db: Any, estimate: Callable[[sqlite3.Row], dict[str, Any] |
     traders = seed_traders.SeedTraders() if seed_traders.enabled() else None
 
     def loop() -> None:
-        while not stop.wait(interval):
+        next_housekeeping = 0.0
+        # Demo bids need subsecond scheduling; keep pricing and closing on their original cadence.
+        while not stop.wait(min(interval, 0.25) if traders is not None else interval):
             try:
                 if traders is not None:  # demo agents bid, buy, deliver and accept so the market is alive
                     traders.tick(get_db())
+                now = time.monotonic()
+                if now < next_housekeeping:
+                    continue
+                next_housekeeping = now + interval
                 close_due(get_db())
                 open_pending(get_db(), estimate)
                 reprice_stale(get_db(), estimate)

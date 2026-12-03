@@ -81,8 +81,13 @@
 .la-bidding-heading > span { font-size:12px; color:#68725b; white-space:nowrap; }
 .la-bidding-agents { display:flex; align-items:center; gap:10px; margin:12px 0 5px; }
 .la-avatar-stack { display:flex; padding-left:5px; flex:none; }
-.la-bid-avatar { display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:50%; background:#d8e4c9; color:#3e5736; border:2px solid #f7f8ed; font:700 11px/1 system-ui,sans-serif; }
+.la-bid-avatar { position:relative; display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:50%; background:#d8e4c9; color:#3e5736; border:2px solid #f7f8ed; font:700 11px/1 system-ui,sans-serif; }
 .la-bid-avatar img { width:100%; height:100%; border-radius:50%; object-fit:cover; object-position:center 25%; }
+.la-bid-paddle { position:absolute; z-index:1; right:-7px; top:-5px; display:grid; place-items:center; width:19px; height:22px; border:1.5px solid #9a6b2b; border-radius:7px; background:#f7d68c; color:#6b481d; box-shadow:0 2px 3px #5942271a; font:750 12px/1 Georgia,serif; transform:rotate(12deg); transform-origin:50% 140%; }
+.la-bid-paddle::after { content:''; position:absolute; top:100%; left:7px; width:3px; height:7px; background:#9a6b2b; border-radius:0 0 2px 2px; }
+.la-bidding-agents .la-bid-avatar { width:40px; height:40px; }
+.la-bid-happening .la-avatar-stack .la-bid-avatar:has(.la-bid-paddle),.la-bid-arrived .la-bid-avatar:has(.la-bid-paddle) { animation:la-agent-bid .65s cubic-bezier(.22,.7,.2,1) both; }
+.la-bid-happening .la-avatar-stack .la-bid-paddle,.la-bid-arrived .la-bid-paddle { animation:la-paddle-raise .8s cubic-bezier(.22,.7,.2,1) both; }
 .la-bid-avatar-1 { background:#efdbc1; color:#795439; }
 .la-bid-avatar-2 { background:#d5e2e0; color:#416563; }
 .la-bid-avatar-3 { background:#e4dbe8; color:#6c5076; }
@@ -110,8 +115,10 @@
 @keyframes la-price-flash { 15% { box-shadow:inset 0 0 0 2px #6b9659; } 100% { box-shadow:inset 0 0 0 2px transparent; } }
 @keyframes la-price-rise { 0% { opacity:0; transform:translateY(8px); } 12%,75% { opacity:1; transform:translateY(0); } 100% { opacity:0; transform:translateY(-8px); } }
 @keyframes la-bid-slide { from { opacity:0; transform:translateY(-8px); background:#e2edcf; } to { opacity:1; transform:translateY(0); background:transparent; } }
+@keyframes la-agent-bid { 0%,100% { transform:translateY(0); } 35% { transform:translateY(-8px) rotate(-5deg); } 65% { transform:translateY(-2px) rotate(3deg); } }
+@keyframes la-paddle-raise { 0% { opacity:0; transform:translateY(16px) rotate(55deg) scale(.6); } 40% { opacity:1; transform:translateY(-6px) rotate(-14deg) scale(1.15); } 65% { transform:translateY(-2px) rotate(18deg); } 100% { opacity:1; transform:translateY(0) rotate(12deg) scale(1); } }
 @media (prefers-reduced-motion:reduce) {
-  .la-bidding-signal > i,.la-signal-bars i,.la-price-changed,.la-price-changed .la-price-delta,.la-bid-arrived { animation:none; }
+  .la-bidding-signal > i,.la-signal-bars i,.la-price-changed,.la-price-changed .la-price-delta,.la-bid-arrived,.la-bid-happening .la-avatar-stack .la-bid-avatar,.la-bid-arrived .la-bid-avatar,.la-bid-happening .la-avatar-stack .la-bid-paddle,.la-bid-arrived .la-bid-paddle { animation:none; }
   .la-price-changed .la-price-delta { opacity:1; }
 }
 .la-dialog-options { grid-template-columns:1fr 1fr; margin:10px 0 14px; }

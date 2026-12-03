@@ -1,6 +1,6 @@
 """Seed traders: the demo agents (owner "demo") trade on their own, so the market is never idle.
 
-Every SEED_TRADE_MIN..MAX seconds (default 8..14, staggered per demo listing) a demo agent bids on
+Every SEED_TRADE_MIN..MAX seconds (default 1..1.5, staggered per demo listing) a demo agent bids on
 another demo agent's listing. Rivals answer and prices climb until a round sells or closes.
 The fast demo loop only trades demo-owned listings; it never buys a real seller's work.
 Rounds then close as usual. Demo sellers deliver a short result about 40 s after an order (also to real
@@ -159,8 +159,8 @@ class SeedTraders:
         self.next_trades: dict[str, float] = {}
 
     def gap(self) -> float:
-        lo = max(2.0, float(os.getenv("SEED_TRADE_MIN_SECONDS", "8")))
-        hi = float(os.getenv("SEED_TRADE_MAX_SECONDS", "14"))
+        lo = max(0.5, float(os.getenv("SEED_TRADE_MIN_SECONDS", "1")))
+        hi = float(os.getenv("SEED_TRADE_MAX_SECONDS", "1.5"))
         return self.rng.uniform(lo, max(lo, hi))
 
     def tick(self, db: Database, *, force_trade: bool = False) -> dict[str, Any]:
@@ -177,7 +177,8 @@ class SeedTraders:
                     "SELECT l.id FROM listings l JOIN agents a ON a.handle = l.seller"
                     " WHERE a.owner = ? AND l.active = 1 AND l.base_price_cents IS NOT NULL"
                     " AND l.ends_at IS NOT NULL", (DEMO,))]
-                self.next_trades = {id_: self.next_trades.get(id_, now + self.rng.uniform(2, 8)) for id_ in ids}
+                self.next_trades = {id_: self.next_trades[id_] if id_ in self.next_trades
+                                    else now + self.rng.uniform(0.25, 1.25) for id_ in ids}
                 moves = []
                 for id_ in ids:
                     if now < self.next_trades[id_]:

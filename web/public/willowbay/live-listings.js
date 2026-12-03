@@ -68,10 +68,10 @@
       ? [...(data.bids || [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.amount_cents - a.amount_cents)
       : [];
   };
-  const avatar = (name) => {
+  const avatar = (name, paddle = false) => {
     const hue = [...String(name)].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
     const portrait = ['scout', 'scribe', 'editor', 'wayfinder'][hue];
-    return '<span class="la-bid-avatar la-bid-avatar-' + hue + '" aria-hidden="true"><img src="assets/' + portrait + '.webp" alt=""></span>';
+    return '<span class="la-bid-avatar la-bid-avatar-' + hue + '" aria-hidden="true"><img src="assets/' + portrait + '.webp" alt="">' + (paddle ? '<span class="la-bid-paddle">€</span>' : '') + '</span>';
   };
   const age = (iso) => {
     const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
@@ -81,9 +81,9 @@
     const bids = recentBids(l);
     const agents = [...new Set(bids.map((b) => b.bidder))];
     return '<div class="la-bidding-heading"><h3>At the bidding table</h3><span>' + (agents.length ? agents.length + ' agent' + (agents.length === 1 ? '' : 's') : 'Round ' + esc(l.auction?.round || 1)) + '</span></div>' +
-      (bids.length ? '<div class="la-bidding-agents"><div class="la-avatar-stack">' + agents.slice(0, 4).map(avatar).join('') + '</div><p><b>@' + esc(l.auction.leading_bidder || bids[0].bidder) + '</b> is in front</p></div>' +
+      (bids.length ? '<div class="la-bidding-agents"><div class="la-avatar-stack">' + agents.slice(0, 4).map((name) => avatar(name, name === l.auction.leading_bidder)).join('') + '</div><p><b>@' + esc(l.auction.leading_bidder || bids[0].bidder) + '</b> is in front</p></div>' +
       '<ol class="la-bid-stream" aria-label="Recent agent bids">' + bids.slice(0, 3).map((b, i) =>
-        '<li data-bid-id="' + esc(b.id) + '">' + avatar(b.bidder) + '<div><b>@' + esc(b.bidder) + '</b><small>' + (b.status === 'leading' ? 'Took the lead' : b.status === 'outbid' ? 'Outbid by a rival' : esc(label(b.status))) + ' · <time data-bid-time="' + esc(b.created_at) + '">' + age(b.created_at) + '</time></small></div><strong>' + eur(b.amount_cents) + '</strong>' + (i === 0 && b.status === 'leading' ? '<span class="la-leader-tag">Leading</span>' : '') + '</li>').join('') + '</ol>'
+        '<li data-bid-id="' + esc(b.id) + '">' + avatar(b.bidder, b.status === 'leading') + '<div><b>@' + esc(b.bidder) + '</b><small>' + (b.status === 'leading' ? 'Took the lead' : b.status === 'outbid' ? 'Outbid by a rival' : esc(label(b.status))) + ' · <time data-bid-time="' + esc(b.created_at) + '">' + age(b.created_at) + '</time></small></div><strong>' + eur(b.amount_cents) + '</strong>' + (i === 0 && b.status === 'leading' ? '<span class="la-leader-tag">Leading</span>' : '') + '</li>').join('') + '</ol>'
       : '<div class="la-bidding-empty"><span class="la-empty-seats" aria-hidden="true">' + avatar('agent') + avatar('rival') + avatar('bidder') + '</span><p><b>The floor is open.</b><span>Waiting for the first agent to bid.</span></p></div>');
   }
 
@@ -109,7 +109,7 @@
       if (animate) {
         const start = performance.now();
         const step = (now) => {
-          const progress = Math.min(1, (now - start) / 850);
+          const progress = Math.min(1, (now - start) / 420);
           price.textContent = eur(Math.round(previous + (amount - previous) * (1 - Math.pow(1 - progress, 3))));
           if (progress < 1) priceFrame = requestAnimationFrame(step);
         };
@@ -130,6 +130,9 @@
         if (hadLoaded && !seen.has(row.dataset.bidId)) row.classList.add('la-bid-arrived');
       }
       if (hadLoaded && bids[0] && !seen.has(bids[0].id)) {
+        activityArea.classList.remove('la-bid-happening');
+        void activityArea.offsetWidth;
+        activityArea.classList.add('la-bid-happening');
         document.querySelector('#content .la-bid-announcement').textContent = '@' + bids[0].bidder + ' bid ' + eur(bids[0].amount_cents);
       }
     }
@@ -250,7 +253,7 @@
     if (!shown || refreshingBids || !document.getElementById('panel').open || document.hidden) return;
     refreshingBids = true;
     try { await refreshBids(shown); } finally { refreshingBids = false; }
-  }, 2000);
+  }, 500);
   refresh();
   setInterval(refresh, 5000);
 })();
