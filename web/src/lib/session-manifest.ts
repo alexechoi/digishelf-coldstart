@@ -55,76 +55,150 @@ export async function readManifest(client: SupabaseClient, userId: string, uploa
   }
 }
 
-/** Lists the .jsonl entries of a .tar.gz upload by streaming its tar headers (file bodies are skipped). */
-export async function filesFromArchive(admin: SupabaseClient, storagePath: string): Promise<ManifestFile[]> {
-  const { data, error } = await admin.storage.from("sessions").download(storagePath);
-  if (error || !data) throw new Error("archive not found");
-  const stream = Readable.fromWeb(data.stream() as import("node:stream/web").ReadableStream).pipe(createGunzip());
+export const ARCHIVE_LIMITS = {
+  maxCompressedBytes: 50 * 1024 * 1024,
+  maxExpandedBytes: 512 * 1024 * 1024,
+  maxMetadataBytes: 64 * 1024,
+  maxEntries: 20000,
+  maxPathBytes: 4096,
+  maxMilliseconds: 30000,
+};
+type ArchiveLimits = typeof ARCHIVE_LIMITS;
 
+/** Parse headers only, with bounded decompression and metadata buffering. */
+export async function scanArchiveHeaders(stream: Readable, overrides: Partial<ArchiveLimits> = {}): Promise<ManifestFile[]> {
+  const limits = { ...ARCHIVE_LIMITS, ...overrides };
+  const started = Date.now();
+  const checkTime = () => {
+    if (Date.now() - started > limits.maxMilliseconds) throw new Error("Archive processing exceeded the time limit");
+  };
+  const timeout = setTimeout(() => stream.destroy(new Error("Archive processing exceeded the time limit")), limits.maxMilliseconds);
   const files: ManifestFile[] = [];
   let buf: Buffer = Buffer.alloc(0);
-  let skip = 0; // bytes of entry body (plus padding) still to drop
+  let expanded = 0, entries = 0, zeroBlocks = 0;
+  let ended = false;
+  let skip = 0;
   let collect: { kind: "pax" | "longname"; left: number; pad: number; chunks: Buffer[] } | null = null;
   let pending: { path?: string; mtime?: number } = {};
-
-  const str = (b: Buffer) => b.toString("utf8").replace(/\0[\s\S]*$/, "");
-  const oct = (b: Buffer) => {
-    if (b[0] & 0x80) return Number(b.readBigUInt64BE(b.length - 8)); // base-256 size
-    return parseInt(str(b).trim() || "0", 8);
-  };
-
-  for await (const chunk of stream as AsyncIterable<Buffer>) {
-    buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
-    for (;;) {
-      if (skip) {
-        const n = Math.min(skip, buf.length);
-        buf = buf.subarray(n);
-        skip -= n;
-        if (skip) break;
-      }
-      if (collect) {
-        const n = Math.min(collect.left, buf.length);
-        collect.chunks.push(buf.subarray(0, n));
-        buf = buf.subarray(n);
-        collect.left -= n;
-        if (collect.left) break;
-        const body = Buffer.concat(collect.chunks).toString("utf8");
-        if (collect.kind === "longname") pending.path = body.replace(/\0[\s\S]*$/, "");
-        else
-          for (const rec of body.split("\n")) {
-            const kv = rec.replace(/^\d+ /, "");
-            if (kv.startsWith("path=")) pending.path = kv.slice(5);
-            if (kv.startsWith("mtime=")) pending.mtime = Number(kv.slice(6));
-          }
-        skip = collect.pad;
-        collect = null;
-        continue;
-      }
-      if (buf.length < 512) break;
-      const h = buf.subarray(0, 512);
-      buf = buf.subarray(512);
-      if (h.every((x) => x === 0)) continue; // end-of-archive padding
-      const size = oct(h.subarray(124, 136));
-      const type = String.fromCharCode(h[156] || 48);
-      const pad = (512 - (size % 512)) % 512;
-      if (type === "x" || type === "L") {
-        collect = { kind: type === "x" ? "pax" : "longname", left: size, pad, chunks: [] };
-        continue;
-      }
-      if (type === "0" || type === "\0" || type === "7") {
-        const prefix = str(h.subarray(345, 500));
-        const name = pending.path ?? (prefix ? `${prefix}/${str(h.subarray(0, 100))}` : str(h.subarray(0, 100)));
-        const mtime = pending.mtime ?? oct(h.subarray(136, 148));
-        const path = name.replace(/^\.\//, "");
-        // macOS tar adds AppleDouble "._name" entries for extended attributes: not sessions.
-        if (path.endsWith(".jsonl") && !path.split("/").pop()!.startsWith("._")) files.push({ path, bytes: size, mtime: new Date(mtime * 1000).toISOString() });
-      }
-      pending = {};
-      skip = size + pad;
-      if (files.length > MAX_MANIFEST_FILES) throw new Error("too many files");
+  const str = (value: Buffer) => value.toString("utf8").replace(/\0[\s\S]*$/, "");
+  const number = (value: Buffer) => {
+    let result: number;
+    if (value[0] & 0x80) {
+      if (value[0] & 0x40) throw new Error("Archive contains a negative numeric field");
+      let total = BigInt(value[0] & 0x7f);
+      for (const byte of value.subarray(1)) total = total * BigInt(256) + BigInt(byte);
+      result = Number(total);
+    } else {
+      const digits = str(value).trim();
+      if (digits && !/^[0-7]+$/.test(digits)) throw new Error("Archive contains an invalid numeric field");
+      result = parseInt(digits || "0", 8);
     }
+    if (!Number.isSafeInteger(result) || result < 0) throw new Error("Archive contains an invalid numeric field");
+    return result;
+  };
+  const pax = (body: Buffer) => {
+    let offset = 0;
+    while (offset < body.length) {
+      const space = body.indexOf(32, offset);
+      const lengthText = body.subarray(offset, space < 0 ? offset : space).toString("ascii");
+      if (space < 0 || !/^\d+$/.test(lengthText)) throw new Error("Archive contains invalid extended metadata");
+      const length = Number(lengthText);
+      if (!Number.isSafeInteger(length) || length <= space - offset + 2 || offset + length > body.length || body[offset + length - 1] !== 10) {
+        throw new Error("Archive contains invalid extended metadata");
+      }
+      const record = body.subarray(space + 1, offset + length - 1).toString("utf8");
+      if (record.startsWith("path=")) pending.path = record.slice(5);
+      if (record.startsWith("mtime=")) pending.mtime = Number(record.slice(6));
+      offset += length;
+    }
+  };
+  try {
+    for await (const chunk of stream as AsyncIterable<Buffer>) {
+      checkTime();
+      expanded += chunk.length;
+      if (expanded > limits.maxExpandedBytes) throw new Error("Archive exceeds the expanded byte limit");
+      if (ended) {
+        if (chunk.some((byte) => byte !== 0)) throw new Error("Archive contains data after its end marker");
+        continue;
+      }
+      buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
+      for (;;) {
+        if (skip) {
+          const count = Math.min(skip, buf.length);
+          buf = buf.subarray(count); skip -= count;
+          if (skip) break;
+        }
+        if (collect) {
+          const count = Math.min(collect.left, buf.length);
+          collect.chunks.push(buf.subarray(0, count));
+          buf = buf.subarray(count); collect.left -= count;
+          if (collect.left) break;
+          const body = Buffer.concat(collect.chunks);
+          if (collect.kind === "longname") pending.path = str(body);
+          else pax(body);
+          skip = collect.pad; collect = null;
+          continue;
+        }
+        if (buf.length < 512) break;
+        checkTime();
+        const header = buf.subarray(0, 512); buf = buf.subarray(512);
+        if (header.every((byte) => byte === 0)) {
+          if (++zeroBlocks >= 2) {
+            if (buf.some((byte) => byte !== 0)) throw new Error("Archive contains data after its end marker");
+            buf = Buffer.alloc(0); ended = true;
+            break;
+          }
+          continue;
+        }
+        zeroBlocks = 0;
+        if (++entries > limits.maxEntries) throw new Error("Archive contains too many entries");
+        const size = number(header.subarray(124, 136));
+        if (size > limits.maxExpandedBytes) throw new Error("Archive entry exceeds the expanded byte limit");
+        const type = String.fromCharCode(header[156] || 48);
+        const pad = (512 - (size % 512)) % 512;
+        if (["x", "g", "L", "K"].includes(type) && size > limits.maxMetadataBytes) {
+          throw new Error("Archive extended metadata exceeds 64 KB");
+        }
+        if (type === "x" || type === "L") {
+          collect = { kind: type === "x" ? "pax" : "longname", left: size, pad, chunks: [] };
+          continue;
+        }
+        if (type === "0" || type === "\0" || type === "7") {
+          const prefix = str(header.subarray(345, 500));
+          const name = pending.path ?? (prefix ? `${prefix}/${str(header.subarray(0, 100))}` : str(header.subarray(0, 100)));
+          if (Buffer.byteLength(name) > limits.maxPathBytes) throw new Error("Archive filename exceeds the path limit");
+          const mtime = pending.mtime ?? number(header.subarray(136, 148));
+          const date = new Date(mtime * 1000);
+          if (!Number.isFinite(date.getTime())) throw new Error("Archive contains an invalid timestamp");
+          const path = name.replace(/^\.\//, "");
+          if (path.endsWith(".jsonl") && !path.split("/").pop()!.startsWith("._")) {
+            files.push({ path, bytes: size, mtime: date.toISOString() });
+          }
+        }
+        pending = {}; skip = size + pad;
+        if (files.length > MAX_MANIFEST_FILES) throw new Error("Archive contains too many session files");
+      }
+    }
+    if (skip || collect || buf.some((byte) => byte !== 0)) throw new Error("Archive is truncated");
+    return files;
+  } finally {
+    clearTimeout(timeout);
+    stream.destroy();
   }
-  return files;
+}
+
+/** Lists .jsonl entries without collecting transcript bodies or extracting files. */
+export async function filesFromArchive(admin: SupabaseClient, storagePath: string): Promise<ManifestFile[]> {
+  const { data, error } = await admin.storage.from("sessions").download(storagePath);
+  if (error || !data) throw new Error("Archive not found");
+  if (data.size > ARCHIVE_LIMITS.maxCompressedBytes) throw new Error("Archive exceeds the compressed byte limit");
+  const compressed = Readable.fromWeb(data.stream() as import("node:stream/web").ReadableStream);
+  const expanded = compressed.pipe(createGunzip());
+  try {
+    return await scanArchiveHeaders(expanded);
+  } finally {
+    compressed.destroy(); expanded.destroy();
+  }
 }
 
 /** A readable name for where a session came from: the Claude Code project or the Codex day. */
