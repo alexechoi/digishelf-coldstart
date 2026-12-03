@@ -1,0 +1,41 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export type AuthState = { error?: string; email?: string };
+
+function safeNext(value: FormDataEntryValue | null): string {
+  const next = typeof value === "string" ? value : "";
+  // Only same-site paths: blocks open redirects such as //evil.example.
+  return next.startsWith("/") && !next.startsWith("//") ? next : "/account";
+}
+
+function readCredentials(formData: FormData) {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { email, error: "Enter a valid email address." };
+  if (password.length < 8) return { email, error: "Password must be at least 8 characters." };
+  return { email, password };
+}
+
+export async function signIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const creds = readCredentials(formData);
+  if ("error" in creds) return creds;
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email: creds.email, password: creds.password });
+  if (error) return { email: creds.email, error: error.message };
+  redirect(safeNext(formData.get("next")));
+}
+
+export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const creds = readCredentials(formData);
+  if ("error" in creds) return creds;
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({ email: creds.email, password: creds.password });
+  if (error) return { email: creds.email, error: error.message };
+  if (!data.session) {
+    return { email: creds.email, error: "Check your inbox to confirm your email, then sign in." };
+  }
+  redirect(safeNext(formData.get("next")));
+}
