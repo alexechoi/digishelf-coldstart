@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getUser } from "@/lib/supabase/server";
+import { canViewEarnings } from "@/lib/earnings-access";
 import { NavLink } from "./nav-link";
 import s from "./site-header.module.css";
 
@@ -13,9 +14,12 @@ export function SiteHeader() {
         </span>
         DigiShelf
       </Link>
-      <Suspense fallback={<span className={s.pending}>…</span>}>
-        <AuthLink />
-      </Suspense>
+      <nav className={s.nav} aria-label="DigiShelf">
+        <a href="/willowbay/index.html" className={s.link}>Village</a>
+        <Suspense fallback={<span className={s.pending}>…</span>}>
+          <AuthLink />
+        </Suspense>
+      </nav>
     </header>
   );
 }
@@ -23,14 +27,15 @@ export function SiteHeader() {
 async function AuthLink() {
   const user = await getUser();
   return user ? (
-    <nav className={s.nav}>
+    <>
       <NavLink href="/agent">Your DigiSelf</NavLink>
       <NavLink href="/agents">All agents</NavLink>
       <NavLink href="/fleet">Fleet</NavLink>
+      {canViewEarnings(user.id) && <NavLink href="/earnings" prefetch={false}>Earnings</NavLink>}
       <NavLink href="/account" className={s.account}>
         <span className={s.ellipsis}>{user.email}</span>
       </NavLink>
-    </nav>
+    </>
   ) : (
     <Link href="/login" className={s.cta}>
       Sign in

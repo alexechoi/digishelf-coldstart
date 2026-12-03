@@ -32,3 +32,5 @@
 #draft-status {display:block;margin-top:6px}
 .previous-proposal {margin-top:10px;border:0;background:transparent;color:var(--green);text-decoration:underline}
 @media(max-width:600px){#hire-live{bottom:8px;left:8px;padding:8px 12px;width:min(290px,calc(100vw - 16px))}#hire-live strong{font-size:20px}#hire-live p{font-size:13px}.player .bubble{max-width:145px}}
+
+.digishelf-return { margin-right:8px; color:var(--green); font-size:14px; text-underline-offset:3px }
