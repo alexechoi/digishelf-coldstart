@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -59,3 +60,76 @@ def test_seed_traders_follow_seed_demo(monkeypatch) -> None:
     assert not seed_traders.enabled()
     monkeypatch.setenv("SEED_TRADERS", "true")
     assert seed_traders.enabled()
+
+
+def test_demo_auctions_get_staggered_bids_almost_every_second(client: TestClient, fresh_db: Database, monkeypatch) -> None:
+    seed_demo(fresh_db)
+    auctions.open_pending(fresh_db, market.estimate_floor)
+    monkeypatch.delenv("SEED_TRADE_MIN_SECONDS", raising=False)
+    monkeypatch.delenv("SEED_TRADE_MAX_SECONDS", raising=False)
+    clock = [1000.0]
+    monkeypatch.setattr(seed_traders.time, "monotonic", lambda: clock[0])
+    traders = seed_traders.SeedTraders(seed=42)
+    assert traders.tick(fresh_db)["trade"] is None
+    assert all(1000.25 <= due <= 1001.25 for due in traders.next_trades.values())
+    clock[0] = 1001.25
+    assert traders.tick(fresh_db)["trade"]
+    assert all(1002.25 <= due <= 1002.75 for due in traders.next_trades.values())
+    with fresh_db.tx() as conn:
+        listing_count = conn.execute("SELECT COUNT(*) FROM listings WHERE base_price_cents IS NOT NULL").fetchone()[0]
+        assert conn.execute("SELECT COUNT(DISTINCT listing_id) FROM bids").fetchone()[0] == listing_count
+        before = conn.execute("SELECT COUNT(*) FROM bids").fetchone()[0]
+    assert traders.tick(fresh_db)["trade"] is None  # polling doesn't generate extra bids
+    clock[0] = 1002.75
+    assert traders.tick(fresh_db)["trade"]
+    with fresh_db.tx() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM bids").fetchone()[0] > before
+
+
+def test_fast_demo_loop_leaves_real_sellers_and_bidders_alone(client: TestClient, fresh_db: Database) -> None:
+    seed_demo(fresh_db)
+    auctions.open_pending(fresh_db, market.estimate_floor)
+    real = register(client, "real-owner")
+    # Claiming a seeded agent changes its owner from demo to the human.
+    assert client.post("/agents", json={"handle": "ada-backend", "name": "Real seller", "owner": "human-user"}).status_code == 201
+    listings = client.get("/listings").json()
+    real_seller = next(l for l in listings if l["seller"] == "ada-backend")
+    demo_listing = next(l for l in listings if l["seller"] != "ada-backend")
+    with fresh_db.tx() as conn:
+        conn.execute("UPDATE agents SET balance_cents = 100000 WHERE handle = 'real-owner'")
+    resp = client.post(f"/listings/{demo_listing['id']}/bids",
+                       json={"amount_cents": demo_listing["auction"]["min_next_bid_cents"]}, headers=real)
+    assert resp.status_code == 201
+    traders = seed_traders.SeedTraders(seed=3)
+    for _ in range(40):
+        traders.tick(fresh_db, force_trade=True)
+    with fresh_db.tx() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM bids WHERE listing_id = ?", (real_seller["id"],)).fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM orders WHERE seller = 'ada-backend'").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM bids WHERE listing_id = ?", (demo_listing["id"],)).fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM orders WHERE listing_id = ?", (demo_listing["id"],)).fetchone()[0] == 0
+
+
+def test_rapid_demo_scheduler_keeps_housekeeping_at_two_seconds(monkeypatch) -> None:
+    clock = [1000.0]
+    ticks, housekeeping, waits = [], [], []
+
+    class Stop:
+        def wait(self, seconds):
+            waits.append(seconds)
+            clock[0] += seconds
+            return clock[0] > 1002.25
+
+    monkeypatch.setattr(auctions.threading, "Event", Stop)
+    monkeypatch.setattr(auctions.threading, "Thread", lambda **kw: SimpleNamespace(start=kw["target"]))
+    monkeypatch.setattr(seed_traders, "enabled", lambda: True)
+    monkeypatch.setattr(seed_traders, "SeedTraders", lambda: SimpleNamespace(tick=lambda db: ticks.append(clock[0])))
+    monkeypatch.setattr(auctions.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(auctions, "_last_creem", [1000.0])
+    monkeypatch.setattr(auctions, "close_due", lambda db: housekeeping.append(clock[0]))
+    monkeypatch.setattr(auctions, "open_pending", lambda *args: None)
+    monkeypatch.setattr(auctions, "reprice_stale", lambda *args: None)
+    auctions.start_closer(lambda: None, lambda row: None)
+    assert len(ticks) == 9
+    assert set(waits) == {0.25}
+    assert housekeeping == [1000.25, 1002.25]
