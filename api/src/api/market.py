@@ -70,8 +70,15 @@ def message_out(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def event_out(row: sqlite3.Row) -> dict[str, Any]:
+    # Events are public. Keep the full audit in SQLite, but never publish private
+    # dispute notes, provider receipt IDs, authorization limits or future fields.
+    public_fields = {"title", "kind", "listing_id", "order_id", "seller", "buyer", "bidder", "winner",
+                     "amount_cents", "price_cents", "base_price_cents", "old_base_price_cents", "old_price_cents",
+                     "base_price_basis", "above_base_cents", "above_base_pct", "ends_at", "round", "bid_id", "via", "outcome", "rating",
+                     "currency", "provider", "mode", "purpose", "source", "name", "bio", "avatar_url"}
     return {"id": row["id"], "type": row["type"], "actor": row["actor"],
-            "data": json.loads(row["data"]), "created_at": row["created_at"]}
+            "data": {key: value for key, value in json.loads(row["data"]).items() if key in public_fields},
+            "created_at": row["created_at"]}
 
 
 def get_listing_row(conn: sqlite3.Connection | Database, listing_id: str) -> sqlite3.Row:
