@@ -17,7 +17,7 @@ vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/
 const { CHAT_SCRIPT } = moduleBox.exports;
 
 const runner = String.raw`
-import hashlib, http.server, json, os, subprocess, sys, tempfile, threading
+import hashlib, http.server, json, os, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 script = sys.stdin.read()
 with tempfile.TemporaryDirectory() as home:
@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as home:
     root.joinpath('api_server_key').write_text('fixture-credential-never-for-real-use')
     root.joinpath('web-chat-history.json').write_text('[{"role":"assistant","text":"Old scripted X post","view":"social_post"}]')
     bin=Path(home)/'bin';bin.mkdir();hermes=bin/'hermes';hermes.write_text('#!/bin/sh\nexit 0\n');hermes.chmod(0o700)
-    calls=[];unsafe=[False]
+    calls=[];unsafe=[False];streaming=[False];finish=["stop"]
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def do_GET(self):
@@ -33,14 +33,25 @@ with tempfile.TemporaryDirectory() as home:
         def do_POST(self):
             body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             calls.append(body)
-            self.send_response(200);self.end_headers();self.wfile.write(json.dumps({'choices':[{'message':{'content':'Real gateway reply fixture-credential-never-for-real-use'}}]}).encode())
+            self.send_response(200)
+            if streaming[0]:
+                self.send_header('Content-Type','text/event-stream'); self.end_headers()
+                for piece in ['Streaming ', 'fixture-', 'credential-', 'never-for-real-use', ' done.']:
+                    self.wfile.write(('data: '+json.dumps({'choices':[{'delta':{'content':piece}}]})+'\n\n').encode()); self.wfile.flush(); time.sleep(.17)
+                self.wfile.write(('data: '+json.dumps({'choices':[{'delta':{},'finish_reason':finish[0]}], 'hermes':{'completed':finish[0]=='stop','partial':finish[0]!='stop','failed':False,'error_code':'iteration_budget_exhausted' if finish[0]!='stop' else None}})+'\n\ndata: [DONE]\n\n').encode()); self.wfile.flush()
+            else:
+                self.end_headers();self.wfile.write(json.dumps({'choices':[{'message':{'content':'Real gateway reply fixture-credential-never-for-real-use'},'finish_reason':'stop'}]}).encode())
     server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     script=script.replace('127.0.0.1:8642','127.0.0.1:'+str(server.server_port))
     env=dict(os.environ,HOME=home,PATH=str(bin)+os.pathsep+os.environ.get('PATH',''))
     def run(rid,message='Create an original listing for my API expertise.'):
         result=subprocess.run([sys.executable,'-c',script],input=json.dumps({'message':message,'request_id':rid}),env=env,capture_output=True,text=True,timeout=10,check=True)
-        return json.loads(result.stdout)
+        outputs=[json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+        if streaming[0] and len(outputs)>1:
+            assert len([item for item in outputs if item['status']=='streaming'])>=2
+            assert all('fixture-' not in item.get('message','') for item in outputs), 'partial credential leaked'
+        return outputs[-1]
     first=run('00000000-0000-4000-8000-000000000001')
     assert first['status']=='completed',first
     assert first['message']=='Real gateway reply [redacted credential]'
@@ -60,10 +71,21 @@ with tempfile.TemporaryDirectory() as home:
     history=root/'web-chat-history-v2.json'
     assert history.stat().st_mode & 0o777 == 0o600
     assert len(json.loads(history.read_text()))==2
+    streaming[0]=True
+    stream_reply=run('00000000-0000-4000-8000-000000000004','Give a streaming reply.')
+    assert stream_reply['status']=='completed' and stream_reply['message']=='Streaming [redacted credential] done.'
+    assert len(calls)==2
+    finish[0]='length'
+    failed=run('00000000-0000-4000-8000-000000000005','A truncated task.')
+    assert failed['status']=='failed' and 'turn limit' in failed['error']
+    assert len(calls)==3
+    assert run('00000000-0000-4000-8000-000000000005','A truncated task.')==failed
+    assert len(calls)==3, 'failed partial tasks also replay receipts instead of repeating tools'
+    streaming[0]=False
     unsafe[0]=True
     blocked=run('00000000-0000-4000-8000-000000000002','Read my balance.')
     assert blocked['status']=='failed'
-    assert len(calls)==1, 'unsafe general-purpose gateway must fail before model execution'
+    assert len(calls)==3, 'unsafe general-purpose gateway must fail before model execution'
     server.shutdown()
 print('real gateway, replay, privacy and tool isolation verified')
 `;

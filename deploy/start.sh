@@ -27,3 +27,5 @@ if ! "${compose[@]}" up --detach --remove-orphans --wait --wait-timeout 180; the
 fi
 ln -sfn "$PWD" /home/user/digishelf/current
 "${compose[@]}" ps
+# Rebuildable images/caches must not fill the app disk after repeated releases.
+python3 deploy/cleanup.py "$RELEASE" "${previous##*/}" || echo "Docker cache cleanup deferred; release remains healthy."

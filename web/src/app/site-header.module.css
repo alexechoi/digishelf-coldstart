@@ -113,8 +113,18 @@
 }
 
 .pending {
-  color: #685144;
+  display:block;
+  width: min(220px, 42vw);
+  height: 18px;
+  color: transparent;
+  font-size: 0;
+  border-radius: 8px;
+  background: linear-gradient(100deg, #e1cbb4 15%, #fdf1df 45%, #e1cbb4 75%);
+  background-size: 220% 100%;
+  animation: header-shimmer 1.8s ease-in-out infinite;
 }
+@keyframes header-shimmer { to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) { .pending { animation:none; } }
 
 .ellipsis {
   min-width: 0;

@@ -40,3 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
+
+# Built from src/browser/markdown.tsx by prebuild/predev.
+/public/willowbay/markdown.bundle.js

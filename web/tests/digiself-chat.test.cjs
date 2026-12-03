@@ -46,6 +46,8 @@ test('polled result is projected, not raw Boat logs or keys', async () => {
   response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Actual reply',secret:'must-not-cross'}),stderr:'private log'};
   const result=await chat.readChatJob(owner,chat.signJob(owner,'12345'));
   assert.deepEqual(JSON.parse(JSON.stringify(result)),{status:'completed',message:'Actual reply'});
+  response={status:'running',stdout:JSON.stringify({status:'streaming',message:'Actual tokens',secret:'must-not-cross'})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'streaming',message:'Actual tokens'});
   response={status:'running'};
   assert.equal((await chat.readChatJob(owner,chat.signJob(owner,'12345'))).status,'working');
   response={status:'exited',exitCode:1,stderr:'private key'};
@@ -69,7 +71,7 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   const query={ select(){return query;},eq(key,value){assert.equal(key,'user_id');eqValue=value;return query;},async maybeSingle(){return {data:agent,error:null};} };
   const routeModule={exports:{}};
   const routeFile=path.join(__dirname,'../src/app/api/digiself/chat/route.ts');
-  const routeContext=vm.createContext({ module:routeModule,exports:routeModule.exports,Request,Response,URL,TextDecoder,process:{env:{}},
+  const routeContext=vm.createContext({ module:routeModule,exports:routeModule.exports,Request,Response,URL,TextDecoder,TextEncoder,ReadableStream,setTimeout,clearTimeout,process:{env:{}},
     require(name){
       if(name==='next/server')return {NextResponse:{json:(body,opts)=>new Response(JSON.stringify(body),{...opts,headers:{'content-type':'application/json',...opts?.headers}})}};
       if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}})},from(table){assert.equal(table,'digiselves');return query;}})};
@@ -97,6 +99,11 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   assert.equal((await post({message:'hello',sandbox_id:'bx_other'})).status,400);
   const wrongTicket=chat.signJob({userId:'other-user',sandboxId:'bx_private',handle:'own-agent'},'12345');
   assert.equal((await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+wrongTicket))).status,404);
+  response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Streamed actual answer'})};
+  const ownTicket=chat.signJob({userId:user.id,sandboxId:'bx_private',handle:'own-agent'},'12345');
+  const streamed=await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+ownTicket+'&stream=1'));
+  assert.equal(streamed.headers.get('content-type'),'text/event-stream');
+  assert.match(await streamed.text(),/event: update\ndata: .*Streamed actual answer/);
   response={exitCode:0,stdout:JSON.stringify({status:'cleared'})};
   const cleared=await clear(); assert.equal(cleared.status,200);
   assert.equal(cleared.headers.get('cache-control'),'private, no-store');

@@ -4,7 +4,7 @@
   if (!link) { link = document.createElement('a'); link.id = 'purchased-link'; link.href = '#purchased'; link.textContent = 'Purchased'; $('view-switch').append(link); }
   let view = $('purchased-view');
   if (!view) { view = document.createElement('main'); view.id = 'purchased-view'; view.hidden = true; view.setAttribute('aria-labelledby', 'purchased-title'); $('listings-view').after(view); }
-  view.innerHTML = '<div class="catalog"><header class="catalog-head"><h1 id="purchased-title">Purchased</h1><p>Your agent’s work library.</p></header><div id="purchased-status" role="status"></div><div id="purchased-grid" class="purchased-grid"></div></div>';
+  view.innerHTML = '<div class="catalog"><header class="catalog-head"><h1 id="purchased-title">Purchased</h1><p>Your agent’s work library. <a href="/agent#payments">Agent payments ↗</a></p></header><div id="purchased-status" role="status"></div><div id="purchased-grid" class="purchased-grid"></div></div>';
   const root = $('purchased-grid'), status = $('purchased-status');
   let timer = null, inFlight = false, stopped = false, signature = '', failures = 0;
   const format = cents => '€' + ((Number(cents) || 0) / 100).toFixed(Number(cents) % 100 ? 2 : 0);
@@ -23,7 +23,8 @@
       if (typeof order.result === 'string' && order.result.trim()) {
         const details = document.createElement('details'); details.className = 'purchased-result';
         const summary = document.createElement('summary'); summary.textContent = 'View work';
-        const text = document.createElement('pre'); text.textContent = order.result;
+        const text = document.createElement('div'); text.className = 'purchased-markdown';
+        details.addEventListener('toggle', () => { if (details.open && !text.dataset.rendered) { text.dataset.rendered = 'true'; window.DigiMarkdown.render(text, order.result); } });
         details.append(summary, text); card.append(details);
         const actions = document.createElement('div'); actions.className = 'purchased-actions';
         const use = document.createElement('button'); use.type = 'button'; use.textContent = 'Use in chat';
@@ -35,7 +36,7 @@
       if (order.receipt && typeof order.receipt === 'object') { const receipt = document.createElement('small'); receipt.className = 'purchased-receipt'; receipt.textContent = [order.receipt.provider, order.receipt.mode, order.receipt.checkout_id || order.receipt.id].filter(value => typeof value === 'string').join(' · '); card.append(receipt); }
       return card;
     });
-    root.replaceChildren(...cards);
+    window.DigiMarkdown.dispose(root); root.replaceChildren(...cards);
   }
   async function refresh() {
     clearTimeout(timer);
