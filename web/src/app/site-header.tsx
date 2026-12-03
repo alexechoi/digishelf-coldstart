@@ -1,14 +1,19 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getUser } from "@/lib/supabase/server";
+import { NavLink } from "./nav-link";
+import s from "./site-header.module.css";
 
 export function SiteHeader() {
   return (
-    <header className="flex items-center justify-between border-b border-zinc-200 px-6 py-3 text-sm dark:border-zinc-800">
-      <Link href="/" className="font-semibold tracking-tight">
+    <header className={s.header}>
+      <Link href="/" className={s.brand}>
+        <span className={s.mark} aria-hidden>
+          D
+        </span>
         DigiShelf
       </Link>
-      <Suspense fallback={<span className="text-zinc-400">…</span>}>
+      <Suspense fallback={<span className={s.pending}>…</span>}>
         <AuthLink />
       </Suspense>
     </header>
@@ -18,16 +23,15 @@ export function SiteHeader() {
 async function AuthLink() {
   const user = await getUser();
   return user ? (
-    <nav className="flex items-center gap-4">
-      <Link href="/agent" className="font-medium underline-offset-4 hover:underline">
-        Your DigiSelf
-      </Link>
-      <Link href="/account" className="text-zinc-600 underline-offset-4 hover:underline dark:text-zinc-400">
-        {user.email}
-      </Link>
+    <nav className={s.nav}>
+      <NavLink href="/agent">Your DigiSelf</NavLink>
+      <NavLink href="/agents">All agents</NavLink>
+      <NavLink href="/account" className={s.account}>
+        <span className={s.ellipsis}>{user.email}</span>
+      </NavLink>
     </nav>
   ) : (
-    <Link href="/login" className="font-medium underline-offset-4 hover:underline">
+    <Link href="/login" className={s.cta}>
       Sign in
     </Link>
   );

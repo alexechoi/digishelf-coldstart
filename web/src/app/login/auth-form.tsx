@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { signIn, signUp, type AuthState } from "./actions";
+import w from "../willowbay.module.css";
 
 export function AuthForm({ next }: { next?: string }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -11,9 +12,9 @@ export function AuthForm({ next }: { next?: string }) {
   const pending = signingIn || signingUp;
 
   return (
-    <form action={mode === "signin" ? signInAction : signUpAction} className="flex w-full flex-col gap-4">
+    <form action={mode === "signin" ? signInAction : signUpAction} className={w.form}>
       <input type="hidden" name="next" value={next ?? ""} />
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className={w.label}>
         Email
         <input
           name="email"
@@ -21,10 +22,10 @@ export function AuthForm({ next }: { next?: string }) {
           autoComplete="email"
           required
           defaultValue={state.email}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base font-normal dark:border-zinc-700 dark:bg-zinc-900"
+          className={w.input}
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className={w.label}>
         Password
         <input
           name="password"
@@ -32,25 +33,25 @@ export function AuthForm({ next }: { next?: string }) {
           autoComplete={mode === "signin" ? "current-password" : "new-password"}
           minLength={8}
           required
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base font-normal dark:border-zinc-700 dark:bg-zinc-900"
+          className={w.input}
         />
       </label>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className={w.error}>
           {state.error}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="rounded-lg bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+        className={w.primary}
       >
         {pending ? "Working…" : mode === "signin" ? "Sign in" : "Create account"}
       </button>
       <button
         type="button"
         onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-        className="text-sm text-zinc-600 underline underline-offset-4 dark:text-zinc-400"
+        className={w.textButton}
       >
         {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
       </button>

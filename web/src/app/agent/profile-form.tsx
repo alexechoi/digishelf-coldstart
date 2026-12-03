@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { saveProfile, type ProfileState } from "./actions";
-import s from "./willowbay.module.css";
+import s from "../willowbay.module.css";
 
 type Profile = { handle: string; display_name: string; bio: string; sells: string; buys: string };
 

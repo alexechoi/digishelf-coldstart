@@ -41,6 +41,8 @@ services:
       CREEM_MODE: ${CREEM_MODE:-test}
       CREEM_EARNINGS_USER_IDS: ${CREEM_EARNINGS_USER_IDS:-}
       CREEM_PRODUCT_ID: ${CREEM_PRODUCT_ID:-}
+      # /agents reads live sandbox state; key is scoped to the digishelf-agents environment.
+      BOAT_AGENTS_API_KEY: ${BOAT_AGENTS_API_KEY:-}
     depends_on:
       api:
         condition: service_healthy

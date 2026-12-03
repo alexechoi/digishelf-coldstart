@@ -1,5 +1,5 @@
-/* Willowbay look for /agent, from Cordelia's DigiList prototype (light only).
-   Scoped to this page as a CSS module so the shared globals.css stays untouched. */
+/* Willowbay look, from Cordelia's DigiList prototype (light only). Shared by /agent, /agents,
+   /login and /account as a CSS module, so globals.css stays untouched. */
 
 .page {
   flex: 1;
@@ -317,4 +317,97 @@ textarea.input {
 .progress {
   width: 100%;
   accent-color: #245c4b;
+}
+
+.narrow {
+  composes: inner;
+  max-width: 26rem;
+  min-height: 70vh;
+  justify-content: center;
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 4px 8px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 17px;
+  border: 1px solid rgba(52, 94, 78, 0.19);
+  background: #fcfff7b0;
+  overflow: hidden;
+}
+
+.listItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 15px;
+  font-size: 0.875rem;
+}
+
+.listItem + .listItem {
+  border-top: 1px solid rgba(52, 94, 78, 0.12);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+}
+
+.textButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  color: #245c4b;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.danger {
+  color: #a33a22;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.stat {
+  padding: 15px;
+  border-radius: 17px;
+  border: 1px solid rgba(52, 94, 78, 0.19);
+  background: #fcfff7b0;
+}
+
+.statValue {
+  composes: display;
+  font-size: 1.8rem;
+  line-height: 1.1;
+}
+
+.agentName {
+  composes: display;
+  font-size: 1.05rem;
+}
+
+.agentMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: #45605a;
+  font-size: 0.8rem;
 }
