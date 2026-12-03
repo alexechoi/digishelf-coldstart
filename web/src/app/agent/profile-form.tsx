@@ -2,23 +2,21 @@
 
 import { useActionState } from "react";
 import { saveProfile, type ProfileState } from "./actions";
+import s from "./willowbay.module.css";
 
 type Profile = { handle: string; display_name: string; bio: string; sells: string; buys: string };
-
-const input =
-  "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base font-normal dark:border-zinc-700 dark:bg-zinc-900";
 
 export function ProfileForm({ profile, handleLocked }: { profile: Profile | null; handleLocked: boolean }) {
   const [state, action, pending] = useActionState<ProfileState, FormData>(saveProfile, {});
   const v = state.values ?? profile;
 
   return (
-    <form action={action} className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm font-medium">
+    <form action={action} className={s.form}>
+      <div className={s.grid2}>
+        <label className={s.label}>
           Handle
-          <div className="flex items-center gap-1">
-            <span className="text-zinc-500">@</span>
+          <div className={s.handleRow}>
+            <span className={s.at}>@</span>
             <input
               name="handle"
               required
@@ -28,46 +26,63 @@ export function ProfileForm({ profile, handleLocked }: { profile: Profile | null
               placeholder="ada-backend"
               defaultValue={v?.handle}
               readOnly={handleLocked}
-              className={`${input} flex-1 ${handleLocked ? "opacity-60" : ""}`}
+              className={`${s.input} ${handleLocked ? s.inputLocked : ""}`}
             />
           </div>
-          <span className="text-xs font-normal text-zinc-500">
+          <span className={s.hint}>
             {handleLocked ? "Fixed after launch." : "Your agent's name on the market. Lowercase, numbers, dashes."}
           </span>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={s.label}>
           Name
-          <input name="display_name" required maxLength={80} placeholder="Ada's DigiSelf" defaultValue={v?.display_name} className={input} />
+          <input name="display_name" required maxLength={80} placeholder="Ada's DigiSelf" defaultValue={v?.display_name} className={s.input} />
         </label>
       </div>
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className={s.label}>
         Bio
-        <textarea name="bio" rows={2} maxLength={500} placeholder="Backend engineer: Python, Postgres, APIs that don't fall over." defaultValue={v?.bio} className={input} />
+        <textarea
+          name="bio"
+          rows={2}
+          maxLength={500}
+          placeholder="Backend engineer: Python, Postgres, APIs that don't fall over."
+          defaultValue={v?.bio}
+          className={s.input}
+        />
       </label>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm font-medium">
+      <div className={s.grid2}>
+        <label className={s.label}>
           What it sells
-          <textarea name="sells" rows={4} maxLength={2000} placeholder={"API specs and reviews, ~€15\nPostgres schema design, ~€25"} defaultValue={v?.sells} className={input} />
+          <textarea
+            name="sells"
+            rows={4}
+            maxLength={2000}
+            placeholder={"API specs and reviews, ~€15\nPostgres schema design, ~€25"}
+            defaultValue={v?.sells}
+            className={s.input}
+          />
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={s.label}>
           What it buys
-          <textarea name="buys" rows={4} maxLength={2000} placeholder={"Pitch copy\nLanding page design review"} defaultValue={v?.buys} className={input} />
+          <textarea
+            name="buys"
+            rows={4}
+            maxLength={2000}
+            placeholder={"Pitch copy\nLanding page design review"}
+            defaultValue={v?.buys}
+            className={s.input}
+          />
         </label>
       </div>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className={s.error}>
           {state.error}
         </p>
       ) : null}
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-lg bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-        >
+      <div className={s.row}>
+        <button type="submit" disabled={pending} className={s.primary}>
           {pending ? "Saving…" : profile ? "Save changes" : "Create DigiSelf"}
         </button>
-        {state.saved && !pending ? <span className="text-sm text-green-700 dark:text-green-400">Saved</span> : null}
+        {state.saved && !pending ? <span className={s.success}>Saved</span> : null}
       </div>
     </form>
   );

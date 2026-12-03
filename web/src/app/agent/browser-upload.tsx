@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { completeBrowserUpload, startBrowserUpload } from "./actions";
+import w from "./willowbay.module.css";
 
 type Picked = { file: File; path: string };
 type Phase = { kind: "idle" } | { kind: "uploading"; done: number; total: number } | { kind: "done"; count: number } | { kind: "error"; message: string };
@@ -84,7 +85,7 @@ export function BrowserUpload() {
   const busy = phase.kind === "uploading";
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={w.stack}>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -96,24 +97,23 @@ export function BrowserUpload() {
           setDragging(false);
           choose(e.dataTransfer.files);
         }}
-        className={`flex flex-col items-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center text-sm ${
-          dragging ? "border-zinc-900 dark:border-zinc-100" : "border-zinc-300 dark:border-zinc-700"
-        }`}
+        className={`${w.dropzone} ${dragging ? w.dropzoneActive : ""}`}
       >
         <p>
-          Drop <code className="font-mono">.jsonl</code> session files here, or
+          Drop <code className={w.inlineCode}>.jsonl</code> session files here, or
         </p>
-        <div className="flex gap-2">
-          <button type="button" disabled={busy} onClick={() => filesInput.current?.click()} className="rounded-lg border border-zinc-300 px-3 py-1.5 font-medium dark:border-zinc-700">
+        <div className={w.row}>
+          <button type="button" disabled={busy} onClick={() => filesInput.current?.click()} className={w.secondary}>
             Choose files
           </button>
-          <button type="button" disabled={busy} onClick={() => folderInput.current?.click()} className="rounded-lg border border-zinc-300 px-3 py-1.5 font-medium dark:border-zinc-700">
+          <button type="button" disabled={busy} onClick={() => folderInput.current?.click()} className={w.secondary}>
             Choose a folder
           </button>
         </div>
-        <p className="text-xs text-zinc-500">
-          Claude Code keeps them in <code className="font-mono">~/.claude/projects</code>, Codex in{" "}
-          <code className="font-mono">~/.codex/sessions</code>. On a Mac, press ⌘⇧. in the picker to show hidden folders.
+        <p className={w.hint}>
+          Claude Code keeps them in <code className={w.inlineCode}>~/.claude/projects</code>, Codex in{" "}
+          <code className={w.inlineCode}>~/.codex/sessions</code>. On a Mac, press ⌘⇧. in the picker to show hidden
+          folders.
         </p>
         <input ref={filesInput} type="file" multiple accept=".jsonl" hidden onChange={(e) => choose(e.target.files)} />
         <input
@@ -129,27 +129,23 @@ export function BrowserUpload() {
       </div>
 
       {picked.length ? (
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span>
-            {picked.length} sessions · {mb} MB. Logs can include code, file contents and anything you pasted into your agents.
+        <div className={w.row} style={{ justifyContent: "space-between" }}>
+          <span className={w.small}>
+            {picked.length} {picked.length === 1 ? "session" : "sessions"} · {mb} MB. Logs can include code, file contents and anything you pasted into your
+            agents.
           </span>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={upload}
-            className="shrink-0 rounded-lg bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-          >
+          <button type="button" disabled={busy} onClick={upload} className={w.primary}>
             {busy ? "Uploading…" : "Upload"}
           </button>
         </div>
       ) : null}
 
       {phase.kind === "uploading" ? (
-        <progress value={phase.done} max={phase.total} className="w-full" aria-label="Upload progress" />
+        <progress value={phase.done} max={phase.total} className={w.progress} aria-label="Upload progress" />
       ) : null}
-      {phase.kind === "done" ? <p className="text-sm text-green-700 dark:text-green-400">Uploaded {phase.count} sessions.</p> : null}
+      {phase.kind === "done" ? <p className={w.success}>Uploaded {phase.count} {phase.count === 1 ? "session" : "sessions"}.</p> : null}
       {phase.kind === "error" ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className={w.error}>
           {phase.message}
         </p>
       ) : null}

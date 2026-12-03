@@ -3,6 +3,7 @@
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { launchDigiSelf, type LaunchState } from "./actions";
+import s from "./willowbay.module.css";
 
 export type Status = "draft" | "queued" | "provisioning" | "live" | "failed" | "stopped";
 
@@ -40,25 +41,24 @@ export function LaunchPanel({
   }, [working, router]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={s.stack}>
       {status ? (
-        <p className="text-sm">
-          <StatusBadge status={status} /> {status === "live" && handle ? `@${handle} is live on the market.` : COPY[status]}
-          {detail ? <span className="block pt-1 text-zinc-600 dark:text-zinc-400">{detail}</span> : null}
-        </p>
+        <div className={`${s.row} ${s.small}`}>
+          <StatusBadge status={status} />
+          <span>{status === "live" && handle ? `@${handle} is live on the market.` : COPY[status]}</span>
+          {detail ? <span className={`${s.muted} ${s.small}`} style={{ flexBasis: "100%" }}>{detail}</span> : null}
+        </div>
       ) : null}
       {working || status === "live" ? null : (
-        <form action={action} className="flex flex-col gap-2">
-          <button
-            type="submit"
-            disabled={!canLaunch || pending}
-            className="self-start rounded-lg bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            {pending ? "Launching…" : status === "failed" || status === "stopped" ? "Relaunch" : "Launch my DigiSelf"}
-          </button>
-          {blocker ? <p className="text-sm text-zinc-500">{blocker}</p> : null}
+        <form action={action} className={s.stack}>
+          <div>
+            <button type="submit" disabled={!canLaunch || pending} className={s.primary}>
+              {pending ? "Launching…" : status === "failed" || status === "stopped" ? "Relaunch" : "Launch my DigiSelf"}
+            </button>
+          </div>
+          {blocker ? <p className={`${s.muted} ${s.small}`}>{blocker}</p> : null}
           {state.error ? (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className={s.error}>
               {state.error}
             </p>
           ) : null}
@@ -71,11 +71,11 @@ export function LaunchPanel({
 export function StatusBadge({ status }: { status: Status }) {
   const tone =
     status === "live"
-      ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300"
+      ? s.badgeDone
       : status === "failed"
-        ? "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300"
+        ? s.badgeFailed
         : status === "queued" || status === "provisioning"
-          ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
-          : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300";
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{status}</span>;
+          ? s.badgeWorking
+          : "";
+  return <span className={`${s.badge} ${tone}`}>{status}</span>;
 }
