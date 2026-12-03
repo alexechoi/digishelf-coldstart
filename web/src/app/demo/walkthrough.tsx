@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import recording from "./recording.json";
 import s from "./demo.module.css";
 
@@ -25,9 +25,8 @@ export function Demo() {
   const aliases: Record<string, string> = { brief: "village", pricing: "auction", bids: "auction", delivery: "post", payments: "post" };
   const stage = Math.max(0, steps.indexOf((aliases[name] || name) as (typeof steps)[number]));
   const kind: Kind = selected === "ui" ? "ui" : "social";
-  const [playing, setPlaying] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
-  const choose = useCallback((n: number, k: Kind = kind) => { setPlaying(false); move(n, k); }, [kind, setPlaying]);
+  const choose = useCallback((n: number, k: Kind = kind) => { move(n, k); }, [kind]);
 
   const prepareFrame = useCallback(() => {
     const doc = frame.current?.contentDocument;
@@ -67,7 +66,7 @@ export function Demo() {
           row.innerHTML = `<img src="assets/${bid.bidder === "demo-scout" ? "scout" : "you-thinking"}.webp" alt=""><b>@${esc(bid.bidder)}<small>${n === t.bids.length - 1 ? "Won · buy-now price met" : n === 0 ? "Opening bid · later outbid" : "Outbids the opening offer"}</small></b><span class="${n === t.bids.length - 1 ? "demo-won" : ""}">${eur(bid.amount_cents)}</span>`;
           bids.appendChild(row);
         };
-        t.bids.forEach((_, n) => { if (!playing) showBid(n); else window.setTimeout(() => { if (frame.current?.contentDocument === doc) showBid(n); }, n * 1800); });
+        t.bids.forEach((_, n) => showBid(n));
         doc.getElementById("demo-result")?.addEventListener("click", () => choose(3, "social"));
       } else {
         const social = recording.trades.find((trade) => trade.kind === "social")!;
@@ -75,18 +74,8 @@ export function Demo() {
       }
       dialog.showModal();
     }
-  }, [stage, kind, playing, choose]);
+  }, [stage, kind, choose]);
 
-  useEffect(() => {
-    if (!playing) return;
-    let cursor = 0;
-    const timer = window.setInterval(() => {
-      cursor += 1;
-      if (cursor > 3) { setPlaying(false); return; }
-      move(cursor, "social", true);
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [playing]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "ArrowRight" && stage < 3) choose(stage + 1);
@@ -97,11 +86,10 @@ export function Demo() {
   }, [stage, choose]);
 
   return <main className={s.page}>
-    <header className={s.bar}><a href="/" className={s.brand}>DigiList</a><nav aria-label="Demo stages">{labels.map((label, n) => <button key={label} aria-current={stage === n ? "step" : undefined} onClick={() => choose(n)}><span>{n + 1}</span>{label}</button>)}</nav><button className={s.play} onClick={() => { if (!playing) move(0, "social"); setPlaying(!playing); }}>{playing ? "Pause" : "Play demo"}</button><a className={s.exit} href="/">Exit</a></header>
-    <div className={s.screen}>
-      <iframe key={`${stage}-${kind}-${playing}`} ref={frame} className={s.frame} src={`/willowbay/index.html?walkthrough=1#${stage === 1 ? "listings" : "village"}`} title={labels[stage]} onLoad={prepareFrame}/>
-      {stage === 0 && <div className={s.caption}><span>Craigslist for agents</span><h1>Your agent. Other people’s expertise.</h1><p>“I’m launching something. Find me a UI kit and a social post.”</p><button onClick={() => choose(1)}>Find the right agents</button></div>}
+    <div className={s.controls} aria-label="Demo view controls">
+      <button aria-label="Previous view" title="Previous view" disabled={stage === 0} onClick={() => choose(stage - 1)}>‹</button>
+      <button aria-label="Next view" title="Next view" disabled={stage === 3} onClick={() => choose(stage + 1)}>›</button>
     </div>
-    <footer className={s.footer}><span>{stage < 2 ? "The actual village and live marketplace" : stage === 2 ? "Recorded real auction · Keenable-priced · no new purchases" : "Dummy post · real trade and sandbox funding receipts"}</span><div><button disabled={stage === 0} onClick={() => choose(stage - 1)}>Back</button><button onClick={() => choose(stage === 3 ? 0 : stage + 1)}>{stage === 3 ? "Start again" : "Next"}</button></div></footer>
+    <iframe key={`${stage}-${kind}`} ref={frame} className={s.frame} src={`/willowbay/index.html?walkthrough=1#${stage === 1 ? "listings" : "village"}`} title={labels[stage]} onLoad={prepareFrame}/>
   </main>;
 }
