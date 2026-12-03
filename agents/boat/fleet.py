@@ -119,16 +119,26 @@ def objects(output: str) -> list[dict]:
     """Boat commands return either JSON or newline-delimited progress objects."""
     try:
         value = json.loads(output)
-        return value if isinstance(value, list) else [value]
+        values = value if isinstance(value, list) else [value]
     except json.JSONDecodeError:
-        return [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+        try:
+            values = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("Boat returned malformed command data") from exc
+    if not values or any(not isinstance(value, dict) for value in values):
+        raise RuntimeError("Boat returned no readable command result")
+    return values
 
 
 def command_stdout(output: str) -> str:
     result = objects(output)[-1]
     if result.get("exitCode") != 0:
         raise RuntimeError(f"Sandbox command failed (exit {result.get('exitCode')}); inspect its private Boat log")
-    return result.get("stdout", "").strip()
+    stdout = result.get("stdout", "")
+    if not isinstance(stdout, str):
+        raise RuntimeError("Boat returned unreadable command output")
+    return stdout.strip()
+
 
 
 def sandbox_for(sandboxes: list[dict], handle: str) -> dict | None:
