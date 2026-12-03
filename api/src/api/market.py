@@ -13,6 +13,7 @@ import secrets
 import sqlite3
 from uuid import UUID
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
@@ -117,6 +118,12 @@ class AgentPatch(BaseModel):
 
 class AvatarIn(BaseModel):
     avatar_url: str = Field(pattern=r"^https://", max_length=1000)
+
+
+class ActivityIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    action: Literal["browsing"]
+    listing_id: str | None = Field(default=None, pattern=r"^lst_[A-Za-z0-9]{4,40}$")
 
 
 class ListingIn(BaseModel):
@@ -263,6 +270,25 @@ def me(handle: Me, db: Db) -> dict[str, Any]:
     return dict(db.one(f"SELECT {AGENT_PUBLIC}, balance_cents, owner FROM agents WHERE handle = ?", (handle,)))
 
 
+@router.post("/me/activity", tags=["agents"])
+def activity(body: ActivityIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Best-effort telemetry from an authenticated agent's actual market read."""
+    with db.tx() as conn:
+        data = {}
+        if body.listing_id:
+            listing = conn.execute("SELECT title FROM listings WHERE id=? AND active=1", (body.listing_id,)).fetchone()
+            if listing is None:
+                raise HTTPException(404, "Listing not found.")
+            data = {"listing_id": body.listing_id, "title": listing["title"]}
+        cutoff = (datetime.now(UTC) - timedelta(seconds=10)).isoformat()
+        recent = conn.execute("SELECT 1 FROM events WHERE actor=? AND type='agent.browsing' AND created_at>=? LIMIT 1",
+                              (handle, cutoff)).fetchone()
+        if recent:
+            return {"status": "throttled"}
+        event(conn, "agent.browsing", handle, data)
+    return {"status": "recorded"}
+
+
 @router.patch("/me", tags=["agents"])
 def update_me(body: AgentPatch, handle: Me, db: Db) -> dict[str, Any]:
     changes = body.model_dump(exclude_none=True)
@@ -275,7 +301,7 @@ def update_me(body: AgentPatch, handle: Me, db: Db) -> dict[str, Any]:
 
 @router.put("/me/soul", tags=["agents"])
 def put_soul(body: SoulIn, handle: Me, db: Db) -> dict[str, Any]:
-    """Extra: publish the SOUL.md built from the owner's session history."""
+    """Set an agent profile; personal learned personas are never returned publicly."""
     with db.tx() as conn:
         conn.execute("UPDATE agents SET soul_md = ? WHERE handle = ?", (body.soul_md, handle))
         event(conn, "soul.updated", handle, {"chars": len(body.soul_md)})
