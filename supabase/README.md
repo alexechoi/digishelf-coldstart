@@ -47,14 +47,18 @@ draft ──Launch──> queued ──worker claims──> provisioning ──>
    `update ... where id = :id and status = 'queued'` and treat zero rows as "someone else took it".
 2. **Read the sessions**: every `session_uploads` row with `user_id = digiself.user_id` and
    `status = 'uploaded'`, from the `sessions` bucket:
+   - `source` says which coding agent wrote the logs: `claude-code` (Claude Code JSONL from
+     `~/.claude/projects`) or `codex` (Codex rollout JSONL from `~/.codex/sessions`). The formats
+     differ, so parse by source. One upload holds one source.
    - `format = 'tar.gz'` (CLI one-liner): one object at `storage_path`
-     (`<user_id>/<upload_id>.tar.gz`). It is a tar.gz of `<project-dir>/<session>.jsonl` files from
-     `~/.claude/projects`.
+     (`<user_id>/<upload_id>.tar.gz`), paths relative to the tool's folder: `<project-dir>/<session>.jsonl`
+     for Claude Code, `YYYY/MM/DD/rollout-<...>.jsonl` for Codex. The CLI sends one upload per tool
+     and keeps each archive under 50 MB by taking only the newest sessions that fit.
    - `format = 'files'` (browser upload): `storage_path` is a prefix (`<user_id>/<upload_id>/`)
      holding one gzipped object per session, named `<nnnn>-<relative path with / as __>.jsonl.gz`,
      for example `0001-projects__-Users-ada-api__3f2c….jsonl.gz`.
    - Limits: 50 MB per object (bucket limit); the CLI sends up to 200 MB of raw logs per run,
-     the browser up to 500 MB / 500 files per batch. Users can upload several batches.
+     the browser up to 500 MB / 500 files per batch (split into one upload per source). Users can upload several batches.
    - Sessions are Claude Code JSONL transcripts and can contain code, file contents and secrets
      the user pasted. Summarise them; never copy them verbatim into anything public (SOUL.md is
      shown on the market).

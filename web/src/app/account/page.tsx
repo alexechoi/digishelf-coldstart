@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { publicOrigin } from "@/lib/origin";
 import { createClient } from "@/lib/supabase/server";
 import { revokeToken } from "./actions";
 import { UploadCommand } from "./upload-command";
@@ -27,6 +29,7 @@ async function Account() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=/account");
+  const origin = publicOrigin(await headers());
 
   const [{ data: tokens }, { data: uploads }] = await Promise.all([
     supabase.from("cli_tokens").select("id, token_hint, created_at, last_used_at").order("created_at", { ascending: false }),
@@ -64,7 +67,7 @@ async function Account() {
           Your DigiSelf is built from how you actually work. One command packs your newest Claude Code session logs
           from <code className="font-mono">~/.claude/projects</code> and uploads them to your private storage.
         </p>
-        <UploadCommand />
+        <UploadCommand origin={origin} />
       </section>
 
       <section className="flex flex-col gap-3">

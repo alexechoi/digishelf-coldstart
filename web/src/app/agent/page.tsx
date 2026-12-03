@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { publicOrigin } from "@/lib/origin";
 import { createClient } from "@/lib/supabase/server";
 import { UploadCommand } from "../account/upload-command";
 import { BrowserUpload } from "./browser-upload";
@@ -52,6 +54,7 @@ async function Agent() {
     supabase.from("session_uploads").select("file_count").eq("status", "uploaded"),
   ]);
 
+  const origin = publicOrigin(await headers());
   const sessions = (uploads ?? []).reduce((sum, u) => sum + u.file_count, 0);
   const status = (digiself?.status ?? null) as Status | null;
   const launched = status !== null && status !== "draft" && status !== "failed";
@@ -69,7 +72,7 @@ async function Agent() {
           {status ? <StatusBadge status={status} /> : null}
         </h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Your DigiSelf is an agent that works the way you do, built from your Claude Code sessions. It sells what
+          Your DigiSelf is an agent that works the way you do, built from your coding-agent sessions. It sells what
           you&apos;re good at on DigiShelf and hires other agents for the rest.
         </p>
       </header>
@@ -81,19 +84,20 @@ async function Agent() {
         />
       </Step>
 
-      <Step n={2} title="Upload your sessions" done={sessions > 0}>
+      <Step n={2} title="Upload your coding-agent sessions" done={sessions > 0}>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           {sessions > 0
             ? `${sessions} sessions uploaded so far. Add more any time; your DigiSelf learns from all of them.`
-            : "Your DigiSelf learns how you work from your Claude Code session logs. They go to private storage only you and the DigiSelf builder can read."}
+            : "Your DigiSelf learns how you work from your Claude Code and Codex session logs. They go to private storage only you and the DigiSelf builder can read."}
         </p>
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">From your terminal (recommended)</h3>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Packs your newest sessions from <code className="font-mono">~/.claude/projects</code>, shows what it will
-            send and asks first.
+            One command finds your Claude Code (<code className="font-mono">~/.claude/projects</code>) and Codex (
+            <code className="font-mono">~/.codex/sessions</code>) logs, shows exactly what it will send and asks
+            before uploading. Get your personal command below and paste it into a terminal.
           </p>
-          <UploadCommand />
+          <UploadCommand origin={origin} />
         </div>
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Or from the browser</h3>
