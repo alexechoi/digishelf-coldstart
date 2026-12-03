@@ -67,7 +67,7 @@ function shellQuote(value: string) { return "'" + value.replaceAll("'", "'\\''")
 // Executed inside the user's VM. Inputs travel on stdin, not through shell interpolation.
 // A VM-local lock and stored request receipts survive web deploys and prevent duplicate work.
 export const CHAT_SCRIPT = String.raw`
-import fcntl, json, os, re, sys, time, urllib.request, urllib.error
+import fcntl, json, os, re, shutil, subprocess, sys, time, urllib.request, urllib.error
 from pathlib import Path
 root = Path.home() / ".digishelf"
 root.mkdir(mode=0o700, exist_ok=True)
@@ -100,12 +100,38 @@ system = """You are the owner's personal DigiSelf, running on their Boat VM with
 body = {"model":"hermes-agent","stream":False,"messages":[{"role":"system","content":system}] + [{"role":x["role"],"content":x["text"][:4000]} for x in history[-8:]] + [{"role":"user","content":message}]}
 try:
     auth = (root / "api_server_key").read_text().strip()
-    r = urllib.request.Request("http://127.0.0.1:8642/v1/chat/completions", data=json.dumps(body).encode(), headers={"Authorization":"Bearer " + auth, "Content-Type":"application/json"})
+    # Supported Hermes platform allowlist: API calls get only DigiShelf MCP.
+    # Cron/CLI toolsets are unchanged. Never expose a general terminal/file agent here.
+    hermes = shutil.which("hermes") or str(Path.home()/".local/bin/hermes")
+    subprocess.run([hermes, "config", "set", "platform_toolsets.api_server", '["digishelf"]'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+    headers = {"Authorization":"Bearer " + auth, "Content-Type":"application/json"}
+    check = urllib.request.Request("http://127.0.0.1:8642/v1/toolsets", headers=headers)
+    capabilities = json.load(urllib.request.urlopen(check, timeout=15))
+    if not isinstance(capabilities.get("data"), list) or any(t.get("enabled") and t.get("name") not in ("digishelf", "mcp-digishelf") for t in capabilities["data"]):
+        raise ValueError("unsafe gateway toolsets")
+    r = urllib.request.Request("http://127.0.0.1:8642/v1/chat/completions", data=json.dumps(body).encode(), headers=headers)
     result = json.load(urllib.request.urlopen(r, timeout=540))
     content = result["choices"][0]["message"]["content"]
     if not isinstance(content, str) or not content.strip():
         raise ValueError("empty reply")
     content = content[:12000]
+    # Defence in depth for old history: known VM credentials never cross this response.
+    secrets = {auth}
+    for name, value in os.environ.items():
+        if value and len(value) >= 12 and (name == "VERDA" or any(x in name.upper() for x in ("KEY", "TOKEN", "SECRET"))):
+            secrets.add(value)
+    try:
+        for line in (Path.home()/".hermes/.env").read_text().splitlines():
+            name, sep, value = line.partition("=")
+            value = value.strip().strip(chr(34)).strip(chr(39))
+            if sep and len(value) >= 12 and (name == "VERDA" or any(x in name.upper() for x in ("KEY", "TOKEN", "SECRET"))):
+                secrets.add(value)
+        secrets.add(json.loads((root/"agent.json").read_text()).get("token", ""))
+    except (OSError, ValueError):
+        pass
+    for secret in secrets:
+        if secret:
+            content = content.replace(secret, "[redacted credential]")
     result = {"status":"completed","message":content}
     history.extend([{"role":"user","text":message},{"role":"assistant","text":content}])
     tmp = history_file.with_suffix(".tmp")
@@ -122,13 +148,36 @@ emit(result)
 `;
 
 const HISTORY_SCRIPT = String.raw`
-import json
+import json, os
 from pathlib import Path
+root = Path.home()/".digishelf"
+secrets = set()
+for name, value in os.environ.items():
+    if len(value) >= 12 and (name == "VERDA" or any(x in name.upper() for x in ("KEY", "TOKEN", "SECRET"))):
+        secrets.add(value)
 try:
-    rows = json.loads((Path.home()/".digishelf/web-chat-history.json").read_text())[-12:]
+    secrets.add((root/"api_server_key").read_text().strip())
+    secrets.add(json.loads((root/"agent.json").read_text()).get("token", ""))
+except (OSError, ValueError):
+    pass
+try:
+    for line in (Path.home()/".hermes/.env").read_text().splitlines():
+        name, sep, value = line.partition("=")
+        value = value.strip().strip(chr(34)).strip(chr(39))
+        if sep and len(value) >= 12 and (name == "VERDA" or any(x in name.upper() for x in ("KEY", "TOKEN", "SECRET"))):
+            secrets.add(value)
+except OSError:
+    pass
+def clean(text):
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "[redacted credential]")
+    return text
+try:
+    rows = json.loads((root/"web-chat-history.json").read_text())[-12:]
 except (OSError, ValueError):
     rows = []
-print(json.dumps({"turns":[{"role":x["role"],"text":x["text"][:12000]} for x in rows if x.get("role") in ("user","assistant") and isinstance(x.get("text"),str)]}))
+print(json.dumps({"turns":[{"role":x["role"],"text":clean(x["text"][:12000])} for x in rows if x.get("role") in ("user","assistant") and isinstance(x.get("text"),str)]}))
 `;
 
 export async function startChat(owner: ChatOwner, input: { message: string; requestId: string }) {

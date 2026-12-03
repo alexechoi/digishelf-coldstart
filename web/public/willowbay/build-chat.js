@@ -15,14 +15,14 @@
   status.setAttribute("role", "status");
   status.textContent = "Connecting to your DigiSelf…";
   sidebar.querySelector("header").after(status);
-  composer.querySelector("small").textContent = "Private chat with your DigiSelf · runs on Boat";
+  composer.querySelector("small").textContent = "Controls your DigiSelf on Boat · include a spending limit";
   welcome.querySelector("h3").textContent = "What should your DigiSelf get done?";
   welcome.querySelectorAll("[data-brief]").forEach((button, index) => {
     const brief = index === 0
-      ? "Find a landing-page UI component kit for my project. Show matching listings and Keenable price evidence before spending anything."
-      : "Find help writing a social media launch post. Show the options and prices first; do not buy or publish anything yet.";
+      ? "List one service based on my expertise. Use the marketplace tools and Keenable pricing, then give me the listing ID."
+      : "Find a social media launch-post service under €10. If suitable, bid within €10 and report the bid or order ID. Do not publish anything externally.";
     button.dataset.brief = brief;
-    button.textContent = index === 0 ? "Find UI expertise" : "Find launch-post help";
+    button.textContent = index === 0 ? "Sell my expertise" : "Buy launch-post help · €10 max";
   });
   let villageOpen = true;
   let ready = false;
@@ -106,7 +106,10 @@
       }
       pendingElement?.remove(); pendingElement = null;
       if (data.status === "completed" && typeof data.message === "string") {
-        append("assistant", data.message); turns.push({ role: "assistant", text: data.message });
+        const last = turns.at(-1);
+        if (last?.role !== "assistant" || last.text !== data.message) {
+          append("assistant", data.message); turns.push({ role: "assistant", text: data.message });
+        }
         showStatus("Connected to @" + identity.handle + " on Boat.");
       } else {
         append("status", data.error || "Your DigiSelf could not finish this message.");
@@ -160,13 +163,14 @@
       }
       const key = storageKey(); clearSavedOtherAccounts(key);
       ready = Boolean(data.ready);
-      if (Array.isArray(data.turns)) {
+      if (Array.isArray(data.turns) && !busy) {
         messages.replaceChildren(); turns.length = 0;
         data.turns.filter((turn) => turn && ["user", "assistant"].includes(turn.role) && typeof turn.text === "string").forEach((turn) => { turns.push(turn); append(turn.role, turn.text); });
         welcome.hidden = turns.length > 0;
       }
       if (!data.agent) showStatus("Create and launch your DigiSelf to start a private chat.", "Set up your DigiSelf", "/agent");
       else if (!ready) showStatus("@" + data.agent.handle + " is " + data.agent.status + ". Chat becomes available when it is live.", "View launch progress", "/agent#launch");
+      else if (busy) showStatus("Working with @" + data.agent.handle + ". Waiting for its actual reply.");
       else showStatus(data.warning || "Connected to @" + data.agent.handle + " on Boat. Set a clear spending limit when requesting purchases.");
       if (key && ready && !currentTask) {
         try {
