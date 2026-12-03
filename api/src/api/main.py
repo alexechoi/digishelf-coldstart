@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import auctions
 from .db import get_db
 from .market import router
 from .seed import seed_demo
@@ -16,7 +17,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if os.getenv("SEED_DEMO", "true").lower() in ("1", "true", "yes"):
         seed_demo(get_db())
     worker_stop = start_in_background()  # provisions queued DigiSelves when WORKER_ENABLED=true
+    closer_stop = auctions.start_closer(get_db)  # ends auction rounds on time
     yield
+    closer_stop.set()
     if worker_stop:
         worker_stop.set()
 

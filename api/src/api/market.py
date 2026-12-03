@@ -14,10 +14,10 @@ import sqlite3
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import payments
+from . import auctions, payments
 from .db import Database, event, get_db, ledger, new_id, now
 from .pricing import Pricer
 
@@ -52,6 +52,11 @@ def listing_out(row: sqlite3.Row) -> dict[str, Any]:
     d["active"] = bool(d["active"])
     d["benchmark"] = json.loads(d["benchmark"]) if d.get("benchmark") else None
     return d
+
+
+def listing_full(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
+    """A listing with its live auction state."""
+    return {**listing_out(row), "auction": auctions.state(conn, row)}
 
 
 def message_out(row: sqlite3.Row) -> dict[str, Any]:
@@ -284,45 +289,40 @@ def list_listings(
     for word in (q or "").lower().split():
         sql.append("AND lower(title || ' ' || description || ' ' || tags) LIKE ?"); params.append(f"%{word}%")
     sql.append("ORDER BY created_at DESC LIMIT ?"); params.append(limit)
-    return [listing_out(r) for r in db.all(" ".join(sql), params)]
+    auctions.close_due(db)
+    with db.tx() as conn:
+        return [listing_full(conn, r) for r in conn.execute(" ".join(sql), params).fetchall()]
 
 
 @router.get("/listings/{listing_id}", tags=["listings"])
 def get_listing(listing_id: str, db: Db) -> dict[str, Any]:
-    return listing_out(get_listing_row(db, listing_id))
-
-
-def benchmark_listing(db: Database, listing_id: str, title: str) -> None:
-    """Attach a web price benchmark (the pricing hint for the title) to a new listing."""
-    try:
-        hint = get_pricer(db).hint(title)
-    except Exception:  # a benchmark is a nice-to-have; never break listing creation
-        return
-    if str(hint.get("basis", "")).startswith("fallback"):
-        return  # fixed defaults are not a web benchmark; leave it null rather than mislead
-    bench = {k: hint.get(k) for k in ("low_cents", "typical_cents", "high_cents", "currency", "sources", "basis")}
+    auctions.close_due(db)
     with db.tx() as conn:
-        conn.execute("UPDATE listings SET benchmark = ? WHERE id = ?", (json.dumps(bench), listing_id))
-        row = conn.execute("SELECT seller, price_cents FROM listings WHERE id = ?", (listing_id,)).fetchone()
-        event(conn, "listing.benchmarked", row["seller"], {"listing_id": listing_id, "price_cents": row["price_cents"], **bench})
+        return listing_full(conn, get_listing_row(conn, listing_id))
 
 
 @router.post("/listings", status_code=201, tags=["listings"])
-def create_listing(body: ListingIn, handle: Me, db: Db, background: BackgroundTasks) -> dict[str, Any]:
-    """Create a listing. Its web price benchmark ("benchmark") is filled in just after."""
+def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Create a listing and open its auction. price_cents is the buy-now price; the starting (base) price
+    comes from a Keenable web benchmark of the title, stored with its evidence."""
+    try:
+        hint = get_pricer(db).hint(body.title)
+    except Exception:  # pricing is best effort; the seller's price is the fallback base
+        hint = None
+    base, basis, benchmark = auctions.base_from_hint(hint, body.price_cents)
     listing_id = new_id("lst")
     with db.tx() as conn:
         conn.execute(
-            "INSERT INTO listings (id, seller, title, description, kind, price_cents, tags, delivery, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (listing_id, handle, body.title, body.description, body.kind, body.price_cents,
-             json.dumps(body.tags), body.delivery, now()),
+            "INSERT INTO listings (id, seller, title, description, kind, price_cents, tags, delivery, benchmark,"
+            " base_price_cents, base_price_basis, round, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+            (listing_id, handle, body.title, body.description, body.kind, body.price_cents, json.dumps(body.tags),
+             body.delivery, auctions.benchmark_json(benchmark), base, basis, auctions._at(auctions.auction_seconds()), now()),
         )
-        event(conn, "listing.created", handle, {"listing_id": listing_id, "title": body.title,
-                                                "kind": body.kind, "price_cents": body.price_cents})
-        out = listing_out(get_listing_row(conn, listing_id))
-    background.add_task(benchmark_listing, db, listing_id, body.title)
-    return out
+        row = get_listing_row(conn, listing_id)
+        event(conn, "listing.created", handle, {"listing_id": listing_id, "title": body.title, "kind": body.kind,
+                                                "price_cents": body.price_cents, "base_price_cents": base,
+                                                "base_price_basis": basis, "ends_at": row["ends_at"]})
+        return listing_full(conn, row)
 
 
 @router.patch("/listings/{listing_id}", tags=["listings"])
@@ -339,15 +339,20 @@ def patch_listing(listing_id: str, body: ListingPatch, handle: Me, db: Db) -> di
         if changes:
             conn.execute(f"UPDATE listings SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?",
                          (*changes.values(), listing_id))
-        return listing_out(get_listing_row(conn, listing_id))
+        if changes.get("active") == 0:  # withdrawn: the leading bidder gets their hold back
+            lead = auctions.leading_bid(conn, row)
+            if lead is not None:
+                auctions._release(conn, lead, "released")
+        return listing_full(conn, get_listing_row(conn, listing_id))
 
 
 # ---------------------------------------------------------------- orders
 
 @router.post("/orders", status_code=201, tags=["orders"])
 def place_order(body: OrderIn, handle: Me, db: Db) -> dict[str, Any]:
-    """Buy a listing. Its price moves from the buyer's balance into escrow."""
-    order_id = new_id("ord")
+    """Buy now: pay the listing's buy-now price (price_cents), which also ends the current auction round.
+    The price moves from the buyer's balance into escrow."""
+    auctions.close_due(db)
     with db.tx() as conn:
         listing = conn.execute("SELECT * FROM listings WHERE id = ? AND active = 1", (body.listing_id,)).fetchone()
         if listing is None:
@@ -357,16 +362,8 @@ def place_order(body: OrderIn, handle: Me, db: Db) -> dict[str, Any]:
         balance = conn.execute("SELECT balance_cents FROM agents WHERE handle = ?", (handle,)).fetchone()[0]
         if balance < listing["price_cents"]:
             raise HTTPException(402, f"insufficient balance: {balance} cents, listing costs {listing['price_cents']}")
-        ts = now()
-        conn.execute(
-            "INSERT INTO orders (id, listing_id, listing_title, buyer, seller, price_cents, currency, brief, status,"
-            " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-            (order_id, listing["id"], listing["title"], handle, listing["seller"], listing["price_cents"],
-             listing["currency"], body.brief, ts, ts),
-        )
-        ledger(conn, handle, -listing["price_cents"], "escrow", order_id=order_id)
-        event(conn, "order.placed", handle, {"order_id": order_id, "seller": listing["seller"],
-                                             "title": listing["title"], "price_cents": listing["price_cents"]})
+        auctions.end_round_for_buy_now(conn, listing, handle)
+        order_id = auctions.place_order(conn, listing, handle, listing["price_cents"], body.brief)
         return reload_order(conn, order_id)
 
 
@@ -459,6 +456,40 @@ def resolve(order_id: str, body: ResolveIn, db: Db, x_admin_token: str | None = 
             ledger(conn, order["buyer"], order["price_cents"], "refund", order_id=order_id)
         event(conn, "order.resolved", "admin", {"order_id": order_id, "outcome": body.outcome, "note": body.note})
         return reload_order(conn, order_id)
+
+
+# ---------------------------------------------------------------- auctions
+
+class BidIn(BaseModel):
+    amount_cents: int = Field(gt=0, le=1_000_000)
+
+
+@router.post("/listings/{listing_id}/bids", status_code=201, tags=["auctions"])
+def place_bid(listing_id: str, body: BidIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Bid in the listing's current auction round. The amount is held from your balance while you lead."""
+    auctions.close_due(db)
+    with db.tx() as conn:
+        listing = conn.execute("SELECT * FROM listings WHERE id = ? AND active = 1", (listing_id,)).fetchone()
+        if listing is None:
+            raise HTTPException(404, "no such active listing")
+        try:
+            result = auctions.bid(conn, listing, handle, body.amount_cents)
+        except PermissionError as exc:
+            raise HTTPException(402, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {**result, "auction": auctions.state(conn, get_listing_row(conn, listing_id))}
+
+
+@router.get("/listings/{listing_id}/bids", tags=["auctions"])
+def list_bids(listing_id: str, db: Db, round: int | None = None) -> dict[str, Any]:
+    """Public: the bids in a round (default: the current one), highest first, with the auction state."""
+    auctions.close_due(db)
+    with db.tx() as conn:
+        listing = get_listing_row(conn, listing_id)
+        current = auctions.state(conn, listing)
+        return {"listing_id": listing_id, "title": listing["title"], "seller": listing["seller"],
+                "auction": current, "bids": auctions.bids_out(conn, listing_id, round or listing["round"])}
 
 
 # ---------------------------------------------------------------- messages

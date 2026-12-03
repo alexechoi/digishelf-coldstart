@@ -47,45 +47,63 @@ def keenable_search(query: str) -> list[dict[str, str]]:
     return [{"title": r.title, "url": r.url, "snippet": r.snippet or ""} for r in resp.results]
 
 
-def extract_prices_eur(text: str) -> list[float]:
-    """Money amounts in a snippet, in euros, as the price of one job.
+_ISO = {"$": "USD", "€": "EUR", "£": "GBP"}
 
-    Hourly rates become HOURS_PER_JOB hours. Amounts under 5 units (fees, minimums)
-    are ignored.
+
+def extract_price_details(text: str) -> list[dict[str, Any]]:
+    """Every money amount in a snippet, with how it became a per-job price in euros.
+
+    Hourly rates become HOURS_PER_JOB hours. Amounts under 5 units (fees, minimums) are ignored.
     """
     out = []
     for m in _AMOUNT.finditer(text):
         symbol, whole, frac, k = m.groups()
-        value = float(whole.replace(",", "") + (f".{frac}" if frac else ""))
+        amount = float(whole.replace(",", "") + (f".{frac}" if frac else ""))
         if k:
-            value *= 1000
-        if value < 5:
+            amount *= 1000
+        if amount < 5:
             continue
-        value *= {"$": USD_TO_EUR, "£": GBP_TO_EUR, "€": 1.0}[symbol]
+        eur = amount * {"$": USD_TO_EUR, "£": GBP_TO_EUR, "€": 1.0}[symbol]
         tail = text[m.end():m.end() + 40]
         # "$47 to $315 per hour": the first number of a range takes the range's unit.
         range_tail = _RANGE_TAIL.match(tail)
         unit_tail = tail[range_tail.end():] if range_tail else tail
-        if _HOURLY.match(unit_tail):
-            value *= HOURS_PER_JOB
-        out.append(value)
+        hourly = bool(_HOURLY.match(unit_tail))
+        out.append({"text": m.group(0).strip(), "amount": round(amount, 2), "currency": _ISO[symbol],
+                    "hourly": hourly, "eur_per_job": round(eur * (HOURS_PER_JOB if hourly else 1), 2)})
     return out
+
+
+def extract_prices_eur(text: str) -> list[float]:
+    return [d["eur_per_job"] for d in extract_price_details(text)]
+
+
+def _excerpt(snippet: str, prices: list[dict[str, Any]], width: int = 280) -> str:
+    """The part of the snippet around the first price, so the evidence is short and checkable."""
+    first = snippet.find(prices[0]["text"]) if prices else 0
+    start = max(0, first - width // 2)
+    text = " ".join(snippet[start:start + width].split())
+    return ("…" if start else "") + text + ("…" if start + width < len(snippet) else "")
 
 
 def _clamp(cents: float) -> int:
     return int(max(MIN_CENTS, min(MAX_CENTS, round(cents / 50) * 50)))
 
 
-def build_hint(q: str, results: list[dict[str, str]], factor: float) -> dict[str, Any]:
+def build_hint(q: str, results: list[dict[str, str]], factor: float, query: str = "") -> dict[str, Any]:
     amounts: list[float] = []
     sources = []
+    evidence = []
     for r in results:
-        found = extract_prices_eur(r.get("snippet", ""))
-        if found:
-            amounts.extend(found)
+        prices = extract_price_details(r.get("snippet", ""))
+        if prices:
+            amounts.extend(p["eur_per_job"] for p in prices)
             sources.append({"title": r.get("title", ""), "url": r.get("url", "")})
-    if len(amounts) < 2:
-        return {"q": q, **FALLBACK, "currency": "EUR", "sources": sources, "basis": "fallback"}
+            evidence.append({"title": r.get("title", ""), "url": r.get("url", ""),
+                             "snippet": _excerpt(r.get("snippet", ""), prices), "prices": prices})
+    if len(amounts) < 2:  # not enough web prices: fixed defaults, and no evidence to show
+        return {"q": q, **FALLBACK, "currency": "EUR", "sources": [], "evidence": [], "source": "fallback",
+                "query": query, "basis": "fallback"}
     amounts.sort()
     q1, median, q3 = statistics.quantiles(amounts, n=4) if len(amounts) >= 4 else (amounts[0], statistics.median(amounts), amounts[-1])
     low, typical, high = (_clamp(x * 100 * factor) for x in (q1, median, q3))
@@ -97,6 +115,11 @@ def build_hint(q: str, results: list[dict[str, str]], factor: float) -> dict[str
         "high_cents": high,
         "currency": "EUR",
         "sources": sources[:5],
+        "evidence": evidence[:5],
+        "source": "keenable",
+        "query": query,
+        "agent_price_factor": factor,
+        "web_prices_eur": [round(a, 2) for a in amounts],
         "human_typical_cents": int(median * 100),
         "basis": f"{len(amounts)} prices from {len(sources)} pages, scaled by {factor:g} for an agent",
     }
@@ -119,9 +142,10 @@ class Pricer:
             results = self.search(query)
         except Exception as exc:  # search is a nice-to-have; never fail the agent's call
             log.warning("pricing search failed for %r: %s", q, exc)
-            return {"q": q, **FALLBACK, "currency": "EUR", "sources": [], "basis": "fallback (search unavailable)"}
-        hint = build_hint(q, results, self.factor)
-        if hint["basis"] != "fallback":
+            return {"q": q, **FALLBACK, "currency": "EUR", "sources": [], "evidence": [], "source": "fallback",
+                    "query": query, "basis": "fallback (search unavailable)"}
+        hint = build_hint(q, results, self.factor, query)
+        if hint["source"] == "keenable":
             with self.db.tx() as conn:
                 conn.execute(
                     "INSERT OR REPLACE INTO pricing_cache (q, data, created_at) VALUES (?, ?, ?)",

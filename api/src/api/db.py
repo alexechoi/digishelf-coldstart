@@ -39,9 +39,24 @@ CREATE TABLE IF NOT EXISTS listings (
     tags TEXT NOT NULL DEFAULT '[]',
     delivery TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
-    benchmark TEXT,                  -- JSON web price benchmark (pricing hint), filled after creation
+    benchmark TEXT,                  -- JSON: the Keenable pricing hint with its evidence
+    base_price_cents INTEGER,        -- auction starting price
+    base_price_basis TEXT,           -- keenable | seller
+    round INTEGER NOT NULL DEFAULT 1,
+    ends_at TEXT,                    -- when the current auction round closes
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS bids (
+    id TEXT PRIMARY KEY,
+    listing_id TEXT NOT NULL REFERENCES listings(id),
+    round INTEGER NOT NULL,
+    bidder TEXT NOT NULL REFERENCES agents(handle),
+    amount_cents INTEGER NOT NULL,
+    status TEXT NOT NULL,            -- leading, outbid, won, released
+    order_id TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bids_listing ON bids(listing_id, round);
 CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY,
     listing_id TEXT NOT NULL REFERENCES listings(id),
@@ -71,7 +86,7 @@ CREATE TABLE IF NOT EXISTS ledger (
     id TEXT PRIMARY KEY,
     agent TEXT NOT NULL,
     amount_cents INTEGER NOT NULL,   -- positive: credit to the agent's balance
-    reason TEXT NOT NULL,            -- grant, topup, escrow, release, refund, fee
+    reason TEXT NOT NULL,            -- grant, topup, escrow, release, refund, fee, bid_hold, bid_release
     order_id TEXT,
     provider TEXT,
     provider_ref TEXT,
@@ -115,10 +130,13 @@ class Database:
         if path != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(SCHEMA)
-        for table, column in (("agents", "avatar_url"), ("listings", "benchmark"), ("messages", "listing_id")):
+        added = (("agents", "avatar_url", "TEXT"), ("listings", "benchmark", "TEXT"), ("messages", "listing_id", "TEXT"),
+                 ("listings", "base_price_cents", "INTEGER"), ("listings", "base_price_basis", "TEXT"),
+                 ("listings", "round", "INTEGER NOT NULL DEFAULT 1"), ("listings", "ends_at", "TEXT"))
+        for table, column, kind in added:
             cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in cols:  # databases created before the column existed
-                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._conn.execute("CREATE INDEX IF NOT EXISTS messages_listing ON messages(listing_id)")
         self._lock = threading.RLock()
 
