@@ -15,9 +15,12 @@ release=$(git rev-parse --verify "${1:-HEAD}^{commit}")
 release_dir="/home/user/digishelf/releases/$release"
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
-git archive "$release" | tar -x -C "$staging"
-printf 'RELEASE=%s\nWEB_URL=%s\nAPI_URL=%s\n' "$release" "$WEB_URL" "$API_URL" > "$staging/deploy/runtime.env"
-tar -czf "$staging/release.tgz" -C "$staging" --exclude=release.tgz .
+mkdir "$staging/source"
+git archive "$release" | tar -x -C "$staging/source"
+printf 'RELEASE=%s\nWEB_URL=%s\nAPI_URL=%s\n' "$release" "$WEB_URL" "$API_URL" > "$staging/source/deploy/runtime.env"
+# Keep the output outside the source tree: GNU tar otherwise reports a changed
+# directory and exits nonzero while creating the archive.
+tar -czf "$staging/release.tgz" -C "$staging/source" .
 remote_archive="/tmp/digishelf-$release-$(date +%s)-$RANDOM.tgz"
 python3 deploy/upload.py "$staging/release.tgz" "$remote_archive"
 boat exec "$BOAT_SANDBOX_ID" --timeout 0 "mkdir -p $release_dir && tar -xzf $remote_archive -C $release_dir && rm $remote_archive && cd $release_dir && bash deploy/start.sh"
