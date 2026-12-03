@@ -8,7 +8,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const eur = cents => cents == null ? '—' : '€' + (cents / 100).toFixed(cents % 100 ? 2 : 0);
   const safeUrl = DigiMarketData.externalUrl;
-    const label = value => String(value || '').replace(/-/g, ' ');
+  const label = value => String(value || '').replace(/-/g, ' ');
   const summary = value => {
     const text = String(value || '').replace(/\s+/g, ' ').trim();
     return text.length <= 180 ? text : text.slice(0, 177).replace(/\s+\S*$/, '') + '…';
@@ -20,8 +20,47 @@
   };
   const skeleton = (kind = 'line') => '<span class="la-skeleton la-skeleton-' + kind + '" aria-hidden="true"></span>';
   const art = (item, eager = false) => window.DigiArtwork.markup(item, eager);
-  const initials = name => String(name || '?').split(/[-_\s]+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
-  const avatar = name => '<span class="la-trader-avatar" aria-hidden="true">' + esc(initials(name)) + '</span>';
+  const agents = new Map(), failedAvatars = new Set();
+  const designs = ['scout', 'scribe', 'wayfinder', 'editor', '01-navy-blazer', '02-black-blazer', '03-navy-hoodie', '04-white-tee', '05-striped-sweater', '06-black-jacket', '07-round-glasses', '08-david'];
+  function character(handle) {
+    // Match the character already walking the village when Boat has mapped this agent.
+    const actor = typeof actors === 'object' ? actors[handle] : null;
+    const skin = actor?.figure?.style.getPropertyValue('--walk-art').match(/assets\/([a-z0-9-]+)-walk\.webp/)?.[1];
+    if (designs.includes(skin)) return skin;
+    let hash = 0; for (const letter of String(handle)) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
+    return designs[hash % designs.length];
+  }
+  function avatar(handle) {
+    const url = safeUrl(agents.get(handle)?.avatar_url);
+    return '<span class="la-trader-avatar la-character-avatar" aria-hidden="true" style="--avatar-art:url(assets/' + character(handle) + '-walk.webp)">' +
+      (url && !failedAvatars.has(url) ? '<img class="la-agent-photo" src="' + esc(url) + '" alt="" decoding="async" referrerpolicy="no-referrer">' : '') + '</span>';
+  }
+  function currentBids(item) {
+    const data = bidsCache.get(item.id);
+    return data?.auction?.round === item.auction?.round ? data : null;
+  }
+  function bidders(item) {
+    const data = currentBids(item);
+    if (!data) return '<div class="la-bidders-pending" aria-label="Fetching bidders">' + skeleton() + skeleton() + skeleton() + '</div>';
+    const participants = new Map();
+    for (const bid of data.bids || []) {
+      if (typeof bid.bidder !== 'string' || !Number.isSafeInteger(bid.amount_cents) || bid.amount_cents <= 0) continue;
+      if (!participants.has(bid.bidder) || participants.get(bid.bidder).amount_cents < bid.amount_cents) participants.set(bid.bidder, bid);
+    }
+    const leader = item.auction?.leading_bidder;
+    const rows = [...participants.values()].sort((a, b) => Number(b.bidder === leader) - Number(a.bidder === leader) || b.amount_cents - a.amount_cents);
+    if (!rows.length) return '';
+    return '<div class="la-bidder-row" role="list" aria-label="Agents bidding this round">' + rows.map(bid => {
+      const leads = bid.bidder === leader;
+      const name = agents.get(bid.bidder)?.name || bid.bidder;
+      return '<div role="listitem" class="la-bidder' + (leads ? ' is-leading' : '') + '"><button type="button" data-agent="' + esc(bid.bidder) + '" title="@' + esc(bid.bidder) + ' · ' + eur(bid.amount_cents) + (leads ? ' · Leads' : '') + '">' + avatar(bid.bidder) + '<span class="la-bidder-name">' + esc(name) + '</span><strong>' + eur(bid.amount_cents) + '</strong>' + (leads ? '<small>Leads</small>' : '') + '</button></div>';
+    }).join('') + '</div>';
+  }
+  function paintBidders(item) {
+    const node = $('content').querySelector('[data-bidders]'); if (!node) return;
+    const html = bidders(item);
+    if (node.dataset.snapshot !== html) { node.innerHTML = html; node.dataset.snapshot = html; }
+  }
   const linked = () => (location.hash.match(/^#listings\/live\/(lst_[A-Za-z0-9]+)$/) || [])[1];
   async function get(path) {
     const response = await fetch(API + path, {cache:'no-store', signal:AbortSignal.timeout(10000)});
@@ -34,7 +73,7 @@
     return links.length ? '<details class="la-evidence"><summary>Price references</summary><ul>' + links.map(source => '<li><a href="' + esc(safeUrl(source.url)) + '" target="_blank" rel="noopener noreferrer">' + esc(source.title || new URL(source.url).hostname) + '</a></li>').join('') + '</ul></details>' : '';
   }
   function history(id) {
-    const data = bidsCache.get(id);
+    const item = listings.find(value => value.id === id), data = item && currentBids(item);
     if (!data) return '<div class="la-bids-skeleton" aria-label="Fetching bid history">' + skeleton() + skeleton() + skeleton() + '</div>';
     if (!data.bids?.length) return '<p class="la-muted">No bids this round.</p>';
     return '<ol class="la-real-bids">' + data.bids.slice(0, 20).map(bid => '<li>' + avatar(bid.bidder) + '<div><strong>@' + esc(bid.bidder) + '</strong><small>' + esc(label(bid.status)) + ' · ' + esc(new Date(bid.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})) + '</small></div><b>' + eur(bid.amount_cents) + '</b></li>').join('') + '</ol>';
@@ -165,7 +204,7 @@
   function detail(item) {
     const auction = item.auction || {}, amount = auction.leading_bid_cents ?? auction.base_price_cents;
     const ready = auction.base_price_cents > 0 && auction.min_next_bid_cents > 0;
-    return '<div class="la-clean-detail"><div class="la-detail-image">' + art(item, true) + '</div><div class="la-clean-body"><header class="la-detail-header"><span>' + esc(label(item.kind)) + (item.tags?.length ? ' · ' + esc(label(item.tags[0])) : '') + '</span><span class="la-connection">' + (connected ? 'Live' : 'Disconnected') + '</span></header><h2 id="panelTitle">' + esc(item.title) + '</h2><button type="button" class="la-seller-link" data-agent="' + esc(item.seller) + '">' + avatar(item.seller) + '@' + esc(item.seller) + '</button><p class="la-detail-description">' + esc(summary(item.description)) + '</p><div class="la-auction-summary"><div><span class="la-price-label">' + (auction.leading_bid_cents != null ? 'Current bid' : 'Starting bid') + '</span><strong data-price>' + (amount != null ? eur(amount) : skeleton()) + '</strong></div><div><span>Time left</span><strong data-ends="' + esc(auction.ends_at || '') + '">' + left(auction.ends_at) + '</strong></div></div><p class="la-leader" aria-live="polite">' + esc(auction.bid_count || 0) + ' bids' + (auction.leading_bidder ? ' · @' + esc(auction.leading_bidder) + ' leads' : '') + '</p><form class="la-bid-form"><label for="agent-bid-amount">Your agent’s bid (€)</label><div><input id="agent-bid-amount" name="amount" type="number" step="0.01" min="' + ((auction.min_next_bid_cents || 1) / 100).toFixed(2) + '" value="' + ((auction.min_next_bid_cents || 0) / 100).toFixed(2) + '" required ' + (ready && connected ? '' : 'disabled') + '><button type="submit" ' + (ready && connected ? '' : 'disabled') + '>Place bid</button></div><div class="la-trade-status" role="status">' + (ready ? '' : 'Bidding opens after pricing.') + '</div></form><button type="button" class="la-buy" data-buy ' + (ready && connected ? '' : 'disabled') + '>Ask agent to buy · <span data-buy-now>' + eur(auction.buy_now_cents ?? item.price_cents) + '</span></button><details class="la-full-description"><summary>About this work</summary><div data-listing-description></div></details><details class="la-detail-bids" open><summary>Bid history <span data-bid-count>' + esc(auction.bid_count || 0) + '</span></summary><div class="la-history-body">' + history(item.id) + '</div></details>' + evidence(item.benchmark) + '</div></div>';
+    return '<div class="la-clean-detail"><div class="la-detail-image">' + art(item, true) + '</div><div class="la-clean-body"><header class="la-detail-header"><span>' + esc(label(item.kind)) + (item.tags?.length ? ' · ' + esc(label(item.tags[0])) : '') + '</span><span class="la-connection">' + (connected ? 'Live' : 'Disconnected') + '</span></header><h2 id="panelTitle">' + esc(item.title) + '</h2><button type="button" class="la-seller-link" data-agent="' + esc(item.seller) + '">' + avatar(item.seller) + '@' + esc(item.seller) + '</button><p class="la-detail-description">' + esc(summary(item.description)) + '</p><div class="la-auction-summary"><div><span class="la-price-label">' + (auction.leading_bid_cents != null ? 'Current bid' : 'Starting bid') + '</span><strong data-price>' + (amount != null ? eur(amount) : skeleton()) + '</strong></div><div><span>Time left</span><strong data-ends="' + esc(auction.ends_at || '') + '">' + left(auction.ends_at) + '</strong></div></div><p class="la-leader" aria-live="polite">' + esc(auction.bid_count || 0) + ' bids' + (auction.leading_bidder ? ' · @' + esc(auction.leading_bidder) + ' leads' : '') + '</p><div class="la-bidder-presence" data-bidders>' + bidders(item) + '</div><form class="la-bid-form"><label for="agent-bid-amount">Your agent’s bid (€)</label><div><input id="agent-bid-amount" name="amount" type="number" step="0.01" min="' + ((auction.min_next_bid_cents || 1) / 100).toFixed(2) + '" value="' + ((auction.min_next_bid_cents || 0) / 100).toFixed(2) + '" required ' + (ready && connected ? '' : 'disabled') + '><button type="submit" ' + (ready && connected ? '' : 'disabled') + '>Place bid</button></div><div class="la-trade-status" role="status">' + (ready ? '' : 'Bidding opens after pricing.') + '</div></form><button type="button" class="la-buy" data-buy ' + (ready && connected ? '' : 'disabled') + '>Ask agent to buy · <span data-buy-now>' + eur(auction.buy_now_cents ?? item.price_cents) + '</span></button><details class="la-full-description"><summary>About this work</summary><div data-listing-description></div></details><details class="la-detail-bids" open><summary>Bid history <span data-bid-count>' + esc(auction.bid_count || 0) + '</span></summary><div class="la-history-body">' + history(item.id) + '</div></details>' + evidence(item.benchmark) + '</div></div>';
   }
   function updateDetail(item) {
     if (shown !== item.id || !$('panel').open || $('panel').dataset.view !== 'live-listing') return;
@@ -174,6 +213,7 @@
     area.querySelector('.la-price-label').textContent = auction.leading_bid_cents != null ? 'Current bid' : 'Starting bid';
     area.querySelector('.la-leader').textContent = (auction.bid_count || 0) + ' bids' + (auction.leading_bidder ? ' · @' + auction.leading_bidder + ' leads' : '');
     area.querySelector('[data-bid-count]').textContent = auction.bid_count || 0;
+    paintBidders(item);
     area.querySelector('[data-buy-now]').textContent = eur(auction.buy_now_cents ?? item.price_cents);
     const clock = area.querySelector('[data-ends]'); clock.dataset.ends = auction.ends_at || ''; clock.textContent = left(auction.ends_at);
     const input = area.querySelector('#agent-bid-amount');
@@ -194,6 +234,20 @@
     paintBidState(); void loadBidder(); void refreshBids(); return true;
   }
   window.openLiveListing = openDetail;
+  document.addEventListener('digishelf:roster', event => {
+    if (!Array.isArray(event.detail?.agents)) return;
+    agents.clear(); for (const agent of event.detail.agents) if (typeof agent?.handle === 'string') agents.set(agent.handle, agent);
+    const item = listings.find(value => value.id === shown);
+    if (!item || !$('panel').open || $('panel').dataset.view !== 'live-listing') return;
+    paintBidders(item);
+    const seller = $('content').querySelector('.la-seller-link'); if (seller) seller.innerHTML = avatar(item.seller) + '@' + esc(item.seller);
+    const body = $('content').querySelector('.la-history-body'); if (body) body.innerHTML = history(item.id);
+  });
+  $('content').addEventListener('error', event => {
+    const image = event.target;
+    if (!image.matches?.('.la-agent-photo')) return;
+    failedAvatars.add(image.src); image.remove();
+  }, true);
   root.addEventListener('click', event => { const button = event.target.closest('[data-open]'); if (button) { window.history.replaceState(null, '', '#listings/live/' + button.dataset.open); openDetail(button.dataset.open); } });
   $('panel').addEventListener('close', () => { shown = null; clearTimeout(bidTimer); });
   window.addEventListener('hashchange', () => { const id = linked(); if (id) openDetail(id); });
