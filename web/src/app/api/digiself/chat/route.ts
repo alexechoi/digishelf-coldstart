@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { publicOrigin } from "@/lib/origin";
-import { ChatError, readChatInput, startChat, readChatJob, readChatHistory, type ChatOwner } from "@/lib/digiself-chat";
+import { ChatError, readChatInput, startChat, readChatJob, readChatHistory, clearChatHistory, type ChatOwner } from "@/lib/digiself-chat";
 
 const headers = { "Cache-Control": "private, no-store" };
 const signIn = "/login?next=%2Fwillowbay%2Findex.html%23village";
@@ -64,5 +64,16 @@ export async function POST(request: Request) {
     let value;
     try { value = JSON.parse(raw); } catch { throw new ChatError("Send valid JSON.", 400); }
     return json(await startChat(owner, readChatInput(value)), 202);
+  } catch (error) { return fail(error); }
+}
+
+/** Clears only the verified owner's saved web-chat conversation. */
+export async function DELETE(request: Request) {
+  try {
+    const origin = request.headers.get("origin");
+    if (!origin || origin !== publicOrigin(request.headers, request.url)) throw new ChatError("Use the chat on this site.", 403);
+    const { owner } = await context();
+    if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it first.", 409);
+    return json(await clearChatHistory(owner));
   } catch (error) { return fail(error); }
 }

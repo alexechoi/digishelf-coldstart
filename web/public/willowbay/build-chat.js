@@ -8,6 +8,11 @@
   const welcome = $("build-welcome");
   const messages = $("build-messages");
   const scroll = $("build-scroll");
+  const clear = document.createElement("button");
+  clear.id = "build-chat-clear"; clear.type = "button"; clear.textContent = "Clear chat";
+  clear.title = "Clear your saved conversation";
+  const actions = document.createElement("div"); actions.className = "build-chat-actions";
+  closer.before(actions); actions.append(clear, closer);
   const api = "/api/digiself/chat";
   const prefix = "digiself-private-chat-job:";
   const status = document.createElement("div");
@@ -27,6 +32,8 @@
   let villageOpen = true;
   let ready = false;
   let busy = false;
+  let clearing = false;
+  let historyVersion = 0;
   let identity = null;
   let pollTimer = null;
   let pendingElement = null;
@@ -69,7 +76,26 @@
     scroll.scrollTop = scroll.scrollHeight;
     return element;
   }
-  function updateSend() { send.disabled = !ready || busy || !input.value.trim(); input.disabled = busy; }
+  function updateSend() {
+    send.disabled = !ready || busy || clearing || !input.value.trim(); input.disabled = busy || clearing;
+    clear.disabled = !ready || busy || clearing;
+    clear.textContent = clearing ? "Clearing…" : "Clear chat";
+    clear.title = busy ? "Wait for your DigiSelf to finish before clearing" : "Clear your saved conversation";
+  }
+  async function clearChat() {
+    if (!ready || busy || clearing) return;
+    clearing = true; historyVersion += 1; updateSend();
+    showStatus("Clearing your chat…");
+    try {
+      await responseData(await fetch(api, { method: "DELETE" }));
+      turns.length = 0; messages.replaceChildren(); welcome.hidden = false; input.value = "";
+      saveTask(null);
+      showStatus("Chat cleared. Start a new conversation with @" + identity.handle + ".");
+    } catch (error) {
+      if (error.status === 401) unauthenticated(error);
+      else showStatus(error.message);
+    } finally { clearing = false; updateSend(); }
+  }
   function clearSavedOtherAccounts(keep) {
     try {
       Object.keys(sessionStorage).filter((key) => key.startsWith(prefix) && key !== keep).forEach((key) => sessionStorage.removeItem(key));
@@ -131,7 +157,7 @@
   }
   async function sendBrief(value) {
     const brief = value.trim();
-    if (!brief || !ready || busy) return;
+    if (!brief || !ready || busy || clearing) return;
     if (brief.length > 1600) { showStatus("Keep messages within 1,600 characters."); return; }
     busy = true; updateSend();
     append("user", brief); turns.push({ role: "user", text: brief });
@@ -153,8 +179,11 @@
     }
   }
   async function connect() {
+    if (clearing) return;
+    const version = historyVersion;
     try {
       const data = await responseData(await fetch(api, { cache: "no-store" }));
+      if (version !== historyVersion) return;
       const previousIdentity = identity?.user + ":" + identity?.handle;
       identity = data.agent ? { user: data.user_key, handle: data.agent.handle } : null;
       if (previousIdentity !== identity?.user + ":" + identity?.handle) {
@@ -185,12 +214,14 @@
         } catch { saveTask(null); }
       }
     } catch (error) {
+      if (version !== historyVersion) return;
       if (error.status === 401) { unauthenticated(error); return; }
       ready = false; showStatus(error.message, "Your DigiSelf", "/agent");
     }
     updateSend();
   }
 
+  clear.addEventListener("click", () => { void clearChat(); });
   composer.addEventListener("submit", (event) => { event.preventDefault(); void sendBrief(input.value); });
   input.addEventListener("input", updateSend);
   input.addEventListener("keydown", (event) => {

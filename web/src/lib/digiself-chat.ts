@@ -180,6 +180,35 @@ except (OSError, ValueError):
 print(json.dumps({"turns":[{"role":x["role"],"text":clean(x["text"][:12000])} for x in rows if x.get("role") in ("user","assistant") and isinstance(x.get("text"),str)]}))
 `;
 
+/** Clears only the owner's web-chat context; the same lock prevents racing an active turn. */
+export const CLEAR_HISTORY_SCRIPT = String.raw`
+import fcntl, json
+from pathlib import Path
+root = Path.home()/".digishelf"
+root.mkdir(mode=0o700, exist_ok=True)
+lock = (root/"web-chat.lock").open("a")
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    print(json.dumps({"status":"busy"})); raise SystemExit(0)
+history = root/"web-chat-history.json"
+tmp = history.with_suffix(".tmp")
+tmp.write_text("[]"); tmp.chmod(0o600); tmp.replace(history)
+print(json.dumps({"status":"cleared"}))
+`;
+
+export async function clearChatHistory(owner: ChatOwner) {
+  const result = await boat(`/sandboxes/${encodeURIComponent(owner.sandboxId)}/commands`, {
+    method: "POST", body: JSON.stringify({ command: `python3 -c ${shellQuote(CLEAR_HISTORY_SCRIPT)}`, timeoutSeconds: 10 }),
+  });
+  if (result.exitCode !== 0 || typeof result.stdout !== "string") throw new ChatError("Could not clear your chat. Try again.", 503);
+  let data;
+  try { data = JSON.parse(result.stdout); } catch { throw new ChatError("Could not clear your chat. Try again.", 503); }
+  if (data.status === "busy") throw new ChatError("Your DigiSelf is working. Clear chat after it finishes.", 409);
+  if (data.status !== "cleared") throw new ChatError("Could not clear your chat. Try again.", 503);
+  return { status: "cleared" };
+}
+
 export async function startChat(owner: ChatOwner, input: { message: string; requestId: string }) {
   rateLimit(owner.userId);
   const result = await boat(`/sandboxes/${encodeURIComponent(owner.sandboxId)}/commands`, {
