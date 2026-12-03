@@ -35,12 +35,9 @@ done
 # directory and exits nonzero while creating the archive.
 tar -czf "$staging/release.tgz" -C "$staging/source" .
 remote_archive="/tmp/digishelf-$release-$(date +%s)-$RANDOM.tgz"
-# Keep each base64 JSON request below Boat's upload body limit.
-split -b 2097152 "$staging/release.tgz" "$staging/release.part."
-for part in "$staging"/release.part.*; do
-  python3 deploy/upload.py "$part" "$remote_archive.part.${part##*.}"
-done
-boat exec "$BOAT_SANDBOX_ID" --timeout 0 "cat $remote_archive.part.* > $remote_archive && rm $remote_archive.part.* && mkdir -p $release_dir && tar -xzf $remote_archive -C $release_dir && rm $remote_archive && cd $release_dir && bash deploy/start.sh"
+# upload.py handles bounded writes, checksum verification and temporary cleanup.
+python3 deploy/upload.py "$staging/release.tgz" "$remote_archive"
+boat exec "$BOAT_SANDBOX_ID" --timeout 0 "mkdir -p $release_dir && tar -xzf $remote_archive -C $release_dir && rm $remote_archive && cd $release_dir && bash deploy/start.sh"
 curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$WEB_URL/" -o /dev/null
 curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$API_URL/health"
 echo
