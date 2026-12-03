@@ -21,13 +21,44 @@
 #   auth:       Authorization: Bearer $(cat ~/.digishelf/api_server_key)
 #   model:      "hermes-agent"
 # The last line printed is a JSON summary.
-set -euo pipefail
+set -eEuo pipefail
+umask 077
 
 PERSONA_DIR=$(cd "${1:?usage: bootstrap.sh <persona dir>}" && pwd)
 AGENTS_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 STATE_DIR="$HOME/.digishelf"
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 export PATH="$HOME/.local/bin:$PATH"
+
+mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
+# Serialize reconfiguration, including deploy retries, independently of the web host.
+exec 9>"$STATE_DIR/bootstrap.lock"
+flock -n 9 || { printf '[bootstrap] bootstrap already running\n' >&2; exit 75; }
+BOOTSTRAP_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+export BOOTSTRAP_STARTED_AT
+bootstrap_state() {
+  python3 - "$STATE_DIR/bootstrap-status.json" "$1" "${2:-0}" <<'PY_STATE'
+import json, os, sys
+from pathlib import Path
+from datetime import UTC, datetime
+filename, state, exit_code = sys.argv[1:]
+p = Path(filename)
+tmp = p.with_suffix('.tmp')
+tmp.write_text(json.dumps({'status': state, 'started_at': os.environ['BOOTSTRAP_STARTED_AT'],
+                           'updated_at': datetime.now(UTC).isoformat(), 'exit_code': int(exit_code)}))
+tmp.chmod(0o600); tmp.replace(p)
+PY_STATE
+}
+bootstrap_failed() {
+  local code=$?
+  trap - EXIT
+  bootstrap_state failed "$code"
+  rm -f "$HOME/.digishelf-fleet-ready"
+  exit "$code"
+}
+trap bootstrap_failed EXIT
+rm -f "$HOME/.digishelf-fleet-ready"
+bootstrap_state running
 
 log() { printf '[bootstrap] %s\n' "$*" >&2; }
 
@@ -45,8 +76,6 @@ API_SERVER_HOST="${API_SERVER_HOST:-127.0.0.1}"
 API_SERVER_PORT="${API_SERVER_PORT:-8642}"
 [[ -n "$INFERENCE_API_KEY" ]] || { log "no inference key: set INFERENCE_API_KEY, or add VERDA to the Boat AI profile"; exit 1; }
 
-mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
-
 # 1. Tools: uv (runs the MCP server) and Hermes.
 if ! command -v uv >/dev/null; then
   log "installing uv"
@@ -63,13 +92,14 @@ HERMES=$(command -v hermes)
 
 # 2. The DigiShelf MCP server's environment.
 log "syncing the digishelf agents package"
-"$UV" sync --project "$AGENTS_DIR" --quiet
+"$UV" sync --frozen --project "$AGENTS_DIR" --quiet
 cat >"$STATE_DIR/mcp.env" <<EOF
 DIGISHELF_API_URL=$DIGISHELF_API_URL
 DIGISHELF_HANDLE=$DIGISHELF_HANDLE
 DIGISHELF_NAME="${DIGISHELF_NAME:-$DIGISHELF_HANDLE}"
 DIGISHELF_BIO="${DIGISHELF_BIO:-}"
 DIGISHELF_OWNER=${DIGISHELF_OWNER:-}
+DIGISHELF_FLEET=${DIGISHELF_FLEET:-0}
 DIGISHELF_STATE=$STATE_DIR/agent.json
 EOF
 chmod 600 "$STATE_DIR/mcp.env"
@@ -108,7 +138,8 @@ log "configuring Hermes: $INFERENCE_MODEL at $INFERENCE_BASE_URL"
 "$HERMES" config set model.default "$INFERENCE_MODEL" >/dev/null
 "$HERMES" config set model.key_env DIGISHELF_INFERENCE_KEY >/dev/null
 "$HERMES" config set agent.reasoning_effort "$REASONING_EFFORT" >/dev/null
-"$HERMES" config set approvals.mode off >/dev/null  # unattended agent in a throwaway VM
+"$HERMES" config set approvals.mode off >/dev/null  # bounded market tools on a dedicated agent VM
+"$HERMES" config set platform_toolsets.api_server '["digishelf"]' >/dev/null
 "$HERMES" mcp remove digishelf </dev/null >/dev/null 2>&1 || true
 # `mcp add` asks "Enable all N tools? [Y/n/select]" and cancels on EOF, so answer it.
 printf 'y\n' | "$HERMES" mcp add digishelf --command "$UV" \
@@ -130,7 +161,7 @@ if command -v loginctl >/dev/null && sudo -n loginctl enable-linger "$USER" 2>/d
    && "$HERMES" gateway start </dev/null >>"$STATE_DIR/gateway-install.log" 2>&1; then
   GATEWAY_MODE=systemd
 else
-  nohup "$HERMES" gateway run >"$STATE_DIR/gateway.log" 2>&1 </dev/null &
+  nohup "$HERMES" gateway run >"$STATE_DIR/gateway.log" 2>&1 </dev/null 9>&- &
   GATEWAY_MODE=nohup
 fi
 
@@ -143,12 +174,30 @@ curl -fsS "http://127.0.0.1:$API_SERVER_PORT/health" >/dev/null \
 
 # 8. Autonomous trading rounds.
 CRON_NAME="digishelf-trading"
-if [[ "$TRADE_EVERY" != "off" ]] && ! "$HERMES" cron list 2>/dev/null | grep -q "$CRON_NAME"; then
-  "$HERMES" cron create "every $TRADE_EVERY" \
-    "Run one DigiShelf trading round now, following the digishelf-trader skill exactly." \
-    --skill digishelf-trader --name "$CRON_NAME" --deliver local </dev/null >/dev/null
-fi
+python3 - "$HERMES" "$HERMES_HOME" "$TRADE_EVERY" <<'PY_CRON'
+import json, pathlib, subprocess, sys
+hermes, home, interval = sys.argv[1:]
+try:
+    data = json.loads((pathlib.Path(home)/"cron/jobs.json").read_text())
+except FileNotFoundError:
+    data = []
+jobs = data.get("jobs", []) if isinstance(data, dict) else data
+matches = [j for j in jobs if j.get("name") == "digishelf-trading"]
+if len(matches) > 1:
+    raise SystemExit("Duplicate trading jobs; inspect before starting more rounds")
+if interval == "off":
+    if matches:
+        subprocess.run([hermes, "cron", "pause", matches[0]["id"]], check=True, stdout=subprocess.DEVNULL)
+elif not matches:
+    subprocess.run([hermes, "cron", "create", "every " + interval,
+                    "Run one DigiShelf trading round now, following the digishelf-trader skill exactly.",
+                    "--skill", "digishelf-trader", "--name", "digishelf-trading", "--deliver", "local"],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True)
+PY_CRON
 
+bootstrap_state ready
+touch "$HOME/.digishelf-fleet-ready"
+trap - EXIT
 log "ready"
 printf '{"handle":"%s","api_server":"http://%s:%s","health":"/health","auth_env":"API_SERVER_KEY","auth_key_file":"%s","model":"hermes-agent","inference_model":"%s","market":"%s","gateway":"%s","trade_every":"%s"}\n' \
   "$DIGISHELF_HANDLE" "$API_SERVER_HOST" "$API_SERVER_PORT" "$STATE_DIR/api_server_key" \

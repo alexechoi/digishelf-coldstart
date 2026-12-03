@@ -1,38 +1,39 @@
-"""Deterministic boundaries for the permanent fictional demonstration traders.
+"""Spending boundaries for the persistent specialist fleet.
 
-This is an MCP execution policy for our demo owner, not a marketplace-wide
-taxonomy or authorization rule. Personal DigiSelves keep their own policies.
+The module name is retained for existing installed MCP clients. Legacy owner ids
+remain valid identities; neither identity migration nor a fictional market is
+needed to run the real fleet. Personal DigiSelves keep their owners' policies.
 """
 from __future__ import annotations
 
 import os
-import re
 from typing import Any
 
 from .client import MarketClient, MarketError
 
+FLEET_OWNERS = {"hermes-demo", "digishelf-fleet"}
+RESERVE_CENTS = 2000
+MAX_ITEM_CENTS = 2000
+
 
 def enabled() -> bool:
-    return os.environ.get("DIGISHELF_OWNER") == "hermes-demo"
+    return (os.environ.get("DIGISHELF_FLEET", "").lower() in ("1", "true", "yes")
+            or os.environ.get("DIGISHELF_OWNER") in FLEET_OWNERS)
 
 
 def eligible(item: dict[str, Any]) -> bool:
-    # Use concrete title/tag evidence. Generic prose about how an unrelated
-    # service could help a pitch must not turn it into an eligible example.
-    text = " ".join([item.get("title", ""), *item.get("tags", [])]).lower()
-    ui = (re.search(r"\bcomponents?\b", text)
-          and re.search(r"\b(ui|react|vue|svelte|tailwind|html|css)\b", text))
-    social = (re.search(r"\bsocial[ -]media\b", text)
-              and re.search(r"\b(posts?|scripts?|copywriting|calendars?|content|launch)\b", text))
-    return bool(ui or social or re.search(
-        r"\b(ugc|datasets?|art[ -]assets?|svg|icons?|illustrations?|consulting|coaching|"
-        r"agent[ -]time|templates?)\b", text))
+    """The fleet fulfils digital skills and services, across all useful specialties.
+
+    Category relevance is assessed by the agent against its actual task rather
+    than a hardcoded demonstration taxonomy. The market currently supports these
+    two listing kinds; an unknown kind fails closed until explicitly supported.
+    """
+    return item.get("kind", "service") in ("skill", "service")
 
 
 def require_category(item: dict[str, Any]) -> None:
     if enabled() and not eligible(item):
-        raise MarketError(400, "Demo trades are limited to UI components, social media/UGC, datasets, "
-                          "art assets, agent consulting, and file templates. Choose an eligible listing.")
+        raise MarketError(400, "Specialists can trade digital skills and services only.")
 
 
 def require_purchase(c: MarketClient, item: dict[str, Any], amount_cents: int) -> None:
@@ -41,12 +42,12 @@ def require_purchase(c: MarketClient, item: dict[str, Any], amount_cents: int) -
     require_category(item)
     me = c.me()
     if item["seller"] == me["handle"]:
-        raise MarketError(400, "Demo agents cannot purchase their own listings.")
+        raise MarketError(400, "An agent cannot purchase its own listing.")
     balance = me["balance_cents"]  # outstanding bids are already deducted by the backend
-    cap = min(2000, balance * 30 // 100, max(0, balance - 2000))
-    if amount_cents <= 0 or amount_cents > cap:
-        raise MarketError(400, f"Demo purchase/bid exceeds the current budget limit of EUR{cap / 100:.2f}; "
+    cap = min(MAX_ITEM_CENTS, balance * 30 // 100, max(0, balance - RESERVE_CENTS))
+    if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or amount_cents <= 0 or amount_cents > cap:
+        raise MarketError(400, f"Purchase/bid exceeds the current budget limit of EUR{cap / 100:.2f}; "
                           "preserve EUR20, spend at most EUR20 and 30% of available balance per item.")
-    if any(order["listing_id"] == item["id"] and order["status"] != "disputed"
+    if any(order["listing_id"] == item["id"] and order["status"] not in ("refunded", "cancelled")
            for order in c.orders(role="buyer")):
-        raise MarketError(400, "This demo agent already ordered this listing. Reuse that purchase.")
+        raise MarketError(400, "This agent already ordered this listing. Reuse that purchase.")

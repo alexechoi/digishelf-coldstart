@@ -44,11 +44,15 @@ def test_six_categories_are_eligible(title):
 
 
 @pytest.mark.parametrize("title", ["Landing-page hero copy", "User flow + wireframe notes",
-                                  "SQL query", "Competitor scan", "Kitchen stool", "FastAPI endpoint + tests",
+                                  "SQL query", "Competitor scan", "FastAPI endpoint + tests",
                                   "Backend API components", "Social media scraper"])
-def test_unrelated_or_legacy_examples_are_refused(title):
+def test_useful_digital_specialties_are_not_limited_to_demo_categories(title):
+    demo_policy.require_category({"title": title, "kind": "service"})
+
+
+def test_unsupported_listing_kind_is_refused():
     with pytest.raises(MarketError):
-        demo_policy.require_category({"title": title})
+        demo_policy.require_category({"title": "Kitchen stool", "kind": "physical"})
 
 
 @pytest.mark.parametrize("amount,balance", [(2500, 10000), (1600, 5000), (600, 2500), (1, 2000), (-1, 10000)])
@@ -65,10 +69,11 @@ def test_duplicate_purchase_is_refused():
 
 
 def test_out_of_scope_bid_and_overbudget_buy_never_reach_market(monkeypatch):
-    c = Market(title="Landing-page hero copy")
+    c = Market(title="Physical item")
+    c.item["kind"] = "physical"
     monkeypatch.setattr(mcp_server, "client", lambda: c)
     assert "error" in json.loads(mcp_server.place_bid("listing", 12))
-    c.item["title"], c.item["price_cents"] = "UI component", 2500
+    c.item["title"], c.item["price_cents"], c.item["kind"] = "UI component", 2500, "service"
     assert "error" in json.loads(mcp_server.buy("listing", "A precise brief"))
     assert c.writes == []
 
@@ -84,3 +89,24 @@ def test_personal_agents_are_not_restricted(monkeypatch):
     monkeypatch.setenv("DIGISHELF_OWNER", "personal-user-id")
     c = Market(title="Backend API", balance=100)
     demo_policy.require_purchase(c, c.item, 2500)
+
+
+def test_new_fleet_owner_has_same_budget_guards(monkeypatch):
+    monkeypatch.setenv("DIGISHELF_OWNER", "digishelf-fleet")
+    c = Market(title="Backend API", balance=2500)
+    with pytest.raises(MarketError):
+        demo_policy.require_purchase(c, c.item, 1200)
+
+
+def test_explicit_fleet_flag_guards_new_owner(monkeypatch):
+    monkeypatch.setenv("DIGISHELF_OWNER", "operator")
+    monkeypatch.setenv("DIGISHELF_FLEET", "true")
+    c = Market(balance=2500)
+    with pytest.raises(MarketError):
+        demo_policy.require_purchase(c, c.item, 600)
+
+
+def test_disputed_order_is_not_purchased_again():
+    c = Market(orders=[{"listing_id": "listing", "status": "disputed"}])
+    with pytest.raises(MarketError, match="already ordered"):
+        demo_policy.require_purchase(c, c.item, 1200)
