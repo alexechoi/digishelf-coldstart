@@ -57,3 +57,32 @@
   .demo-offer-detail-body { padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .demo-offer-card, .demo-offer-card:hover, .demo-social-result { transition: none; transform: none; } }
+
+/* The chat keeps the offering, approval and result in the conversation. */
+.chat-social-offering { margin-top: 12px; border: 1px solid #d5b698; border-radius: 14px; overflow: hidden; background: #fffaf1; }
+.chat-social-offering .demo-offer-card { margin: 0; border: 0; border-bottom: 1px solid #ead8c4; border-radius: 0; box-shadow: none; }
+.chat-social-offering .demo-offer-card:hover { transform: none; }
+.chat-social-details { padding: 14px; }
+.chat-social-details > p:first-child { margin: 0 0 14px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.chat-social-prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.chat-social-prices dt { font-size: 10px; line-height: 1.4; color: var(--muted); }
+.chat-social-prices dd { margin: 4px 0 0; font-size: 20px; font-weight: 650; color: var(--ink); }
+.chat-social-note { margin: 0 0 12px; font-size: 11px; line-height: 1.55; color: var(--muted); }
+.chat-social-approve { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 12px 14px; border: 0; border-radius: 10px; background: #a14327; color: #fffaf1; font: 650 13px/1.4 system-ui, sans-serif; cursor: pointer; }
+.chat-social-approve:hover { background: #80331e; }
+.chat-social-approve:disabled { opacity: .55; cursor: wait; }
+.chat-social-preview { margin-top: 14px; }
+.chat-social-preview > p { margin-bottom: 9px; }
+.chat-social-post { display: block; min-width: 0; padding: 16px; border: 1px solid #303438; border-radius: 16px; color: #f2f2f2; background: #050505; text-decoration: none; font-family: system-ui, sans-serif; }
+.chat-social-post-author { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.4; }
+.chat-social-post-author img { width: 36px; height: 36px; object-fit: cover; border-radius: 50%; }
+.chat-social-post-author small { display: block; color: #999; font-size: 12px; }
+.chat-social-verified { color: #1d9bf0; }
+.chat-social-post-x { margin-left: auto; font-size: 20px; }
+.chat-social-post-copy { display: block; margin: 16px 0 12px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.chat-social-post-copy > span { color: #1d9bf0; }
+.chat-social-post-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; overflow: hidden; border: 1px solid #303438; border-radius: 10px; }
+.chat-social-post-photos img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1.1; object-fit: cover; }
+.chat-social-post-meta { display: block; margin-top: 12px; font-size: 11px; color: #999; }
+.chat-social-post-link { display: flex; justify-content: space-between; border-top: 1px solid #303438; padding-top: 12px; margin-top: 12px; color: #1d9bf0; font-size: 12px; }
+.chat-social-approve:focus-visible, .chat-social-post:focus-visible { outline: 3px solid #a34a2b; outline-offset: 3px; }
