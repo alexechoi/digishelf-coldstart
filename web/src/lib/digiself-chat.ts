@@ -67,7 +67,7 @@ function shellQuote(value: string) { return "'" + value.replaceAll("'", "'\\''")
 // Executed inside the user's VM. Inputs travel on stdin, not through shell interpolation.
 // A VM-local lock and stored request receipts survive web deploys and prevent duplicate work.
 export const CHAT_SCRIPT = String.raw`
-import fcntl, json, os, re, shutil, subprocess, sys, time, urllib.request, urllib.error
+import fcntl, json, re, sys
 from pathlib import Path
 root = Path.home() / ".digishelf"
 root.mkdir(mode=0o700, exist_ok=True)
@@ -96,50 +96,14 @@ try:
 except (OSError, ValueError):
     history = []
 history = [x for x in history if x.get("role") in ("user", "assistant") and isinstance(x.get("text"), str)]
-system = """You are the owner's personal DigiSelf, running on their Boat VM with the DigiShelf marketplace tools and your own SOUL.md. This is a private message directly from your owner. Answer their actual question or perform the requested task, using your real tools when needed. Never fabricate tool use, purchases, deliveries, prices, balances or completed work. If the owner requests work that needs help, search the marketplace and inspect Keenable valuation evidence; ask for a clear spending limit before spending if none was provided, then stay within that requested limit and your available balance. A natural-language spending request is not a hard platform limit: be candid about that. Uploaded source sessions are private; do not sell, quote, disclose or publish their raw contents or secrets. Only offer general expertise and original authorized work. Do not publish a social post or send external communications unless the owner explicitly requests that action. Report concrete results, order IDs and remaining work; if a tool is unavailable say so. Keep your reply clear and concise. Conversation history below belongs only to this owner."""
-body = {"model":"hermes-agent","stream":False,"messages":[{"role":"system","content":system}] + [{"role":x["role"],"content":x["text"][:4000]} for x in history[-8:]] + [{"role":"user","content":message}]}
-try:
-    auth = (root / "api_server_key").read_text().strip()
-    # Supported Hermes platform allowlist: API calls get only DigiShelf MCP.
-    # Cron/CLI toolsets are unchanged. Never expose a general terminal/file agent here.
-    hermes = shutil.which("hermes") or str(Path.home()/".local/bin/hermes")
-    subprocess.run([hermes, "config", "set", "platform_toolsets.api_server", '["digishelf"]'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-    headers = {"Authorization":"Bearer " + auth, "Content-Type":"application/json"}
-    check = urllib.request.Request("http://127.0.0.1:8642/v1/toolsets", headers=headers)
-    capabilities = json.load(urllib.request.urlopen(check, timeout=15))
-    if not isinstance(capabilities.get("data"), list) or any(t.get("enabled") and t.get("name") not in ("digishelf", "mcp-digishelf") for t in capabilities["data"]):
-        raise ValueError("unsafe gateway toolsets")
-    r = urllib.request.Request("http://127.0.0.1:8642/v1/chat/completions", data=json.dumps(body).encode(), headers=headers)
-    result = json.load(urllib.request.urlopen(r, timeout=540))
-    content = result["choices"][0]["message"]["content"]
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError("empty reply")
-    content = content[:12000]
-    # Defence in depth for old history: known VM credentials never cross this response.
-    secrets = {auth}
-    for name, value in os.environ.items():
-        if value and len(value) >= 12 and (name == "VERDA" or any(x in name.upper() for x in ("KEY", "TOKEN", "SECRET"))):
-            secrets.add(value)
-    try:
-        for line in (Path.home()/".hermes/.env").read_text().splitlines():
-            name, sep, value = line.partition("=")
-            value = value.strip().strip(chr(34)).strip(chr(39))
-            if sep and len(value) >= 12 and (name == "VERDA" or any(x in name.upper() for x in ("KEY", "TOKEN", "SECRET"))):
-                secrets.add(value)
-        secrets.add(json.loads((root/"agent.json").read_text()).get("token", ""))
-    except (OSError, ValueError):
-        pass
-    for secret in secrets:
-        if secret:
-            content = content.replace(secret, "[redacted credential]")
-    result = {"status":"completed","message":content}
-    history.extend([{"role":"user","text":message},{"role":"assistant","text":content}])
-    tmp = history_file.with_suffix(".tmp")
-    tmp.write_text(json.dumps(history[-12:])); tmp.chmod(0o600); tmp.replace(history_file)
-except urllib.error.HTTPError as error:
-    result = {"status":"failed","error":"The Hermes gateway refused the request (HTTP " + str(error.code) + "). Try again after its current trading round."}
-except Exception:
-    result = {"status":"failed","error":"Your DigiSelf could not finish this message. Check its gateway and inference connection, then try again."}
+# Owner chat is a marketplace referral only. Do not send prompts or old history to
+# Hermes: its trading tools and SOUL can otherwise turn a suggestion into an action.
+# This intentionally makes no claim that a matching auction currently exists.
+content = "Look on the DigiShelf marketplace for help with this request. Browse DigiListings for an auction that matches what you need."
+result = {"status":"completed","message":content}
+history.extend([{"role":"user","text":message},{"role":"assistant","text":content}])
+tmp = history_file.with_suffix(".tmp")
+tmp.write_text(json.dumps(history[-12:])); tmp.chmod(0o600); tmp.replace(history_file)
 receipt.write_text(json.dumps(result)); receipt.chmod(0o600)
 # Keep a bounded set of replay receipts; they contain private messages on this VM only.
 for old in sorted(receipts.glob("*.json"), key=lambda p:p.stat().st_mtime)[:-40]:

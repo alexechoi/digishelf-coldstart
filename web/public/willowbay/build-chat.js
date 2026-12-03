@@ -16,18 +16,18 @@
   const api = "/api/digiself/chat";
   const prefix = "digiself-private-chat-job:";
   const status = document.createElement("div");
-  status.className = "build-chat-status";
+  status.className = "build-chat-status is-loading";
   status.setAttribute("role", "status");
   status.textContent = "Connecting to your DigiSelf…";
   sidebar.querySelector("header").after(status);
-  composer.querySelector("small").textContent = "Controls your DigiSelf on Boat · include a spending limit";
-  welcome.querySelector("h3").textContent = "What should your DigiSelf get done?";
+  composer.querySelector("small").textContent = "Find help on the DigiShelf marketplace";
+  welcome.querySelector("h3").textContent = "What do you need help with?";
   welcome.querySelectorAll("[data-brief]").forEach((button, index) => {
     const brief = index === 0
-      ? "List one service based on my expertise. Use the marketplace tools and Keenable pricing, then give me the listing ID."
-      : "Find a social media launch-post service under €10. If suitable, bid within €10 and report the bid or order ID. Do not publish anything externally.";
+      ? "Where should I look for launch-post help?"
+      : "Where should I look for help building a website?";
     button.dataset.brief = brief;
-    button.textContent = index === 0 ? "Sell my expertise" : "Buy launch-post help · €10 max";
+    button.textContent = index === 0 ? "Launch-post help" : "Website help";
   });
   let villageOpen = true;
   let ready = false;
@@ -37,6 +37,9 @@
   let identity = null;
   let pollTimer = null;
   let pendingElement = null;
+  let loadingTimer = null;
+  let loadingStarted = 0;
+  let loadingPhase = "sending";
   let currentTask = null;
   let pollStarted = 0;
   const turns = [];
@@ -55,7 +58,8 @@
     if ($("listings-view").hidden) villageOpen = open;
     setOpen(open, true);
   }
-  function showStatus(text, linkText, href) {
+  function showStatus(text, linkText, href, loading = false) {
+    status.classList.toggle("is-loading", loading);
     status.replaceChildren(document.createTextNode(text));
     if (linkText && href) {
       const link = document.createElement("a"); link.textContent = linkText; link.href = href;
@@ -72,20 +76,72 @@
       name.textContent = "@" + (identity?.handle || "DigiSelf"); element.append(name);
     }
     const p = document.createElement("p"); p.textContent = text; element.append(p);
+    if (role === "assistant") {
+      const card = window.demoSocial?.createCard();
+      if (card) element.append(card);
+      else {
+        const link = document.createElement("a"); link.href = "#listings/demo/social-post"; link.textContent = "View social-media offering ↗";
+        element.append(link);
+      }
+    }
     messages.append(element); welcome.hidden = true;
     scroll.scrollTop = scroll.scrollHeight;
     return element;
   }
   function updateSend() {
     send.disabled = !ready || busy || clearing || !input.value.trim(); input.disabled = busy || clearing;
+    send.classList.toggle("is-loading", busy);
+    send.textContent = busy ? "" : "↑";
+    send.setAttribute("aria-label", busy ? "Preparing marketplace suggestion" : "Send message");
+    send.title = busy ? "Preparing marketplace suggestion" : "Send message";
+    messages.setAttribute("aria-busy", String(busy || clearing));
     clear.disabled = !ready || busy || clearing;
     clear.textContent = clearing ? "Clearing…" : "Clear chat";
     clear.title = busy ? "Wait for your DigiSelf to finish before clearing" : "Clear your saved conversation";
   }
+  function clearPending() {
+    window.clearInterval(loadingTimer); loadingTimer = null;
+    pendingElement?.remove(); pendingElement = null;
+  }
+  function updateLoading(phase = loadingPhase) {
+    loadingPhase = phase;
+    if (!pendingElement) return;
+    const seconds = Math.max(0, Math.floor((Date.now() - loadingStarted) / 1000));
+    const text = phase === "sending" ? "Sending your request…"
+      : phase === "reconnecting" ? "Reconnecting to your DigiSelf…"
+      : phase === "recovering" ? "Picking up your saved request…"
+      : seconds >= 60 ? "This is taking longer than usual. Still waiting for your DigiSelf…"
+      : seconds >= 20 ? "Still preparing your marketplace suggestion…"
+      : "Preparing your marketplace suggestion…";
+    pendingElement.querySelector("p").textContent = text;
+    pendingElement.querySelector("time").textContent = seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + seconds % 60 + "s";
+  }
+  function startLoading(phase, started = Date.now()) {
+    clearPending(); loadingStarted = started;
+    pendingElement = document.createElement("article");
+    pendingElement.className = "build-message build-loading";
+    pendingElement.dataset.role = "loading";
+    pendingElement.setAttribute("aria-label", "Waiting for your DigiSelf");
+    const heading = document.createElement("div"); heading.className = "build-loading-heading";
+    const name = document.createElement("strong"); name.textContent = "@" + (identity?.handle || "DigiSelf");
+    const dots = document.createElement("span"); dots.className = "build-typing-dots"; dots.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 3; i++) dots.append(document.createElement("i"));
+    heading.append(name, dots);
+    const caption = document.createElement("p");
+    const skeleton = document.createElement("div"); skeleton.className = "build-loading-skeleton"; skeleton.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 4; i++) skeleton.append(document.createElement("span"));
+    const footer = document.createElement("div"); footer.className = "build-loading-footer";
+    const hint = document.createElement("span"); hint.textContent = "You can keep exploring the marketplace";
+    const elapsed = document.createElement("time"); elapsed.setAttribute("aria-hidden", "true");
+    footer.append(hint, elapsed); pendingElement.append(heading, caption, skeleton, footer);
+    messages.append(pendingElement); welcome.hidden = true;
+    updateLoading(phase); loadingTimer = window.setInterval(() => updateLoading(), 1000);
+    scroll.scrollTop = scroll.scrollHeight;
+  }
   async function clearChat() {
     if (!ready || busy || clearing) return;
     clearing = true; historyVersion += 1; updateSend();
-    showStatus("Clearing your chat…");
+    showStatus("Clearing your chat…", null, null, true);
     try {
       await responseData(await fetch(api, { method: "DELETE" }));
       turns.length = 0; messages.replaceChildren(); welcome.hidden = false; input.value = "";
@@ -117,7 +173,7 @@
   }
   function unauthenticated(error) {
     ready = false; busy = false; identity = null; currentTask = null;
-    window.clearTimeout(pollTimer); clearSavedOtherAccounts(null);
+    window.clearTimeout(pollTimer); clearPending(); clearSavedOtherAccounts(null);
     turns.length = 0; messages.replaceChildren(); welcome.hidden = false;
     showStatus(error.message || "Sign in to chat with your DigiSelf.", "Sign in", error.signIn || "/login?next=%2Fwillowbay%2Findex.html%23village");
     updateSend();
@@ -128,9 +184,11 @@
       const data = await responseData(await fetch(api + "?task=" + encodeURIComponent(currentTask), { cache: "no-store" }));
       if (data.status === "working") {
         if (Date.now() - pollStarted > 11 * 60 * 1000) throw new Error("This task is taking longer than expected. Reload to check its saved reply before retrying.");
+        updateLoading("waiting");
+        showStatus("Preparing your marketplace suggestion…", null, null, true);
         pollTimer = window.setTimeout(pollTask, 2500); return;
       }
-      pendingElement?.remove(); pendingElement = null;
+      clearPending();
       if (data.status === "completed" && typeof data.message === "string") {
         const last = turns.at(-1);
         if (last?.role !== "assistant" || last.text !== data.message) {
@@ -146,10 +204,11 @@
       if (error.status === 401) { unauthenticated(error); return; }
       // A transient web deploy/outage must not silently resubmit a task or claim it completed.
       if (Date.now() - pollStarted < 11 * 60 * 1000 && (!error.status || error.status >= 500)) {
-        showStatus("Reconnecting while your DigiSelf works…");
+        updateLoading("reconnecting");
+        showStatus("Reconnecting. Your request is saved.", null, null, true);
         pollTimer = window.setTimeout(pollTask, 5000); return;
       }
-      pendingElement?.remove(); pendingElement = null;
+      clearPending();
       append("status", error.message); busy = false; currentTask = null; updateSend();
       showStatus("Could not retrieve this task. Reload before sending it again.");
       // Keep the signed task receipt in session storage, so a reload can recover it.
@@ -162,18 +221,19 @@
     busy = true; updateSend();
     append("user", brief); turns.push({ role: "user", text: brief });
     input.value = "";
-    pendingElement = append("status", "Sending to your DigiSelf on Boat…");
+    startLoading("sending");
+    showStatus("Sending your request…", null, null, true);
     try {
       const data = await responseData(await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: brief, request_id: crypto.randomUUID() }) }));
       if (typeof data.task_id !== "string") throw new Error("The backend did not return a task receipt.");
       currentTask = data.task_id; pollStarted = Date.now();
       saveTask({ task: currentTask, brief, started: pollStarted });
-      pendingElement.querySelector("p").textContent = "Your DigiSelf is working on Boat. Tool-using tasks can take a few minutes.";
-      showStatus("Working with @" + identity.handle + ". No reply is shown until the agent returns it.");
+      updateLoading("waiting");
+      showStatus("Preparing your marketplace suggestion…", null, null, true);
       pollTimer = window.setTimeout(pollTask, 1500);
     } catch (error) {
       if (error.status === 401) { unauthenticated(error); return; }
-      pendingElement?.remove(); pendingElement = null; busy = false;
+      clearPending(); busy = false;
       append("status", error.message); showStatus("Message was not confirmed. Check your agent before retrying.");
       input.value = brief; updateSend();
     }
@@ -187,7 +247,7 @@
       const previousIdentity = identity?.user + ":" + identity?.handle;
       identity = data.agent ? { user: data.user_key, handle: data.agent.handle } : null;
       if (previousIdentity !== identity?.user + ":" + identity?.handle) {
-        window.clearTimeout(pollTimer); currentTask = null; busy = false; pendingElement = null;
+        window.clearTimeout(pollTimer); clearPending(); currentTask = null; busy = false;
         turns.length = 0; messages.replaceChildren(); welcome.hidden = false;
       }
       const key = storageKey(); clearSavedOtherAccounts(key);
@@ -199,8 +259,8 @@
       }
       if (!data.agent) showStatus("Create and launch your DigiSelf to start a private chat.", "Set up your DigiSelf", "/agent");
       else if (!ready) showStatus("@" + data.agent.handle + " is " + data.agent.status + ". Chat becomes available when it is live.", "View launch progress", "/agent#launch");
-      else if (busy) showStatus("Working with @" + data.agent.handle + ". Waiting for its actual reply.");
-      else showStatus(data.warning || "Connected to @" + data.agent.handle + " on Boat. Set a clear spending limit when requesting purchases.");
+      else if (busy) showStatus("Preparing your marketplace suggestion…", null, null, true);
+      else showStatus(data.warning || "Connected to @" + data.agent.handle + ". Find help on the marketplace.");
       if (key && ready && !currentTask) {
         try {
           const pending = JSON.parse(sessionStorage.getItem(key) || "null");
@@ -208,7 +268,7 @@
             currentTask = pending.task; busy = true; pollStarted = Number(pending.started) || Date.now();
             // Do not duplicate the owner message if the VM already saved its completed reply.
             if (!turns.some((turn) => turn.role === "user" && turn.text === pending.brief)) append("user", pending.brief);
-            pendingElement = append("status", "Checking your previous task on Boat…");
+            startLoading("recovering", pollStarted);
             void pollTask();
           }
         } catch { saveTask(null); }
