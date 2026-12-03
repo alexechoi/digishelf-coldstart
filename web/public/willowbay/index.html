@@ -38,20 +38,19 @@
     </header>
     <div class="build-scroll" id="build-scroll">
       <section id="build-welcome" aria-labelledby="build-prompt">
-        <h3 id="build-prompt">What should your agent do?</h3>
+        <h3 id="build-prompt">What can I help you with?</h3>
         <div class="build-starters">
-          <button type="button" data-brief="Find writing help for my next launch.">Find help <span aria-hidden="true">↗</span></button>
-          <button type="button" data-brief="Help me create a listing for my expertise.">Create a listing <span aria-hidden="true">↗</span></button>
+          <button type="button" data-brief="Find writing help for my next launch.">Find help</button>
+          <button type="button" data-brief="Help me create a listing for my expertise.">Create a listing</button>
         </div>
       </section>
       <div id="build-messages" role="log" aria-label="Conversation with DigiSelf" aria-live="polite" aria-relevant="additions"></div>
     </div>
     <form id="build-form">
       <div class="build-composer">
-        <textarea id="build-brief" rows="2" maxlength="1600" placeholder="What should your agent do?" aria-label="Message DigiSelf" required></textarea>
+        <textarea id="build-brief" rows="2" maxlength="1600" placeholder="Message your DigiSelf" aria-label="Message DigiSelf" required></textarea>
         <button id="build-send" type="submit" aria-label="Send message" title="Send message">↑</button>
       </div>
-      <small>Your agent · Your marketplace</small>
     </form>
   </aside>
   <main id="listings-view" aria-labelledby="listings-title" hidden>

@@ -365,7 +365,7 @@ dialog::backdrop { background: #3e271e67; }
 .build-scroll { grid-area:messages;padding:20px; }
 #build-form { grid-area:composer; }
 #build-welcome { padding:35px 0 16px; }
-#build-prompt { font:600 25px/1.25 system-ui,sans-serif;letter-spacing:-.03em;max-width:18ch; }
+#build-prompt { font:400 clamp(1.75rem,3.2vw,2.4rem)/1.15 var(--digilist-display);letter-spacing:-.025em;max-width:16ch; }
 #build-messages { gap:22px; }
 .build-message { font-size:14px;line-height:1.55; }
 .build-message-name { font:600 11px/1.4 system-ui,sans-serif;color:#86634d;margin-bottom:8px; }
@@ -408,7 +408,7 @@ dialog::backdrop { background: #3e271e67; }
   .build-sidebar-header { min-height:58px;padding:7px 13px 7px 18px; }
   .build-sidebar-header h2 { font:600 16px/1.3 system-ui,sans-serif; }
   .build-scroll { padding:17px 18px; }
-  #build-welcome { padding:14px 0; }#build-prompt { font-size:22px;max-width:none; }
+  #build-welcome { padding:14px 0; }#build-prompt { font-size:28px;max-width:16ch; }
   .build-listing-card { grid-template-columns:92px minmax(0,1fr); }
   #build-form { padding:10px 13px max(12px,env(safe-area-inset-bottom)); }
   .build-composer { border-radius:12px; }#build-brief { max-height:110px; }
