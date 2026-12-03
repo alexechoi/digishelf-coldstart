@@ -1,31 +1,44 @@
-/* DigiListings live auctions, in the DigiList look (cream cards, Shrikhand titles, terracotta). */
-#live-auctions .digilist-section-bar { margin-bottom: 4px; }
+/* DigiListings live auctions: Cordelia's listing cards (listings.css), with the auction in a dialog. */
 #live-auctions-status { color: var(--muted); font-size: .85rem; }
 .la-intro { margin: 0 0 14px; color: var(--muted); max-width: 46rem; }
-.la-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px; }
-.la-card { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border: 1px solid #dfcbb5; border-radius: 16px; background: #fffaf1; box-shadow: 0 1px 3px #4023160d; }
-.la-card header { display: flex; justify-content: space-between; gap: 10px; font-size: .8rem; color: var(--muted); }
-.la-kind { text-transform: uppercase; letter-spacing: .06em; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.la-clock { font-variant-numeric: tabular-nums; font-weight: 650; color: #a14327; white-space: nowrap; }
-.la-card h3 { margin: 0; font: 400 1.25rem/1.2 var(--digilist-display); color: #322219; }
-.la-seller { margin: 0; font-size: .88rem; color: var(--muted); }
-.la-desc { margin: 0; font-size: .9rem; line-height: 1.45; color: #4a3a30; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.la-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 0; }
-.la-numbers div { padding: 7px 9px; border: 1px solid #eadac6; border-radius: 10px; background: #fffdf8; }
-.la-numbers dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.la-numbers dd { margin: 2px 0 0; font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
-.la-numbers dd small { display: block; font-weight: 500; font-size: .75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.la-numbers .la-hot { border-color: #a14327; background: #fbeee4; }
-.la-evidence, .la-history { font-size: .85rem; }
-.la-evidence summary, .la-history summary { cursor: pointer; color: #6b432f; font-weight: 600; }
+.la-intro a, .la-small a { color: #a14327; font-weight: 650; }
+.la-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.la-listing .listing-open { cursor: pointer; font: inherit; color: inherit; }
+.la-art { position: relative; display: block; }
+.la-art .la-clock { position: absolute; top: 10px; right: 10px; padding: 3px 9px; border-radius: 999px; background: #fffaf1eb; color: #a14327; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px #4023161f; }
+.la-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.la-listing .listing-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.la-avatar { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: #a14327; color: #fffaf1; font-size: 13px; font-weight: 700; flex: none; }
+.la-listing .listing-seller { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.la-listing .listing-price { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.la-listing .listing-price small { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+@media (max-width: 1100px) { .la-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .la-grid { grid-template-columns: 1fr; gap: 9px; }
+  .la-listing .listing-open { display: grid; grid-template-columns: 95px minmax(0, 1fr); }
+  .la-art .listing-art { height: 100%; aspect-ratio: auto; border-bottom: 0; border-right: 1px solid #c9c7ae; }
+  .la-art .la-clock { top: auto; bottom: 6px; right: 6px; font-size: 11px; }
+}
+/* Dialog */
+.la-by { color: var(--muted); font-size: 14px; margin-top: -8px; }
+.la-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; }
+.la-numbers div { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf5; }
+.la-numbers dt { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.la-numbers dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.la-numbers dd small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+.la-evidence { font-size: 14px; margin: 4px 0 10px; }
+.la-evidence summary { cursor: pointer; font-weight: 600; }
 .la-evidence ul { margin: 6px 0 0; padding-left: 18px; }
-.la-evidence li { margin: 3px 0; }
-.la-evidence a { color: #80331e; }
-.la-bids { list-style: none; margin: 6px 0 0; padding: 0; }
-.la-bids li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 5px 0; border-top: 1px solid #f0e3d3; }
+.la-bids { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; }
+.la-bids li { display: grid; grid-template-columns: 1fr auto; padding: 5px 0; border-top: 1px solid var(--line); }
 .la-bids li span { font-weight: 700; font-variant-numeric: tabular-nums; }
 .la-bids li small { grid-column: 1 / -1; color: var(--muted); }
 .la-muted { color: var(--muted); }
-.la-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 6px; }
-.la-actions button { flex: 1; padding: 8px 10px; border-radius: 999px; border: 1px solid #d8c3ad; background: #f3e9dc; color: #8a7466; font-weight: 650; cursor: not-allowed; }
-.la-intro a { color: #a14327; font-weight: 650; }
+.la-small { font-size: 13px; }
+.la-actions { display: flex; gap: 8px; margin-top: 14px; }
+.la-actions button { flex: 1; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: #efe9db; color: #8a7d70; font-weight: 650; cursor: not-allowed; }
+/* DigiListings shows only the live market: the sample sections are hidden (scripts still write into them). */
+#catalog section[aria-labelledby="digilist-directory-title"],
+#catalog section[aria-labelledby="digilist-prices-title"],
+#catalog #hire-listings,
+#catalog .digilist-stalls { display: none !important; }
