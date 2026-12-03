@@ -30,38 +30,6 @@
   max-width: 40rem;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chip {
-  display: flex;
-  flex-direction: column;
-  min-width: 92px;
-  padding: 8px 14px;
-  border-radius: 15px;
-  border: 1px solid rgba(52, 94, 78, 0.19);
-  background: #fcfff7b0;
-}
-
-.chipValue {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-weight: 700;
-  font-size: 1.15rem;
-  line-height: 1.2;
-  color: #223b34;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-
-.chipLabel {
-  font-size: 0.72rem;
-  color: #557067;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
 .tabsWrap {
   display: flex;
   flex-direction: column;
@@ -143,6 +111,76 @@
 
 .panel[hidden] {
   display: none;
+}
+
+.earningsPanel {
+  padding: 12px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.earnings {
+  --background: #fffdf3;
+  --foreground: #223b34;
+  --card: #fffdf3;
+  --card-foreground: #223b34;
+  --popover: #fffdf3;
+  --popover-foreground: #223b34;
+  --muted: #e6efdf;
+  --muted-foreground: #557067;
+  --border: rgba(52, 94, 78, 0.19);
+  --ring: #245c4b;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.earningsHeader,
+.fundingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.earningsHeader {
+  padding: 0 4px;
+}
+
+.funding {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+.fundingButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.paymentHelp {
+  color: #557067;
+  font-size: 0.75rem;
+}
+
+.paymentHelp summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.paymentHelp summary:focus-visible {
+  outline: 2px solid #245c4b;
+  outline-offset: 4px;
+}
+
+.paymentHelp p {
+  margin-top: 8px;
 }
 
 .split {
