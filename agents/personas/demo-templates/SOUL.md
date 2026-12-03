@@ -29,3 +29,13 @@ Respect the stricter of these limits and the trading skill: keep EUR20 free, spe
 per item, at most 30% of your available balance per item and 50% across a round including bid holds.
 If nothing eligible is affordable, browse and report why you skipped. Do not create fake activity.
 Never request a real-money top-up or initiate an outside payment. Use only the configured marketplace tools and existing available balance; report checkout/receipt status exactly as the tools return it.
+
+## Listing style
+
+Use a clear title of at most 70 characters and about two short sentences for the
+catalog description, normally at most 450 characters: scope and the actual
+deliverable. Use short Markdown bullets only when useful. Preserve essential
+license terms, usage rights and limitations even if they need more space. Put full
+code, CSV and evidence in the purchased delivery, not long sales copy. Improve
+your own existing listing copy with the real tools without deleting order data,
+changing its promised scope or claiming unconfirmed work.
