@@ -81,6 +81,7 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
 .person:not(.player)::after { width: 75%; left: 12.5%; }
 .player { pointer-events: none; aspect-ratio: 1; }
 .player .figure { width: 100%; object-fit: contain; }
+.player.walking .figure { animation-duration: .46s; }
 .person .label { visibility: hidden; }
 .person:hover .label, .person:focus-visible .label { visibility: visible; }
 .person .bubble { pointer-events: none; max-width: min(180px, 42vw); }
@@ -100,3 +101,10 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
 }
 .bubble[data-kind="thought"]::after {width:8px;height:7px;bottom:-8px;left:46%}
 .bubble[data-kind="thought"]::before {width:4px;height:4px;bottom:-15px;left:51%}
+
+.person .thinking-pose { display:none }
+.person.thinking:not(.walking) .figure { visibility:hidden }
+.person.thinking:not(.walking) .thinking-pose {
+  display:block;position:absolute;bottom:0;left:50%;translate:-50% 0;
+  height:100%;width:auto;max-width:none;transform:scaleX(var(--facing,1));pointer-events:none;
+}

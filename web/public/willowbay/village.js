@@ -7,6 +7,7 @@ const roads={
 };
 const station={scout:'books',scribe:'kiosk',wayfinder:'maps',editor:'print'};
 const starts={scout:'westBench',scribe:'books',wayfinder:'eastBench',editor:'rightFork',you:'gate'};
+const playerWalkSpeed=16;
 let aspect=1.5,paused=false,rate=1,pending=null,pair=null,nextTrade=1,tradeRound=0;
 const keys=new Set();
 new ResizeObserver(()=>{aspect=scene.clientWidth/Math.max(1,scene.clientHeight);}).observe(scene);
@@ -27,7 +28,7 @@ function paint(a){
 function makeActor(id){
  const player=id==='you',node=document.createElement('button');
  node.className='person'+(player?' player':'');node.dataset.person=id;
- node.innerHTML=(player?'<img class="figure" draggable="false" alt="" src="assets/you-sprite.webp">':'<span class="figure"></span>')+'<span class="label">'+nameOf(id)+'</span><span class="bubble" hidden></span>';
+ node.innerHTML=(player?'<img class="figure" draggable="false" alt="" src="assets/you-sprite.webp">':'<span class="figure"></span>')+'<img class="thinking-pose" alt="" draggable="false" src="assets/'+id+'-thinking.webp"><span class="label">'+nameOf(id)+'</span><span class="bubble" hidden></span>';
  if(!player){node.setAttribute('aria-label','Walk to '+nameOf(id)+' and talk');node.onclick=e=>{e.stopPropagation();approach(id);};}
  if(player){node.setAttribute('aria-label','Open your DigiSelf');node.onclick=e=>{e.stopPropagation();openDigiSelf();};}
  $('actors').append(node);
@@ -49,7 +50,7 @@ function walk(a,dt,speed,secondsLeft=null){
  if(secondsLeft!==null){
   let remaining=0,from=a.pos;
   for(const point of a.detour){remaining+=distance(from,point);from=point;}
-  speed=remaining/Math.max(dt,secondsLeft);
+  speed=Math.min(speed,remaining/Math.max(dt,secondsLeft));
  }
  let budget=speed*dt,total=0;
  while(a.detour.length&&budget>0){
@@ -82,6 +83,7 @@ function faceEachOther(a,b){
 function bubble(a,text,kind='speech'){
  a.listener=null;a.bubble.textContent=text;a.bubble.hidden=!text;
  a.bubble.dataset.kind=kind;
+ a.node.classList.toggle('thinking',Boolean(text)&&kind==='thought');
  if(text)a.bubble.setAttribute('aria-label',(kind==='thought'?'Thinking: ':'Speaking: ')+text);
  else a.bubble.removeAttribute('aria-label');
 }
@@ -129,7 +131,7 @@ function playerTick(dt){
  const a=actors.you;
  if(keys.size){let x=0,y=0;for(const k of keys){x+=directions[k][0];y+=directions[k][1];}
   travel(a,[a.pos[0]+x*3/aspect,a.pos[1]+y*3]);}
- if(walk(a,dt,50)){
+ if(walk(a,dt,playerWalkSpeed)){
   $('target').hidden=true;if(pending){const id=pending;if(!meetingReady(a,actors[id]))return;pending=null;halt(a);faceEachOther(a,actors[id]);conversation(id);announce('You met '+nameOf(id)+'.');}
  }
 }
