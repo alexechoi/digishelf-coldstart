@@ -163,7 +163,7 @@
         const receipt = document.createElement('details'), label = document.createElement('summary'), code = document.createElement('code'); label.textContent = 'Receipt';
         code.textContent = notice.bid.bid_id + (notice.bid.order_id ? '\n' + notice.bid.order_id : ''); receipt.append(label,code); receipt.open = Boolean(receiptWasOpen); feedback.append(receipt);
       }
-    } else feedback.textContent = '@' + bidder.handle + ' · ' + eur(bidder.balance_cents) + ' available · Minimum ' + eur(auction.min_next_bid_cents);
+    } else feedback.textContent = '@' + bidder.handle + ' · ' + eur(bidder.balance_cents) + ' available';
   }
   async function placeOwnerBid(item, amount) {
     if (bidInFlight || !bidder || bidderError) return;
