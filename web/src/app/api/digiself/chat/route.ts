@@ -1,0 +1,68 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { publicOrigin } from "@/lib/origin";
+import { ChatError, readChatInput, startChat, readChatJob, readChatHistory, type ChatOwner } from "@/lib/digiself-chat";
+
+const headers = { "Cache-Control": "private, no-store" };
+const signIn = "/login?next=%2Fwillowbay%2Findex.html%23village";
+function json(value: unknown, status = 200) { return NextResponse.json(value, { status, headers }); }
+async function context() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new ChatError("Sign in to chat with your DigiSelf.", 401);
+  const { data: agent, error } = await supabase.from("digiselves").select("handle,display_name,status,status_detail,boat_sandbox_id").eq("user_id", user.id).maybeSingle();
+  if (error) throw new ChatError("Could not load your DigiSelf. Try again.", 503);
+  const owner: ChatOwner | null = agent?.status === "live" && typeof agent.boat_sandbox_id === "string" && /^bx_[a-z0-9]+$/i.test(agent.boat_sandbox_id)
+    ? { userId: user.id, sandboxId: agent.boat_sandbox_id, handle: agent.handle } : null;
+  return { user, agent, owner };
+}
+function fail(error: unknown) {
+  if (error instanceof ChatError) return json({ error: error.message, ...(error.status === 401 ? { sign_in_url: signIn } : {}) }, error.status);
+  return json({ error: "Chat is temporarily unavailable. Try again in a moment." }, 503);
+}
+
+/** Readiness and private history are always the verified user's own row/VM, under RLS. */
+export async function GET(request: Request) {
+  try {
+    const { user, agent, owner } = await context();
+    const task = new URL(request.url).searchParams.get("task");
+    if (task) {
+      if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it first.", 409);
+      return json(await readChatJob(owner, task));
+    }
+    let turns = [];
+    let warning: string | null = null;
+    if (owner && process.env.BOAT_AGENTS_API_KEY) {
+      try { turns = await readChatHistory(owner); } catch { warning = "Your Boat VM is not reachable right now. You can try sending again later."; }
+    }
+    return json({ user_key: user.id, agent: agent ? { handle: agent.handle, name: agent.display_name, status: agent.status, detail: agent.status_detail } : null,
+      ready: Boolean(owner && process.env.BOAT_AGENTS_API_KEY), turns, warning, setup_url: "/agent" });
+  } catch (error) { return fail(error); }
+}
+
+/** Starts one bounded background turn; long work is polled so HTTP timeouts do not fake a result. */
+export async function POST(request: Request) {
+  try {
+    const origin = request.headers.get("origin");
+    if (!origin || origin !== publicOrigin(request.headers, request.url)) throw new ChatError("Use the chat on this site.", 403);
+    if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ChatError("Send JSON.", 415);
+    if (Number(request.headers.get("content-length")) > 16000) throw new ChatError("Message is too large.", 413);
+    const { owner } = await context();
+    if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it on Your DigiSelf first.", 409);
+    const reader = request.body?.getReader();
+    if (!reader) throw new ChatError("Send valid JSON.", 400);
+    const decoder = new TextDecoder();
+    let raw = "", bytes = 0;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > 16000) { await reader.cancel(); throw new ChatError("Message is too large.", 413); }
+      raw += decoder.decode(chunk.value, { stream: true });
+    }
+    raw += decoder.decode();
+    let value;
+    try { value = JSON.parse(raw); } catch { throw new ChatError("Send valid JSON.", 400); }
+    return json(await startChat(owner, readChatInput(value)), 202);
+  } catch (error) { return fail(error); }
+}
