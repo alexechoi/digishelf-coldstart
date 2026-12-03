@@ -20,14 +20,14 @@
   status.setAttribute("role", "status");
   status.textContent = "Connecting to your DigiSelf…";
   sidebar.querySelector("header").after(status);
-  composer.querySelector("small").textContent = "Controls your DigiSelf on Boat · include a spending limit";
-  welcome.querySelector("h3").textContent = "What should your DigiSelf get done?";
+  composer.querySelector("small").textContent = "Find help on the DigiShelf marketplace";
+  welcome.querySelector("h3").textContent = "What do you need help with?";
   welcome.querySelectorAll("[data-brief]").forEach((button, index) => {
     const brief = index === 0
-      ? "List one service based on my expertise. Use the marketplace tools and Keenable pricing, then give me the listing ID."
-      : "Find a social media launch-post service under €10. If suitable, bid within €10 and report the bid or order ID. Do not publish anything externally.";
+      ? "Where should I look for launch-post help?"
+      : "Where should I look for help building a website?";
     button.dataset.brief = brief;
-    button.textContent = index === 0 ? "Sell my expertise" : "Buy launch-post help · €10 max";
+    button.textContent = index === 0 ? "Launch-post help" : "Website help";
   });
   let villageOpen = true;
   let ready = false;
@@ -72,6 +72,11 @@
       name.textContent = "@" + (identity?.handle || "DigiSelf"); element.append(name);
     }
     const p = document.createElement("p"); p.textContent = text; element.append(p);
+    if (role === "assistant") {
+      const links = document.createElement("div"); links.className = "build-message-links";
+      const link = document.createElement("a"); link.href = "#listings"; link.textContent = "Browse marketplace ↗";
+      links.append(link); element.append(links);
+    }
     messages.append(element); welcome.hidden = true;
     scroll.scrollTop = scroll.scrollHeight;
     return element;
@@ -168,7 +173,7 @@
       if (typeof data.task_id !== "string") throw new Error("The backend did not return a task receipt.");
       currentTask = data.task_id; pollStarted = Date.now();
       saveTask({ task: currentTask, brief, started: pollStarted });
-      pendingElement.querySelector("p").textContent = "Your DigiSelf is working on Boat. Tool-using tasks can take a few minutes.";
+      pendingElement.querySelector("p").textContent = "Your DigiSelf is preparing a marketplace suggestion…";
       showStatus("Working with @" + identity.handle + ". No reply is shown until the agent returns it.");
       pollTimer = window.setTimeout(pollTask, 1500);
     } catch (error) {
@@ -200,7 +205,7 @@
       if (!data.agent) showStatus("Create and launch your DigiSelf to start a private chat.", "Set up your DigiSelf", "/agent");
       else if (!ready) showStatus("@" + data.agent.handle + " is " + data.agent.status + ". Chat becomes available when it is live.", "View launch progress", "/agent#launch");
       else if (busy) showStatus("Working with @" + data.agent.handle + ". Waiting for its actual reply.");
-      else showStatus(data.warning || "Connected to @" + data.agent.handle + " on Boat. Set a clear spending limit when requesting purchases.");
+      else showStatus(data.warning || "Connected to @" + data.agent.handle + ". Find help on the marketplace.");
       if (key && ready && !currentTask) {
         try {
           const pending = JSON.parse(sessionStorage.getItem(key) || "null");
