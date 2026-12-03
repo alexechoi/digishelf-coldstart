@@ -43,6 +43,8 @@
 .listing-artwork.is-pending>img { opacity:0; }
 .artwork-skeleton { position:absolute;inset:0;background:linear-gradient(100deg,#e1e3d3 20%,#f5f6ea 45%,#e1e3d3 70%);background-size:220% 100%;animation:la-shimmer 1.5s linear infinite; }
 .listing-artwork.is-unavailable { display:grid;place-items:center;min-height:110px;color:#777b65;font-size:12px;padding:12px;box-sizing:border-box; }
+.artwork-retry { border:1px solid #bac8ad;border-radius:7px;background:#fffdf2;color:#36593e;padding:8px 14px;min-height:40px;font:600 12px system-ui;cursor:pointer; }
+.artwork-retry:focus-visible { outline:2px solid #a56a24;outline-offset:3px; }
 .la-detail-image>.listing-artwork { min-height:380px; }
 .la-full-description>[data-listing-description] { margin:0 0 15px; }
 .purchased-markdown { max-height:420px;overflow:auto; }
