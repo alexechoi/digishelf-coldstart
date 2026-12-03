@@ -57,6 +57,15 @@ test('private history can contain only user and assistant text', async () => {
   assert.deepEqual(JSON.parse(JSON.stringify(result)),[{role:'user',text:'Hi'},{role:'assistant',text:'Hello'}]);
 });
 
+test('only known assistant preview views survive result and history projection', async () => {
+  response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Approved',view:'social_post'})};
+  assert.equal((await chat.readChatJob(owner,chat.signJob(owner,'12345'))).view,'social_post');
+  response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Text',view:'<script>bad</script>'})};
+  assert.equal((await chat.readChatJob(owner,chat.signJob(owner,'12345'))).view,undefined);
+  response={exitCode:0,stdout:JSON.stringify({turns:[{role:'assistant',text:'Approved',view:'social_post'},{role:'user',text:'Hi',view:'social_post'},{role:'assistant',text:'Unknown',view:'html'}]})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatHistory(owner))),[{role:'assistant',text:'Approved',view:'social_post'},{role:'user',text:'Hi'},{role:'assistant',text:'Unknown'}]);
+});
+
 test('route verifies auth, uses own RLS row, rejects CSRF and client identity selection', async () => {
   let user=null, agent=null, eqValue=null;
   const query={ select(){return query;},eq(key,value){assert.equal(key,'user_id');eqValue=value;return query;},async maybeSingle(){return {data:agent,error:null};} };

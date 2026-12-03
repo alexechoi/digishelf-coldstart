@@ -68,3 +68,21 @@ test('marketplace suggestions preserve request replay receipts and private histo
   assert.equal(fs.readFileSync(path.join(root, 'web-chat-history.json'), 'utf8'), history);
   assert.equal(fs.statSync(path.join(root, 'web-chat-history.json')).mode & 0o777, 0o600);
 });
+
+test('only an explicit approval after an offering reveals the post and persists the view', (t) => {
+  const { root, run } = fixture(t);
+  let serial = 0;
+  const send = (message) => run(message, `00000000-0000-4000-8000-${String(++serial).padStart(12, '0')}`);
+  assert.equal(send('I approve this example. Show me the post.').view, 'social_offering');
+  for (const message of ['Do not approve.', 'I do not approve this example. Show me the post.', 'Maybe later.']) {
+    assert.equal(send(message).view, 'social_offering');
+  }
+  const approved = send('I approve this example. Show me the post.');
+  assert.equal(approved.view, 'social_post');
+  assert.match(approved.message, /existing hackathon post/);
+  const history = JSON.parse(fs.readFileSync(path.join(root, 'web-chat-history.json'), 'utf8'));
+  assert.equal(history.at(-1).view, 'social_post');
+  assert.deepEqual(run('I approve this example. Show me the post.', `00000000-0000-4000-8000-${String(serial).padStart(12, '0')}`), approved);
+  fs.writeFileSync(path.join(root, 'web-chat-history.json'), '[]');
+  assert.equal(send('yes').view, 'social_offering');
+});

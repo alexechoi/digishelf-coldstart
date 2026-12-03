@@ -42,6 +42,7 @@
   let loadingPhase = "sending";
   let currentTask = null;
   let pollStarted = 0;
+  let nextSendAt = 0;
   const turns = [];
   // Earlier versions stored canned replies under this key; never restore those as agent replies.
   try { sessionStorage.removeItem("willowbay-build-chat"); } catch { /* Storage is optional. */ }
@@ -66,7 +67,7 @@
       status.append(document.createTextNode(" "), link);
     }
   }
-  function append(role, text) {
+  function append(role, text, view) {
     const element = document.createElement("article");
     element.className = "build-message";
     element.dataset.role = role;
@@ -77,7 +78,9 @@
     }
     const p = document.createElement("p"); p.textContent = text; element.append(p);
     if (role === "assistant") {
-      const card = window.demoSocial?.createCard();
+      const card = view === "social_post"
+        ? window.demoSocial?.createPostPreview()
+        : window.demoSocial?.createChatOffering();
       if (card) element.append(card);
       else {
         const link = document.createElement("a"); link.href = "#listings/demo/social-post"; link.textContent = "View social-media offering ↗";
@@ -98,6 +101,9 @@
     clear.disabled = !ready || busy || clearing;
     clear.textContent = clearing ? "Clearing…" : "Clear chat";
     clear.title = busy ? "Wait for your DigiSelf to finish before clearing" : "Clear your saved conversation";
+    messages.querySelectorAll("[data-chat-approve]").forEach((button) => {
+      button.disabled = !ready || busy || clearing;
+    });
   }
   function clearPending() {
     window.clearInterval(loadingTimer); loadingTimer = null;
@@ -192,7 +198,7 @@
       if (data.status === "completed" && typeof data.message === "string") {
         const last = turns.at(-1);
         if (last?.role !== "assistant" || last.text !== data.message) {
-          append("assistant", data.message); turns.push({ role: "assistant", text: data.message });
+          append("assistant", data.message, data.view); turns.push({ role: "assistant", text: data.message, view: data.view });
         }
         showStatus("Connected to @" + identity.handle + " on Boat.");
       } else {
@@ -224,6 +230,10 @@
     startLoading("sending");
     showStatus("Sending your request…", null, null, true);
     try {
+      // Approval can follow a fast reply before the server's five-second cooldown.
+      const delay = nextSendAt - Date.now();
+      if (delay > 0) await new Promise((resolve) => window.setTimeout(resolve, delay));
+      nextSendAt = Date.now() + 5100;
       const data = await responseData(await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: brief, request_id: crypto.randomUUID() }) }));
       if (typeof data.task_id !== "string") throw new Error("The backend did not return a task receipt.");
       currentTask = data.task_id; pollStarted = Date.now();
@@ -254,7 +264,7 @@
       ready = Boolean(data.ready);
       if (Array.isArray(data.turns) && !busy) {
         messages.replaceChildren(); turns.length = 0;
-        data.turns.filter((turn) => turn && ["user", "assistant"].includes(turn.role) && typeof turn.text === "string").forEach((turn) => { turns.push(turn); append(turn.role, turn.text); });
+        data.turns.filter((turn) => turn && ["user", "assistant"].includes(turn.role) && typeof turn.text === "string").forEach((turn) => { turns.push(turn); append(turn.role, turn.text, turn.view); });
         welcome.hidden = turns.length > 0;
       }
       if (!data.agent) showStatus("Create and launch your DigiSelf to start a private chat.", "Set up your DigiSelf", "/agent");
@@ -282,6 +292,9 @@
   }
 
   clear.addEventListener("click", () => { void clearChat(); });
+  messages.addEventListener("click", (event) => {
+    if (event.target.closest("[data-chat-approve]")) void sendBrief("I approve this example. Show me the post.");
+  });
   composer.addEventListener("submit", (event) => { event.preventDefault(); void sendBrief(input.value); });
   input.addEventListener("input", updateSend);
   input.addEventListener("keydown", (event) => {

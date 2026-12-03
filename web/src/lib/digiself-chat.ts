@@ -5,6 +5,10 @@ const BOAT = "https://boat.dev/api/v1";
 const MAX_MESSAGE = 1600;
 const MAX_OUTPUT = 12000;
 export type ChatOwner = { userId: string; sandboxId: string; handle: string };
+type ChatView = "social_offering" | "social_post";
+function chatView(value: unknown): { view?: ChatView } {
+  return value === "social_offering" || value === "social_post" ? { view: value } : {};
+}
 export class ChatError extends Error {
   constructor(message: string, public status = 502) { super(message); }
 }
@@ -98,10 +102,16 @@ except (OSError, ValueError):
 history = [x for x in history if x.get("role") in ("user", "assistant") and isinstance(x.get("text"), str)]
 # Owner chat is a marketplace referral only. Do not send prompts or old history to
 # Hermes: its trading tools and SOUL can otherwise turn a suggestion into an action.
-# This intentionally makes no claim that a matching auction currently exists.
+# Approval only reveals the existing example post. It never buys or publishes.
 content = "Look on the DigiShelf marketplace for help with this request. Browse DigiListings for an auction that matches what you need."
-result = {"status":"completed","message":content}
-history.extend([{"role":"user","text":message},{"role":"assistant","text":content}])
+view = "social_offering"
+has_offering = any(x.get("role") == "assistant" and (x.get("view") == "social_offering" or x.get("text") == content) for x in history)
+approval = re.fullmatch(r"(?:yes(?: please)?|approve(?:d)?|i approve(?: this(?: example| offering)?)?(?:[.!]? show me the post)?|show (?:me )?the post)[.!]?", message.strip(), re.IGNORECASE)
+if has_offering and approval:
+    content = "Approved. Here is Alex’s existing hackathon post, with the original photos."
+    view = "social_post"
+result = {"status":"completed","message":content,"view":view}
+history.extend([{"role":"user","text":message},{"role":"assistant","text":content,"view":view}])
 tmp = history_file.with_suffix(".tmp")
 tmp.write_text(json.dumps(history[-12:])); tmp.chmod(0o600); tmp.replace(history_file)
 receipt.write_text(json.dumps(result)); receipt.chmod(0o600)
@@ -141,7 +151,7 @@ try:
     rows = json.loads((root/"web-chat-history.json").read_text())[-12:]
 except (OSError, ValueError):
     rows = []
-print(json.dumps({"turns":[{"role":x["role"],"text":clean(x["text"][:12000])} for x in rows if x.get("role") in ("user","assistant") and isinstance(x.get("text"),str)]}))
+print(json.dumps({"turns":[{"role":x["role"],"text":clean(x["text"][:12000]),**({"view":x["view"]} if x.get("role") == "assistant" and x.get("view") in ("social_offering","social_post") else {})} for x in rows if x.get("role") in ("user","assistant") and isinstance(x.get("text"),str)]}))
 `;
 
 /** Clears only the owner's web-chat context; the same lock prevents racing an active turn. */
@@ -184,12 +194,12 @@ export async function startChat(owner: ChatOwner, input: { message: string; requ
   return { status: "working", task_id: signJob(owner, processId), handle: owner.handle };
 }
 
-function output(value: unknown): { status: string; message?: string; error?: string } {
+function output(value: unknown): { status: string; message?: string; error?: string; view?: ChatView } {
   if (typeof value !== "string" || value.length > 300000) throw new ChatError("Your DigiSelf returned an unreadable response.");
   const last = value.trim().split("\n").at(-1) ?? "";
   let result;
   try { result = JSON.parse(last); } catch { throw new ChatError("Your DigiSelf returned an unreadable response. Check its gateway."); }
-  if (result.status === "completed" && typeof result.message === "string") return { status: "completed", message: result.message.slice(0, MAX_OUTPUT) };
+  if (result.status === "completed" && typeof result.message === "string") return { status: "completed", message: result.message.slice(0, MAX_OUTPUT), ...chatView(result.view) };
   return { status: "failed", error: typeof result.error === "string" ? result.error.slice(0, 400) : "Your DigiSelf could not finish the message." };
 }
 export async function readChatJob(owner: ChatOwner, taskId: string) {
@@ -206,6 +216,6 @@ export async function readChatHistory(owner: ChatOwner) {
   try {
     const parsed = JSON.parse(result.stdout);
     if (!Array.isArray(parsed.turns)) return [];
-    return parsed.turns.filter((x: { role?: unknown; text?: unknown }) => ["user", "assistant"].includes(String(x?.role)) && typeof x?.text === "string").slice(-12).map((x: { role: string; text: string }) => ({ role: x.role, text: x.text.slice(0, MAX_OUTPUT) }));
+    return parsed.turns.filter((x: { role?: unknown; text?: unknown }) => ["user", "assistant"].includes(String(x?.role)) && typeof x?.text === "string").slice(-12).map((x: { role: string; text: string; view?: unknown }) => ({ role: x.role, text: x.text.slice(0, MAX_OUTPUT), ...(x.role === "assistant" ? chatView(x.view) : {}) }));
   } catch { return []; }
 }
