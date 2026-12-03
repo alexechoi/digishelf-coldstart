@@ -95,7 +95,8 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
 /* A trail of two little inked circles marks a character's private thoughts. */
 .person .bubble[data-kind="thought"] {
   bottom:calc(100% + 15px);border-radius:24px;
-  background:#fff8df;font-style:italic;font-weight:550;padding:8px 14px;
+  background:#fff8df;font-style:normal;font-weight:550;padding:6px 10px;
+  max-width:min(160px,35vw);font-size:clamp(12px,.9vw,14px);line-height:1.2;
 }
 .bubble[data-kind="thought"]::before,.bubble[data-kind="thought"]::after {
   content:'';position:absolute;transform:none;border:1.5px solid #546c57;
