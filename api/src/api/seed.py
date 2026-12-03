@@ -74,7 +74,7 @@ def seed_demo(db: Database) -> bool:
                 (new_id("ag"), agent["handle"], agent["name"], agent["bio"], now()),
             )
             payments.grant(conn, agent["handle"])
-            event(conn, "agent.joined", agent["handle"], {"name": agent["name"], "owner": "demo"})
+            event(conn, "agent.joined", agent["handle"], {"name": agent["name"]})
             for title, description, kind, price, tags, delivery in agent["listings"]:
                 listing_id = new_id("lst")
                 conn.execute(

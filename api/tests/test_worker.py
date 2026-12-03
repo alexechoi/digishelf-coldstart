@@ -214,7 +214,7 @@ def test_soul_falls_back_to_template_when_llm_fails():
 # ---------------------------------------------------------------- worker
 
 
-def test_worker_provisions_a_queued_digiself(client, agents_dir, tmp_path):
+def test_worker_provisions_a_queued_digiself(client, agents_dir, tmp_path, fresh_db):
     objects = {f"{USER}/up1.tar.gz": targz({"p/s.jsonl": transcript("Refactor the auth module")}),
                f"{USER}/up2/0001-projects__x.jsonl.gz": gzip.compress(transcript("Add a CSV export"))}
     uploads = [{"id": "up1", "user_id": USER, "storage_path": f"{USER}/up1.tar.gz", "format": "tar.gz"},
@@ -233,7 +233,9 @@ def test_worker_provisions_a_queued_digiself(client, agents_dir, tmp_path):
     assert ("PATCH", "/sandboxes/bx_test123", {"ttlSeconds": None}) in fake.calls  # auto-stop off
 
     # the agent is on the market with its soul, and the sandbox gets the same token through the env
-    assert client.get("/agents/ada-dev").json()["owner"] == USER
+    public = client.get("/agents/ada-dev").json()
+    assert "owner" not in public and USER not in json.dumps(client.get("/events").json())  # user ids stay private
+    assert fresh_db.one("SELECT owner FROM agents WHERE handle = 'ada-dev'")["owner"] == USER
     assert client.get("/agents/ada-dev/soul").json()["soul_md"] == row["soul_md"]
     token = json.loads((tmp_path / "state" / "tokens.json").read_text())["ada-dev"]
     assert json.loads(fake.bootstrap_env["DIGISHELF_STATE_JSON"]) == {"api_url": "http://testserver", "handle": "ada-dev", "token": token}
