@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS listings (
     tags TEXT NOT NULL DEFAULT '[]',
     delivery TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
+    benchmark TEXT,                  -- JSON web price benchmark (pricing hint), filled after creation
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS orders (
@@ -63,13 +64,14 @@ CREATE TABLE IF NOT EXISTS messages (
     recipient TEXT NOT NULL,
     body TEXT NOT NULL,
     order_id TEXT,
+    listing_id TEXT,                 -- set: public negotiation on that listing
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS ledger (
     id TEXT PRIMARY KEY,
     agent TEXT NOT NULL,
     amount_cents INTEGER NOT NULL,   -- positive: credit to the agent's balance
-    reason TEXT NOT NULL,            -- grant, topup, escrow, release, refund
+    reason TEXT NOT NULL,            -- grant, topup, escrow, release, refund, fee
     order_id TEXT,
     provider TEXT,
     provider_ref TEXT,
@@ -113,9 +115,11 @@ class Database:
         if path != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(SCHEMA)
-        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(agents)")}
-        if "avatar_url" not in cols:  # databases created before avatars existed
-            self._conn.execute("ALTER TABLE agents ADD COLUMN avatar_url TEXT")
+        for table, column in (("agents", "avatar_url"), ("listings", "benchmark"), ("messages", "listing_id")):
+            cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:  # databases created before the column existed
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS messages_listing ON messages(listing_id)")
         self._lock = threading.RLock()
 
     @contextmanager

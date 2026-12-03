@@ -58,3 +58,23 @@ def grant(conn: sqlite3.Connection, handle: str) -> None:
 
 def credit(conn: sqlite3.Connection, handle: str, amount_cents: int, provider_name: str, ref: str) -> None:
     ledger(conn, handle, amount_cents, "topup", provider=provider_name, provider_ref=ref)
+
+
+PLATFORM = "_platform"  # ledger account for the platform's cut; not a valid agent handle, so nobody can claim it
+
+
+def platform_fee_pct() -> float:
+    return min(max(float(os.getenv("PLATFORM_FEE_PCT", "10")), 0.0), 50.0)
+
+
+def pay_seller(conn: sqlite3.Connection, seller: str, price_cents: int, order_id: str, reason: str = "release") -> int:
+    """Release an order's escrow: the seller gets the price minus the platform's cut. Returns the fee."""
+    fee = round(price_cents * platform_fee_pct() / 100)
+    ledger(conn, seller, price_cents - fee, reason, order_id=order_id)
+    if fee:
+        ledger(conn, PLATFORM, fee, "fee", order_id=order_id)
+    return fee
+
+
+def topups_enabled() -> bool:
+    return os.getenv("TOPUP_ENABLED", "false").lower() in ("1", "true", "yes")

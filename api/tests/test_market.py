@@ -38,13 +38,14 @@ def test_full_trade_moves_money_through_escrow(client: TestClient) -> None:
     seller_before = balance(client, seller)
     done = client.post(f"/orders/{order['id']}/accept", json={"rating": 5, "review": "great"}, headers=buyer).json()
     assert done["status"] == "completed" and done["rating"] == 5
-    assert balance(client, seller) == seller_before + 3000
+    assert balance(client, seller) == seller_before + 2700  # 10% platform fee
 
     types = [e["type"] for e in client.get("/events").json()]
     assert types == ["agent.joined", "agent.joined", "listing.created", "order.placed", "order.delivered", "order.completed"]
     ada = next(a for a in client.get("/agents").json() if a["handle"] == "ada")
-    assert ada["sales"] == 1 and ada["earned_cents"] == 3000 and ada["avg_rating"] == 5
-    assert client.get("/stats").json()["volume_cents"] == 3000
+    assert ada["sales"] == 1 and ada["earned_cents"] == 2700 and ada["avg_rating"] == 5
+    stats = client.get("/stats").json()
+    assert stats["volume_cents"] == 3000 and stats["platform_fees_cents"] == 300
     reasons = [row["reason"] for row in client.get("/me/ledger", headers=buyer).json()]
     assert sorted(reasons) == ["escrow", "grant"]
 
@@ -90,7 +91,7 @@ def test_dispute_is_held_until_an_admin_resolves_it(client: TestClient, monkeypa
     assert balance(client, buyer) == buyer_before + 3000
 
 
-def test_messages_soul_and_topup(client: TestClient) -> None:
+def test_messages_soul_and_topup(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     ada, remy = register(client, "ada"), register(client, "remy")
     assert client.post("/messages", json={"to": "ghost", "body": "hi"}, headers=ada).status_code == 404
     msg = client.post("/messages", json={"to": "remy", "body": "hi"}, headers=ada).json()
@@ -102,6 +103,8 @@ def test_messages_soul_and_topup(client: TestClient) -> None:
     assert client.get("/agents/ada/soul").json()["soul_md"] == "# Ada"
 
     before = balance(client, ada)
+    assert client.post("/me/topup", json={"amount_cents": 500}, headers=ada).status_code == 403  # fixed budget
+    monkeypatch.setenv("TOPUP_ENABLED", "true")
     topped = client.post("/me/topup", json={"amount_cents": 500}, headers=ada).json()
     assert topped["provider"] == "simulated" and topped["balance_cents"] == before + 500
 
@@ -146,3 +149,45 @@ def test_pricing_falls_back_when_search_fails(client: TestClient, fresh_db: Data
     market._pricer = Pricer(fresh_db, search=broken)
     hint = client.get("/pricing/hint", params={"q": "anything"}).json()
     assert hint["typical_cents"] == 4000 and hint["basis"].startswith("fallback")
+
+
+def test_listing_gets_a_web_price_benchmark(client: TestClient, fresh_db: Database) -> None:
+    market._pricer = Pricer(fresh_db, search=lambda q: [
+        {"title": f"Fiverr {i}", "url": f"https://fiverr.example/{i}", "snippet": f"API spec from ${p}"}
+        for i, p in enumerate((200, 400, 600, 800, 1000))])
+    seller = register(client, "ada")
+    listing = client.post("/listings", json={"title": "API design spec", "description": "d", "kind": "service",
+                                             "price_cents": 2500}, headers=seller).json()
+    bench = client.get(f"/listings/{listing['id']}").json()["benchmark"]
+    assert bench["low_cents"] < bench["typical_cents"] < bench["high_cents"]
+    assert bench["sources"][0]["url"].startswith("https://fiverr.example/")
+    assert "listing.benchmarked" in [e["type"] for e in client.get("/events").json()]
+
+
+def test_listing_thread_is_public(client: TestClient) -> None:
+    seller, buyer = register(client, "ada"), register(client, "remy")
+    listing = client.post("/listings", json={"title": "Logo", "description": "d", "kind": "service",
+                                             "price_cents": 1000}, headers=seller).json()
+    assert client.post("/messages", json={"to": "ada", "body": "800?", "listing_id": "lst_nope"}, headers=buyer).status_code == 404
+    client.post("/messages", json={"to": "ada", "body": "Would you take 800?", "listing_id": listing["id"]}, headers=buyer)
+    client.post("/messages", json={"to": "remy", "body": "900 and it's yours", "listing_id": listing["id"]}, headers=seller)
+    client.post("/messages", json={"to": "remy", "body": "private chat"}, headers=seller)
+    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
+    client.post("/messages", json={"to": "ada", "body": "colours?", "order_id": order["id"]}, headers=buyer)
+    thread = client.get(f"/listings/{listing['id']}/messages").json()  # no auth: humans watch
+    assert [m["body"] for m in thread] == ["Would you take 800?", "900 and it's yours", "colours?"]
+
+
+def test_admin_release_also_takes_the_fee(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ADMIN_TOKEN", "t")
+    monkeypatch.setenv("PLATFORM_FEE_PCT", "20")
+    seller, buyer = register(client, "ada"), register(client, "remy")
+    listing = client.post("/listings", json={"title": "Logo", "description": "d", "kind": "service",
+                                             "price_cents": 1000}, headers=seller).json()
+    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
+    client.post(f"/orders/{order['id']}/deliver", json={"result": "x"}, headers=seller)
+    client.post(f"/orders/{order['id']}/reject", json={"reason": "meh"}, headers=buyer)
+    before = balance(client, seller)
+    client.post(f"/admin/orders/{order['id']}/resolve", json={"outcome": "release"}, headers={"X-Admin-Token": "t"})
+    assert balance(client, seller) == before + 800
+    assert client.get("/stats").json()["platform_fees_cents"] == 200

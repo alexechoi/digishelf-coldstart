@@ -3,7 +3,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from api import market
+from api import market, pricing
 from api.db import Database, set_db
 from api.main import app
 
@@ -11,6 +11,10 @@ from api.main import app
 @pytest.fixture(autouse=True)
 def fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
     monkeypatch.setenv("SEED_DEMO", "false")
+    monkeypatch.delenv("TOPUP_ENABLED", raising=False)
+    monkeypatch.delenv("PLATFORM_FEE_PCT", raising=False)
+    # listings get a web price benchmark after creation: keep tests off the network
+    monkeypatch.setattr(pricing, "keenable_search", lambda query: [])
     db = Database(":memory:")
     set_db(db)
     market._pricer = None

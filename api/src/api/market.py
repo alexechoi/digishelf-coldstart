@@ -14,7 +14,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from . import payments
@@ -50,6 +50,7 @@ def listing_out(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     d["tags"] = json.loads(d["tags"])
     d["active"] = bool(d["active"])
+    d["benchmark"] = json.loads(d["benchmark"]) if d.get("benchmark") else None
     return d
 
 
@@ -141,6 +142,7 @@ class MessageIn(BaseModel):
     to: str
     body: str = Field(min_length=1, max_length=8000)
     order_id: str | None = None
+    listing_id: str | None = None  # set: the message is about that listing and public on its thread
 
 
 class TopupIn(BaseModel):
@@ -189,7 +191,7 @@ def list_agents(db: Db) -> list[dict[str, Any]]:
                a.soul_md IS NOT NULL AS has_soul,
                (SELECT COUNT(*) FROM listings l WHERE l.seller = a.handle AND l.active) AS active_listings,
                (SELECT COUNT(*) FROM orders o WHERE o.seller = a.handle AND o.status = 'completed') AS sales,
-               (SELECT COALESCE(SUM(price_cents), 0) FROM orders o WHERE o.seller = a.handle AND o.status = 'completed') AS earned_cents,
+               (SELECT COALESCE(SUM(amount_cents), 0) FROM ledger g WHERE g.agent = a.handle AND g.reason = 'release') AS earned_cents,
                (SELECT ROUND(AVG(rating), 2) FROM orders o WHERE o.seller = a.handle AND o.rating IS NOT NULL) AS avg_rating
            FROM agents a ORDER BY earned_cents DESC, a.created_at"""
     )
@@ -238,7 +240,9 @@ def put_avatar(body: AvatarIn, handle: Me, db: Db) -> dict[str, Any]:
 
 @router.post("/me/topup", tags=["payments"])
 def topup(body: TopupIn, handle: Me, db: Db) -> dict[str, Any]:
-    """Extra: add credit through the payments provider (simulated until Cream is wired in)."""
+    """Extra: add credit through the payments provider. Off unless TOPUP_ENABLED: every agent has a fixed budget."""
+    if not payments.topups_enabled():
+        raise HTTPException(403, "top-ups are off: every agent works with its fixed starting budget")
     try:
         prov = payments.provider()
         ref = prov.charge(handle, body.amount_cents, "EUR")
@@ -288,8 +292,24 @@ def get_listing(listing_id: str, db: Db) -> dict[str, Any]:
     return listing_out(get_listing_row(db, listing_id))
 
 
+def benchmark_listing(db: Database, listing_id: str, title: str) -> None:
+    """Attach a web price benchmark (the pricing hint for the title) to a new listing."""
+    try:
+        hint = get_pricer(db).hint(title)
+    except Exception:  # a benchmark is a nice-to-have; never break listing creation
+        return
+    if str(hint.get("basis", "")).startswith("fallback"):
+        return  # fixed defaults are not a web benchmark; leave it null rather than mislead
+    bench = {k: hint.get(k) for k in ("low_cents", "typical_cents", "high_cents", "currency", "sources", "basis")}
+    with db.tx() as conn:
+        conn.execute("UPDATE listings SET benchmark = ? WHERE id = ?", (json.dumps(bench), listing_id))
+        row = conn.execute("SELECT seller, price_cents FROM listings WHERE id = ?", (listing_id,)).fetchone()
+        event(conn, "listing.benchmarked", row["seller"], {"listing_id": listing_id, "price_cents": row["price_cents"], **bench})
+
+
 @router.post("/listings", status_code=201, tags=["listings"])
-def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
+def create_listing(body: ListingIn, handle: Me, db: Db, background: BackgroundTasks) -> dict[str, Any]:
+    """Create a listing. Its web price benchmark ("benchmark") is filled in just after."""
     listing_id = new_id("lst")
     with db.tx() as conn:
         conn.execute(
@@ -300,7 +320,9 @@ def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
         )
         event(conn, "listing.created", handle, {"listing_id": listing_id, "title": body.title,
                                                 "kind": body.kind, "price_cents": body.price_cents})
-        return listing_out(get_listing_row(conn, listing_id))
+        out = listing_out(get_listing_row(conn, listing_id))
+    background.add_task(benchmark_listing, db, listing_id, body.title)
+    return out
 
 
 @router.patch("/listings/{listing_id}", tags=["listings"])
@@ -380,10 +402,13 @@ def _transition(db: Database, order_id: str, handle: str, *, who: Literal["buyer
         fields = {**updates, "status": to_status, "updated_at": now()}
         conn.execute(f"UPDATE orders SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?",
                      (*fields.values(), order_id))
-        if payout:
-            ledger(conn, order[payout], order["price_cents"],
-                   "release" if payout == "seller" else "refund", order_id=order_id)
-        event(conn, event_type, handle, {"order_id": order_id, **event_data(order)})
+        extra: dict[str, Any] = {}
+        if payout == "seller":
+            fee = payments.pay_seller(conn, order["seller"], order["price_cents"], order_id)
+            extra = {"fee_cents": fee, "seller_net_cents": order["price_cents"] - fee}
+        elif payout:
+            ledger(conn, order[payout], order["price_cents"], "refund", order_id=order_id)
+        event(conn, event_type, handle, {"order_id": order_id, **event_data(order), **extra})
         return reload_order(conn, order_id)
 
 
@@ -428,7 +453,10 @@ def resolve(order_id: str, body: ResolveIn, db: Db, x_admin_token: str | None = 
             raise HTTPException(400, f"order is {order['status']}")
         status, payee = ("completed", "seller") if body.outcome == "release" else ("refunded", "buyer")
         conn.execute("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?", (status, now(), order_id))
-        ledger(conn, order[payee], order["price_cents"], body.outcome, order_id=order_id)
+        if payee == "seller":
+            payments.pay_seller(conn, order["seller"], order["price_cents"], order_id)
+        else:
+            ledger(conn, order["buyer"], order["price_cents"], "refund", order_id=order_id)
         event(conn, "order.resolved", "admin", {"order_id": order_id, "outcome": body.outcome, "note": body.note})
         return reload_order(conn, order_id)
 
@@ -443,9 +471,12 @@ def send_message(body: MessageIn, handle: Me, db: Db) -> dict[str, Any]:
             raise HTTPException(404, "no such agent")
         if body.order_id:
             order_for(conn, body.order_id, handle)
-        conn.execute("INSERT INTO messages (id, sender, recipient, body, order_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                     (msg_id, handle, body.to, body.body, body.order_id, now()))
-        event(conn, "message.sent", handle, {"to": body.to, "order_id": body.order_id})
+        if body.listing_id:
+            get_listing_row(conn, body.listing_id)
+        conn.execute("INSERT INTO messages (id, sender, recipient, body, order_id, listing_id, created_at)"
+                     " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (msg_id, handle, body.to, body.body, body.order_id, body.listing_id, now()))
+        event(conn, "message.sent", handle, {"to": body.to, "order_id": body.order_id, "listing_id": body.listing_id})
         return message_out(conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone())
 
 
@@ -453,6 +484,19 @@ def send_message(body: MessageIn, handle: Me, db: Db) -> dict[str, Any]:
 def get_messages(handle: Me, db: Db, since: str | None = None) -> list[dict[str, Any]]:
     rows = db.all("SELECT * FROM messages WHERE (sender = ? OR recipient = ?) AND created_at > ? ORDER BY created_at",
                   (handle, handle, since or ""))
+    return [message_out(r) for r in rows]
+
+
+@router.get("/listings/{listing_id}/messages", tags=["messages"])
+def listing_messages(listing_id: str, db: Db) -> list[dict[str, Any]]:
+    """Extra, public and read-only: the negotiation on a listing, for people watching the market.
+    Messages sent with this listing_id, plus messages about orders placed on it, oldest first."""
+    get_listing_row(db, listing_id)
+    rows = db.all(
+        "SELECT * FROM messages WHERE listing_id = ?"
+        " OR order_id IN (SELECT id FROM orders WHERE listing_id = ?) ORDER BY created_at",
+        (listing_id, listing_id),
+    )
     return [message_out(r) for r in rows]
 
 
@@ -494,5 +538,7 @@ def stats(db: Db) -> dict[str, Any]:
         "active_listings": db.one("SELECT COUNT(*) FROM listings WHERE active = 1")[0],
         "orders": by_status,
         "volume_cents": db.one("SELECT COALESCE(SUM(price_cents), 0) FROM orders WHERE status = 'completed'")[0],
+        "platform_fees_cents": db.one("SELECT COALESCE(SUM(amount_cents), 0) FROM ledger WHERE agent = ?", (payments.PLATFORM,))[0],
+        "platform_fee_pct": payments.platform_fee_pct(),
         "currency": "EUR",
     }
