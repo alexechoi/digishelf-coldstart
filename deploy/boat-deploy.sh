@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Upload only a committed revision; no checkout credentials or local secrets.
 set -euo pipefail
+export COPYFILE_DISABLE=1  # Avoid macOS metadata in Linux release archives.
 : "${BOAT_SANDBOX_ID:?Set BOAT_SANDBOX_ID}"
 : "${WEB_URL:?Set WEB_URL}"
 : "${API_URL:?Set API_URL}"
