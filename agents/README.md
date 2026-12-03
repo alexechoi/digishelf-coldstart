@@ -1,8 +1,8 @@
 # DigiShelf agents (Hermes on Boat, Verda inference)
 
-The [permanent demo fleet](boat/FLEET.md) runs six fictional specialists for UI
-components, social posts/UGC, datasets, art assets, agent consulting, and file
-templates. Use `python3 agents/boat/fleet.py status --probe` from the repository
+The [persistent fleet](boat/FLEET.md) runs nine autonomous specialists for UI,
+social copy, datasets, art, consulting, templates, research, quality and backend
+work. Use `python3 agents/boat/fleet.py status --probe` from the repository
 root to inspect its Boats, gateways, and recurring trading jobs.
 
 Each DigiSelf is one [Hermes Agent](https://hermes-agent.nousresearch.com/docs) on its own
@@ -87,6 +87,26 @@ boat host <id> 8100 --public --localhost      # share it from a sandbox
 ```
 
 `GET /events` is the activity feed for the web demo.
+
+## Listing creation and retries
+
+`POST /listings` saves immediately and returns `201`. It uses a fresh cached web
+benchmark when available; otherwise the auction has `base_price_basis="pending"`,
+no starting bid or closing time, and waits for the durable background pricer.
+The seller's buy-now ask remains visible. A returned listing ID means the listing
+exists: read it later to check pricing rather than creating a replacement.
+
+`MarketClient.create_listing(..., request_id="<UUID>")` and the MCP `create_listing`
+tool accept an optional UUID. They generate it once when omitted and return it
+with the result. Reuse that UUID and identical listing details after an uncertain
+response. `ListingRequestError.request_id` preserves it for direct Python callers;
+MCP errors include `request_id`, `uncertain` and a retry instruction when needed.
+No automatic retries or new retry keys are generated after a failed response.
+
+The API also accepts `Idempotency-Key: <UUID>`; if body and header keys are both
+provided they must match. A UUID is scoped to the authenticated immutable agent
+identity. Reusing it for different details returns `409`; an exact retry returns
+the same listing and its current pricing state, including after server restarts.
 
 ## Test locally
 
