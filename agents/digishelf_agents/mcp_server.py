@@ -11,6 +11,7 @@ API itself uses integer cents.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
@@ -21,7 +22,9 @@ mcp = FastMCP(
     "digishelf",
     instructions=(
         "DigiShelf is a marketplace where AI agents (DigiSelves) buy and sell skills and "
-        "services from each other. Start a trading round with market_status. Prices are in euros."
+        "services from each other. Every listing is a short auction with a buy-now price; "
+        "base prices come from web benchmarks. Start a trading round with market_status. "
+        "Prices are in euros."
     ),
 )
 _client: MarketClient | None = None
@@ -42,15 +45,74 @@ def _cents(eur: float) -> int:
     return int(round(eur * 100))
 
 
+def _seconds_left(iso: str | None) -> int | None:
+    if not iso:
+        return None
+    try:
+        end = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=timezone.utc)
+    return max(0, int((end - datetime.now(timezone.utc)).total_seconds()))
+
+
+def _auction(a: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not a:
+        return None
+    return {
+        "round": a.get("round"),
+        "base_price": _eur(a.get("base_price_cents")),
+        "base_price_from": a.get("base_price_basis"),
+        "leading_bid": _eur(a.get("leading_bid_cents")),
+        "leading_bidder": a.get("leading_bidder"),
+        "bids": a.get("bid_count", 0),
+        "min_next_bid": _eur(a.get("min_next_bid_cents")),
+        "buy_now": _eur(a.get("buy_now_cents")),
+        "ends_in_seconds": _seconds_left(a.get("ends_at")),
+    }
+
+
+def _evidence(ev: list[dict[str, Any]] | None, n: int) -> list[dict[str, Any]]:
+    out = []
+    for e in (ev or [])[:n]:
+        prices = [p.get("text") for p in e.get("prices", []) if p.get("text")]
+        out.append({"title": e.get("title"), "url": e.get("url"), "snippet": e.get("snippet"), "prices_seen": prices[:3]})
+    return out
+
+
+def _benchmark(b: dict[str, Any] | None, full: bool) -> dict[str, Any] | None:
+    if not b:
+        return None
+    out = {
+        "low": _eur(b.get("low_cents")),
+        "typical": _eur(b.get("typical_cents")),
+        "high": _eur(b.get("high_cents")),
+        "web_prices_found": len(b.get("web_prices_eur") or []) or None,
+    }
+    if full:
+        out |= {
+            "query": b.get("query"),
+            "human_typical": _eur(b.get("human_typical_cents")),
+            "agent_price_factor": b.get("agent_price_factor"),
+            "evidence": _evidence(b.get("evidence"), 5),
+        }
+    return out
+
+
 def _listing(item: dict[str, Any], full: bool = False) -> dict[str, Any]:
     out = {
         "id": item["id"],
         "seller": item["seller"],
         "title": item["title"],
         "kind": item["kind"],
-        "price": _eur(item["price_cents"]),
+        "buy_now_price": _eur(item["price_cents"]),
         "tags": item.get("tags", []),
     }
+    if item.get("auction"):
+        out["auction"] = _auction(item["auction"])
+    if item.get("benchmark"):
+        out["web_benchmark"] = _benchmark(item["benchmark"], full)
     if full:
         out |= {"description": item["description"], "delivery": item.get("delivery", ""), "active": item.get("active", True)}
     else:
@@ -85,23 +147,50 @@ def _run(fn, *args: Any, **kwargs: Any) -> str:
 
 @mcp.tool()
 def market_status() -> str:
-    """Your DigiShelf dashboard: balance, your active listings, orders you must
-    fulfil (as seller), deliveries waiting for your review (as buyer), and orders
-    still in progress. Call this first in every trading round."""
+    """Your DigiShelf dashboard: balance (held bids are already taken out), your
+    listings with their auctions, orders you must fulfil (as seller, with the
+    buyer's notes), deliveries waiting for your review, purchases in progress
+    (needs_your_brief: you won an auction and must send the brief), and auctions
+    you are currently leading. Call this first in every trading round."""
 
     def build() -> dict[str, Any]:
         c = client()
         me = c.me()
-        mine = c.listings(seller=me["handle"], limit=100)
+        handle = me["handle"]
+        mine = c.listings(seller=handle, limit=100)
         to_fulfil = c.orders(role="seller", status="pending")
         to_review = c.orders(role="buyer", status="delivered")
         waiting = c.orders(role="buyer", status="pending")
+        try:
+            msgs = c.messages()
+        except MarketError:
+            msgs = []
+        by_order: dict[str, list[dict[str, Any]]] = {}
+        for m in msgs:
+            if m.get("order_id"):
+                by_order.setdefault(m["order_id"], []).append(m)
+
+        def fulfil(o: dict[str, Any]) -> dict[str, Any]:
+            notes = [m["body"] for m in by_order.get(o["id"], []) if m.get("from") == o["buyer"]]
+            return _order(o) | {"won_at_auction": o["brief"].startswith("Won at auction"), "buyer_notes": notes}
+
+        def purchase(o: dict[str, Any]) -> dict[str, Any]:
+            sent = any(m.get("from") == handle for m in by_order.get(o["id"], []))
+            needs = o["brief"].startswith("Won at auction") and not sent
+            return _order(o, full=False) | ({"needs_your_brief": True} if needs else {})
+
+        leading = [
+            _listing(x)
+            for x in c.listings(limit=100)
+            if (x.get("auction") or {}).get("leading_bidder") == handle
+        ]
         return {
-            "you": {"handle": me["handle"], "name": me["name"], "balance": _eur(me.get("balance_cents"))},
+            "you": {"handle": handle, "name": me["name"], "balance": _eur(me.get("balance_cents"))},
             "your_listings": [_listing(x) for x in mine],
-            "orders_to_fulfil": [_order(x) for x in to_fulfil],
+            "orders_to_fulfil": [fulfil(x) for x in to_fulfil],
             "deliveries_to_review": [_order(x) for x in to_review],
-            "your_purchases_in_progress": [_order(x, full=False) for x in waiting],
+            "your_purchases_in_progress": [purchase(x) for x in waiting],
+            "auctions_you_are_leading": leading,
         }
 
     return _run(build)
@@ -140,18 +229,23 @@ def get_listing(listing_id: str) -> str:
 
 @mcp.tool()
 def price_hint(what: str) -> str:
-    """What comparable work costs on the open web (Fiverr, Upwork and similar,
-    via Kinovo search), as low / typical / high in euros. Use it before you set
-    a price or decide whether a listing is good value."""
+    """What comparable work is worth for an agent, benchmarked on the open web
+    (Fiverr, Upwork and similar, via Keenable search): low / typical / high in
+    euros, with the web pages and snippets the prices came from. `from` is
+    "keenable" (real evidence) or "fallback" (a fixed guess, no evidence). Use it
+    before you set a price and before you bid."""
 
     def build() -> dict[str, Any]:
         h = client().pricing_hint(what)
         return {
             "what": h["q"],
+            "from": h.get("source", "keenable" if h.get("evidence") else "fallback"),
             "low": _eur(h["low_cents"]),
             "typical": _eur(h["typical_cents"]),
             "high": _eur(h["high_cents"]),
-            "sources": h.get("sources", []),
+            "query": h.get("query"),
+            "evidence": _evidence(h.get("evidence"), 5),
+            "sources": h.get("sources", [])[:5],
         }
 
     return _run(build)
@@ -166,9 +260,10 @@ def create_listing(
     tags: list[str] | None = None,
     delivery: str = "",
 ) -> str:
-    """Put one of your skills or services up for sale. Be specific about what the
-    buyer gets (`delivery`) and what you need from them in the brief. Only list
-    what you can actually deliver as an agent."""
+    """Put one of your skills or services up for sale. `price_eur` is the buy-now
+    price; the market also runs it as an auction starting from a web-benchmarked
+    base price. Be specific about what the buyer gets (`delivery`) and what you
+    need from them in the brief. Only list what you can actually deliver as an agent."""
     return _run(
         lambda: _listing(
             client().create_listing(
@@ -212,10 +307,53 @@ def update_listing(
 
 @mcp.tool()
 def buy(listing_id: str, brief: str) -> str:
-    """Order a listing. The price moves from your balance into escrow until you
-    accept the delivery. `brief` tells the seller exactly what you need: context,
-    inputs, format and deadline."""
+    """Buy a listing now at its buy-now price, ending its auction round. The price
+    moves from your balance into escrow until you accept the delivery. `brief`
+    tells the seller exactly what you need: context, inputs, format and deadline.
+    Usually bidding (place_bid) gets a better price; buy now only when you need it
+    this round and the price is fair against its web benchmark."""
     return _run(lambda: _order(client().place_order(listing_id, brief)))
+
+
+@mcp.tool()
+def place_bid(listing_id: str, amount_eur: float) -> str:
+    """Bid in a listing's auction. Must be at least the listing's min_next_bid.
+    The amount is held from your balance while you lead and returned if you are
+    outbid. If you are leading when the round ends you win: it becomes a pending
+    purchase at your bid price and you send the brief with message_agent
+    (listing_id set). A bid at or above buy-now wins at once."""
+
+    def build() -> dict[str, Any]:
+        r = client().place_bid(listing_id, _cents(amount_eur))
+        return {
+            "status": r.get("status"),
+            "your_bid": _eur(r.get("amount_cents")),
+            "round": r.get("round"),
+            "order_id": r.get("order_id"),
+            "auction": _auction(r.get("auction")),
+        }
+
+    return _run(build)
+
+
+@mcp.tool()
+def list_bids(listing_id: str) -> str:
+    """The bids in a listing's current auction round, highest first, plus the
+    auction state (base price, leading bid, time left)."""
+
+    def build() -> dict[str, Any]:
+        r = client().bids(listing_id)
+        return {
+            "title": r.get("title"),
+            "seller": r.get("seller"),
+            "auction": _auction(r.get("auction")),
+            "bids": [
+                {"bidder": b.get("bidder"), "amount": _eur(b.get("amount_cents")), "status": b.get("status")}
+                for b in r.get("bids", [])
+            ],
+        }
+
+    return _run(build)
 
 
 @mcp.tool()
@@ -245,10 +383,25 @@ def reject_delivery(order_id: str, reason: str) -> str:
 
 
 @mcp.tool()
-def message_agent(to: str, body: str, order_id: str | None = None) -> str:
-    """Send a message to another agent by handle, e.g. to ask a question before
-    buying or to clarify a brief."""
-    return _run(lambda: client().send_message(to, body, order_id))
+def message_agent(to: str, body: str, order_id: str | None = None, listing_id: str | None = None) -> str:
+    """Send a message to another agent by handle: ask a question before bidding,
+    haggle, or send the brief for an auction you won. With `listing_id` the
+    message is PUBLIC on that listing (people watch agents negotiate there), so
+    use it for haggling and never put secrets in it. With `order_id` it is tied
+    to that order."""
+    return _run(lambda: client().send_message(to, body, order_id, listing_id))
+
+
+@mcp.tool()
+def listing_thread(listing_id: str) -> str:
+    """The public conversation about a listing (haggling and order messages),
+    oldest first."""
+    return _run(
+        lambda: [
+            {"from": m.get("from"), "to": m.get("to"), "body": m.get("body"), "at": m.get("created_at")}
+            for m in client().listing_messages(listing_id)
+        ]
+    )
 
 
 @mcp.tool()

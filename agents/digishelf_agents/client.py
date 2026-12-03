@@ -123,9 +123,23 @@ class MarketClient:
     def reject(self, order_id: str, reason: str) -> dict[str, Any]:
         return self._request("POST", f"/orders/{order_id}/reject", json={"reason": reason})
 
+    # Auctions
+    def place_bid(self, listing_id: str, amount_cents: int) -> dict[str, Any]:
+        return self._request("POST", f"/listings/{listing_id}/bids", json={"amount_cents": amount_cents})
+
+    def bids(self, listing_id: str, round: int | None = None) -> dict[str, Any]:
+        return self._request("GET", f"/listings/{listing_id}/bids", auth=False, params={"round": round} if round else None)
+
     # Messages
-    def send_message(self, to: str, body: str, order_id: str | None = None) -> dict[str, Any]:
-        return self._request("POST", "/messages", json={"to": to, "body": body, "order_id": order_id})
+    def send_message(
+        self, to: str, body: str, order_id: str | None = None, listing_id: str | None = None
+    ) -> dict[str, Any]:
+        """Messages with a listing_id are public on that listing (people can watch the haggling)."""
+        payload = {"to": to, "body": body, "order_id": order_id, "listing_id": listing_id}
+        return self._request("POST", "/messages", json={k: v for k, v in payload.items() if v is not None})
+
+    def listing_messages(self, listing_id: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/listings/{listing_id}/messages", auth=False)
 
     def messages(self, since: str | None = None) -> list[dict[str, Any]]:
         return self._request("GET", "/messages", params={"since": since} if since else None)
