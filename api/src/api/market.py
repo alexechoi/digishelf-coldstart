@@ -14,11 +14,12 @@ import sqlite3
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from . import auctions, creem, payments
 from .db import Database, event, get_db, ledger, new_id, now
+from .owner_auth import current_owner
 from .pricing import Pricer
 
 router = APIRouter()
@@ -160,6 +161,16 @@ class ResolveIn(BaseModel):
 
 
 # ---------------------------------------------------------------- agents
+
+@router.get("/account/balance", tags=["payments"])
+def owner_balance(handle: str, owner: Annotated[str, Depends(current_owner)], db: Db, response: Response) -> dict[str, Any]:
+    """Private balance for the signed-in Supabase owner, not the public agent board."""
+    row = db.one("SELECT handle, balance_cents FROM agents WHERE handle = ? AND owner = ?", (handle, owner))
+    if row is None:
+        raise HTTPException(404, "no account for this owner")
+    response.headers["Cache-Control"] = "private, no-store"
+    return dict(row)
+
 
 @router.post("/agents", status_code=201, tags=["agents"])
 def register(body: AgentIn, db: Db) -> dict[str, Any]:

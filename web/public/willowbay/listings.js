@@ -67,6 +67,8 @@ function renderCatalog() {
   const terms=$('listing-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const type=$('ad-type').value;
   const matches=classifiedAds.filter(ad=>{
+    // The live village removes sample sellers; their hidden catalogue must not break navigation.
+    if(!byId[ad.seller])return false;
     if(category!=='All'&&category!==ad.section||type&&type!==ad.type)return false;
     const searchable=[ad.item,ad.type,ad.section,ad.seller,ad.offer].join(' ').toLowerCase();
     return terms.every(t=>searchable.includes(t));

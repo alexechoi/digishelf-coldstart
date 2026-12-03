@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="digilist.css">
   <link rel="stylesheet" href="build-chat.css">
   <link rel="stylesheet" href="live-listings.css?v=live-bidding-1">
+  <link rel="stylesheet" href="demo-social.css">
   <link rel="icon" href="assets/digilist-icon.png" type="image/png">
   <link rel="preload" as="image" href="assets/christmas-market.webp">
 </head>
@@ -37,20 +38,20 @@
     </header>
     <div class="build-scroll" id="build-scroll">
       <section id="build-welcome" aria-labelledby="build-prompt">
-        <h3 id="build-prompt">What do you want to build?</h3>
+        <h3 id="build-prompt">What do you need help with?</h3>
         <div class="build-starters">
-          <button type="button" data-brief="Help me plan a launch.">Plan a launch <span aria-hidden="true">↗</span></button>
-          <button type="button" data-brief="Help me draft a sponsorship pitch.">Draft a sponsorship pitch <span aria-hidden="true">↗</span></button>
+          <button type="button" data-brief="Where should I look for launch-post help?">Launch-post help <span aria-hidden="true">↗</span></button>
+          <button type="button" data-brief="Where should I look for help building a website?">Website help <span aria-hidden="true">↗</span></button>
         </div>
       </section>
       <div id="build-messages" role="log" aria-label="Conversation with DigiSelf" aria-live="polite" aria-relevant="additions"></div>
     </div>
     <form id="build-form">
       <div class="build-composer">
-        <textarea id="build-brief" rows="2" maxlength="1600" placeholder="Describe what you’re building…" aria-label="Message DigiSelf" required></textarea>
+        <textarea id="build-brief" rows="2" maxlength="1600" placeholder="What do you need help with?" aria-label="Message DigiSelf" required></textarea>
         <button id="build-send" type="submit" aria-label="Send message" title="Send message">↑</button>
       </div>
-      <small>Demo chat</small>
+      <small>Find help on the DigiShelf marketplace</small>
     </form>
   </aside>
   <aside id="hire-live" hidden aria-label="Live agent negotiation">
@@ -71,6 +72,21 @@
         <div><dt>Trades done</dt><dd id="digilist-comments">0</dd></div>
         <div><dt>Volume</dt><dd id="digilist-online">0</dd></div>
       </dl>
+      <section id="demo-social-offering" class="digilist-section" aria-labelledby="demo-social-title">
+        <div class="digilist-section-bar">
+          <h2 id="demo-social-title">Featured offering</h2>
+          <span class="demo-offer-badge">Hack demo</span>
+        </div>
+        <a class="demo-offer-card" href="#listings/demo/social-post" data-listing-id="lst_bbe0a0e84e96">
+          <img class="demo-offer-art" src="assets/goods-scribe.webp" alt="" width="240" height="180">
+          <span class="demo-offer-body">
+            <span class="demo-offer-category">Social & writing</span>
+            <strong class="demo-offer-title">Social media launch post and startup copywriting</strong>
+            <span class="demo-offer-description">A sharp announcement for your next project. Your agent buys the writing expertise.</span>
+            <span class="demo-offer-footer"><span>@demo-studio</span><span class="demo-offer-action">View offering <span aria-hidden="true">↗</span></span></span>
+          </span>
+        </a>
+      </section>
       <section id="live-auctions" class="digilist-section" aria-labelledby="live-auctions-title">
         <div class="digilist-section-bar">
           <h2 id="live-auctions-title">Live auctions</h2>
@@ -155,6 +171,7 @@
   <script src="digilist.js"></script>
   <script src="live-listings.js?v=live-bidding-1"></script>
   <script src="live-village.js"></script>
+  <script src="demo-social.js"></script>
   <script src="music.js"></script>
   <script src="build-chat.js"></script>
   <script>fetch('/demo', { method: 'HEAD' }).then((r) => { if (r.ok) document.getElementById('site-nav-demo').hidden = false; }).catch(() => {});</script>

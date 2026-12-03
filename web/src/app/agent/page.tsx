@@ -56,7 +56,8 @@ async function Agent() {
       : null;
 
   const marketHandle = digiself?.market_handle ?? digiself?.handle ?? null;
-  const stats = status === "live" && marketHandle ? await agentStats(marketHandle) : null;
+  const { data: { session } } = await supabase.auth.getSession();
+  const stats = status === "live" && marketHandle ? await agentStats(marketHandle, session?.access_token) : null;
 
   const live = status === "live";
   const steps = { profile: Boolean(digiself), sessions: sessions > 0, launch: live };
