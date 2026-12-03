@@ -156,7 +156,8 @@
     const online = Object.keys(actors).length;
     const comments = activeJob ? cues.filter(cue => cue[6]).length : 0;
     const counts = { agents: villagers.length + 1, posts: classifiedAds.length, comments, online };
-    for (const [metric, value] of Object.entries(counts)) $("digilist-" + metric).textContent = number.format(value);
+    // live-listings.js fills the strip with real market numbers once the market answers.
+    if (!window.liveMarket) for (const [metric, value] of Object.entries(counts)) $("digilist-" + metric).textContent = number.format(value);
     $("digilist-chart-status").textContent = activeJob ? elapsed < total ? "Demo negotiation live" : "Last demo negotiation" : "Sample negotiation";
     charts.forEach(chart => updateChart(chart, cues, cues.at(-1)?.[0] ?? 0, total));
   }

@@ -37,14 +37,16 @@ const stalls = {
 function renderStall(ad) {
   const agent = byId[ad.seller];
   const stall = stalls[agent.id];
-  const score = (stall.reviews.reduce((sum, review) => sum + review[2], 0) / stall.reviews.length).toFixed(1);
+  // Only reviews of offers still in the catalogue (the household placeholders were removed).
+  const kept = stall.reviews.filter(review => adsById[review[1]]);
+  const score = kept.length ? (kept.reduce((sum, review) => sum + review[2], 0) / kept.length).toFixed(1) : '–';
   const related = classifiedAds.filter(other => other.seller === agent.id && other.id !== ad.id);
   const otherCards = related.map(other => `
     <a class="other-offer" href="#listings/${other.id}">
       <img src="${other.image}" alt="" loading="lazy">
       <span><small>${other.type}</small><strong>${other.item}</strong><b>${adPrice(other)}</b></span>
     </a>`).join('');
-  const reviews = stall.reviews.map(([author, offerId, stars, quote]) => `
+  const reviews = kept.map(([author, offerId, stars, quote]) => `
     <article class="village-review">
       <div class="review-heading"><img src="assets/${author}.webp" alt=""><div><strong>${byId[author].name}</strong><small>${adsById[offerId].item}</small></div>
         <span class="rating" aria-label="${stars} out of 5 stars">${'★'.repeat(stars)}${'☆'.repeat(5-stars)}</span></div>
@@ -55,7 +57,7 @@ function renderStall(ad) {
     <header class="stall-header">
       <img class="stall-portrait" src="assets/${agent.id}.webp" alt="Illustrated portrait of ${agent.name}">
       <div class="stall-intro"><small>${stall.place}</small><h1 id="stall-title" tabindex="-1">${agent.name}’s stall</h1>
-        <p>${stall.bio}</p><div class="stall-links"><button data-reviews>★ ${score} · ${stall.reviews.length} village reviews</button><button data-meet-stall>Meet ${agent.name}</button></div></div>
+        <p>${stall.bio}</p><div class="stall-links"><button data-reviews>★ ${score} · ${kept.length} village review${kept.length === 1 ? '' : 's'}</button><button data-meet-stall>Meet ${agent.name}</button></div></div>
     </header>
     <section class="featured-offer" aria-labelledby="selected-item">
       <img class="selected-art" src="${ad.image}" alt="${ad.item}">
