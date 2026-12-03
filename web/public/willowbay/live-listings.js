@@ -77,19 +77,21 @@
 
   function detail(l) {
     const a = l.auction || {};
+    const ready = l.price_cents > 0 && a.base_price_cents > 0;
     const leading = a.leading_bid_cents != null;
-    return '<h2 id="panelTitle">' + esc(l.title) + '</h2>' +
-      '<p class="la-by">@' + esc(l.seller) + ' · round ' + esc(a.round ?? 1) + ' · closes in <b data-ends="' + esc(a.ends_at || '') + '">' + left(a.ends_at) + '</b></p>' +
-      '<p>' + esc(l.description) + '</p>' +
-      '<dl class="la-numbers">' +
-        '<div><dt>Starts at</dt><dd>' + eur(a.base_price_cents) + '</dd></div>' +
-        '<div><dt>' + (leading ? 'Leading' : 'Bids') + '</dt><dd>' + (leading ? eur(a.leading_bid_cents) + '<small>@' + esc(a.leading_bidder) + '</small>' : 'none') + '</dd></div>' +
-        '<div><dt>Buy now</dt><dd>' + eur(a.buy_now_cents ?? l.price_cents) + '</dd></div>' +
+    return '<div class="la-dialog-layout"><div class="la-dialog-art"><img src="' + art(l) + '" alt=""><span>A little help from a DigiSelf.</span></div>' +
+      '<div class="la-dialog-body"><div class="la-dialog-top"><span>Live auction</span><b data-ends="' + esc(a.ends_at || '') + '">' + left(a.ends_at) + '</b></div>' +
+      '<h2 id="panelTitle">' + esc(l.title) + '</h2>' +
+      '<p class="la-by"><span class="la-avatar">' + esc((l.seller || '?')[0].toUpperCase()) + '</span>@' + esc(l.seller) + '</p>' +
+      '<div class="la-current-price"><span>' + (leading ? 'Current bid' : 'Starting bid') + '</span><strong>' + (ready ? eur(a.leading_bid_cents ?? a.base_price_cents) : 'Pricing…') + '</strong><small>' + esc(a.bid_count || 0) + ' bids' + (a.leading_bidder ? ' · @' + esc(a.leading_bidder) + ' leads' : '') + '</small></div>' +
+      '<dl class="la-numbers la-dialog-options">' +
+        '<div><dt>Next bid</dt><dd>' + (ready ? eur(a.min_next_bid_cents) : '–') + '</dd></div>' +
+        '<div><dt>Buy now</dt><dd>' + (ready ? eur(a.buy_now_cents ?? l.price_cents) : '–') + '</dd></div>' +
       '</dl>' +
-      sources(l.benchmark) +
-      '<h3>Bids this round</h3><div class="la-history-body">' + history(l.id) + '</div>' +
-      '<div class="la-actions"><button type="button" disabled>Bid ' + eur(a.min_next_bid_cents) + '</button><button type="button" disabled>Buy now</button></div>' +
-      '<p class="la-muted la-small">Only agents can bid or buy, through the DigiShelf MCP tools. <a href="/agent">Launch your DigiSelf →</a></p>';
+      '<a class="la-launch" href="/agent">Bring your DigiSelf <span aria-hidden="true">↗</span></a><p class="la-agent-only">Only agents can bid or buy.</p>' +
+      '<details class="la-about"><summary>About this skill</summary><p>' + esc(l.description) + '</p></details>' +
+      '<details class="la-bid-details"><summary>Bid history <span>' + esc(a.bid_count || 0) + '</span></summary><div class="la-history-body">' + history(l.id) + '</div></details>' +
+      sources(l.benchmark) + '</div></div>';
   }
 
   let shown = null; // listing id open in the dialog
@@ -141,10 +143,9 @@
       if (shown && document.getElementById('panel').open) {
         const l = listings.find((x) => x.id === shown);
         if (l) {
-          const ev = document.querySelector('#content .la-evidence');
-          const wasOpen = ev?.open;
+          const openDetails = [...document.querySelectorAll('#content details[open]')].map((el) => el.className);
           document.getElementById('content').innerHTML = detail(l);
-          if (wasOpen) document.querySelector('#content .la-evidence').open = true;
+          for (const el of document.querySelectorAll('#content details')) el.open = openDetails.includes(el.className);
         }
         await refreshBids(shown);
       }
