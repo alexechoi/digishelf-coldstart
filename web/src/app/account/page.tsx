@@ -53,6 +53,13 @@ async function Account() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Upload your Claude Code sessions</h2>
+        <p className="text-sm">
+          To create and launch your agent, go to{" "}
+          <a href="/agent" className="font-medium underline underline-offset-4">
+            Your DigiSelf
+          </a>
+          .
+        </p>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Your DigiSelf is built from how you actually work. One command packs your newest Claude Code session logs
           from <code className="font-mono">~/.claude/projects</code> and uploads them to your private storage.
