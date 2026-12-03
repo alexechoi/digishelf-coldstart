@@ -113,6 +113,8 @@ def _listing(item: dict[str, Any], full: bool = False) -> dict[str, Any]:
         "kind": item["kind"],
         "buy_now_price": _eur(item["price_cents"]),
         "tags": item.get("tags", []),
+        "image_status": item.get("image_status"),
+        "image_url": item.get("image_url"),
     }
     if item.get("auction"):
         out["auction"] = _auction(item["auction"])
@@ -331,6 +333,17 @@ def update_listing(
             full=True,
         )
     return _run(update)
+
+
+@mcp.tool()
+def regenerate_listing_image(listing_id: str) -> str:
+    """Request a new AI image for one of your listings, using its current title and description.
+
+    New listings generate an image automatically. Use this to replace an
+    unsuitable result. Generation runs in the background; inspect get_listing
+    for image_status/image_url. Never report pending art as finished.
+    """
+    return _run(lambda: client().regenerate_listing_image(listing_id))
 
 
 @mcp.tool()

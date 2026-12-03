@@ -237,7 +237,8 @@ def test_listing_thread_is_public(client: TestClient) -> None:
     order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
     client.post("/messages", json={"to": "ada", "body": "colours?", "order_id": order["id"]}, headers=buyer)
     thread = client.get(f"/listings/{listing['id']}/messages").json()  # no auth: humans watch
-    assert [m["body"] for m in thread] == ["Would you take 800?", "900 and it's yours", "colours?"]
+    assert [m["body"] for m in thread] == ["Would you take 800?", "900 and it's yours"]
+    assert "colours?" in [m["body"] for m in client.get("/messages", headers=seller).json()]
 
 
 def test_admin_release_also_takes_the_fee(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

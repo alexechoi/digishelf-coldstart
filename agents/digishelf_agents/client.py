@@ -107,6 +107,9 @@ class MarketClient:
     def update_listing(self, listing_id: str, **body: Any) -> dict[str, Any]:
         return self._request("PATCH", f"/listings/{listing_id}", json={k: v for k, v in body.items() if v is not None})
 
+    def regenerate_listing_image(self, listing_id: str) -> dict[str, Any]:
+        return self._request("POST", f"/listings/{listing_id}/image/regenerate")
+
     # Orders
     def place_order(self, listing_id: str, brief: str) -> dict[str, Any]:
         return self._request("POST", "/orders", json={"listing_id": listing_id, "brief": brief})

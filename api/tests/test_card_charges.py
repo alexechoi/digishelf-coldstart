@@ -188,3 +188,31 @@ def test_card_charges_disabled_by_default(client, card_provider, monkeypatch):
     assert settings["enabled"] is False
     assert client.post("/account/payment-setup", json={"handle": "buyer", "amount_cents": 1000, "request_id": "disabled-setup-001"}).status_code == 503
     assert card_provider.charge_posts == 0
+
+
+def test_processing_charge_holds_cumulative_cap_until_verified(client, card_provider):
+    buyer = register_owned(client)
+    grant = authorize(client, card_provider, max_charge=1000, total=1000)
+    card_provider.charge_state = "charging"
+    body = {"authorization_id": grant["id"], "amount_cents": 700, "request_id": "processing-charge-001"}
+    first = client.post("/me/payments/charge", headers=buyer, json=body).json()
+    assert first["state"] == "processing" and first["payment"] is None
+    assert client.get("/me/payment-authorizations", headers=buyer).json()[0]["reserved_cents"] == 700
+    assert client.post("/me/payments/charge", headers=buyer, json={**body, "amount_cents": 400, "request_id": "race-charge-002"}).status_code == 400
+    next(iter(card_provider.charges.values()))["state"] = "charged"
+    settled = client.get(f"/me/payments/charges/{first['request_id']}", headers=buyer).json()
+    assert settled["state"] == "charged" and card_provider.unique_charges == 1
+    cap = client.get("/me/payment-authorizations", headers=buyer).json()[0]
+    assert cap["spent_cents"] == 700 and cap["reserved_cents"] == 0
+
+
+def test_expired_authorization_cannot_start_a_charge(client, card_provider, fresh_db):
+    buyer = register_owned(client)
+    grant = authorize(client, card_provider)
+    with fresh_db.tx() as conn:
+        conn.execute("UPDATE card_authorizations SET expires_at=? WHERE id=?",
+                     ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), grant["id"]))
+    body = {"authorization_id": grant["id"], "amount_cents": 500, "request_id": "expired-charge-001"}
+    assert client.post("/me/payments/charge", headers=buyer, json=body).status_code == 400
+    assert card_provider.charge_posts == 0
+    assert client.get("/account/payment-settings", params={"handle": "buyer"}).json()["authorizations"][0]["state"] == "expired"

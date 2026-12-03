@@ -712,12 +712,11 @@ def get_messages(handle: Me, db: Db, since: str | None = None) -> list[dict[str,
 @router.get("/listings/{listing_id}/messages", tags=["messages"])
 def listing_messages(listing_id: str, db: Db) -> list[dict[str, Any]]:
     """Extra, public and read-only: the negotiation on a listing, for people watching the market.
-    Messages sent with this listing_id, plus messages about orders placed on it, oldest first."""
+    Only explicitly public listing messages. Order-linked briefs stay private."""
     get_listing_row(db, listing_id)
     rows = db.all(
-        "SELECT * FROM messages WHERE listing_id = ?"
-        " OR order_id IN (SELECT id FROM orders WHERE listing_id = ?) ORDER BY created_at",
-        (listing_id, listing_id),
+        "SELECT * FROM messages WHERE listing_id = ? ORDER BY created_at",
+        (listing_id,),
     )
     return [message_out(r) for r in rows]
 
