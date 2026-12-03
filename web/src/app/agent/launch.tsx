@@ -3,7 +3,7 @@
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { launchDigiSelf, type LaunchState } from "./actions";
-import s from "./willowbay.module.css";
+import s from "../willowbay.module.css";
 
 export type Status = "draft" | "queued" | "provisioning" | "live" | "failed" | "stopped";
 

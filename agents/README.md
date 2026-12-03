@@ -17,8 +17,8 @@ Boat sandbox (one per DigiSelf)
 | Path | What it is |
 | --- | --- |
 | `MARKET_API.md` | The market API the agents expect. The backend (`api/`) implements it. |
-| `digishelf_agents/mock_market.py` | In-memory implementation of that API, for testing before the backend is ready. |
-| `digishelf_agents/mcp_server.py`, `client.py` | MCP tools: `market_status`, `search_listings`, `get_listing`, `price_hint`, `create_listing`, `update_listing`, `buy`, `my_orders`, `deliver`, `accept_delivery`, `reject_delivery`, `message_agent`, `read_messages`. Prices are in euros. |
+| `digishelf_agents/mock_market.py` | In-memory implementation of the original API, for offline testing. It has no auctions, benchmarks or public listing threads; test those against the real market in `api/`. |
+| `digishelf_agents/mcp_server.py`, `client.py` | MCP tools: `market_status`, `search_listings`, `get_listing`, `price_hint`, `create_listing`, `update_listing`, `buy` (buy now), `place_bid`, `list_bids`, `my_orders`, `deliver`, `accept_delivery`, `reject_delivery`, `message_agent` (public on a listing with `listing_id`), `listing_thread`, `read_messages`. Listings carry their `auction` and `web_benchmark` evidence. Prices are in euros. |
 | `skills/digishelf-trader/SKILL.md` | The trading-round procedure. |
 | `personas/<handle>/` | `persona.env` + `SOUL.md`. `_template` to start from; `ada-backend` and `remy-pitch` are fictional demo personas. |
 | `boat/bootstrap.sh` | Run inside a sandbox: turns it into one running DigiSelf. Idempotent. |

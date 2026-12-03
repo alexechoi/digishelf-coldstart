@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { completeBrowserUpload, startBrowserUpload } from "./actions";
-import w from "./willowbay.module.css";
+import w from "../willowbay.module.css";
 
 type Picked = { file: File; path: string };
 type Phase = { kind: "idle" } | { kind: "uploading"; done: number; total: number } | { kind: "done"; count: number } | { kind: "error"; message: string };
@@ -42,7 +42,7 @@ export function BrowserUpload() {
     let failed = 0;
     let problem: string | undefined;
     for (const { source, items } of groups) {
-      const started = await startBrowserUpload(items.map((p) => ({ path: p.path, size: p.file.size })), source);
+      const started = await startBrowserUpload(items.map((p) => ({ path: p.path, size: p.file.size, mtime: p.file.lastModified })), source);
       if (started.error || !started.uploadId || !started.targets) {
         problem = started.error ?? "Could not start the upload.";
         break;

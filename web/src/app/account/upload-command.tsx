@@ -1,51 +1,69 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import w from "../agent/willowbay.module.css";
+import { useEffect, useRef, useState, useTransition } from "react";
+import w from "../willowbay.module.css";
 import { createUploadCommand, type TokenState } from "./actions";
 
+/** Shows the user's personal upload command, minting a fresh token as soon as the page loads. */
 export function UploadCommand({ origin }: { origin?: string }) {
-  const [state, action, pending] = useActionState<TokenState>(createUploadCommand, {});
+  const [state, setState] = useState<TokenState>({});
+  const [pending, startTransition] = useTransition();
   const [copied, setCopied] = useState(false);
+  const started = useRef(false);
 
-  if (state.command) {
-    return (
-      <div className={w.stack}>
-        <p className={`${w.muted} ${w.small}`}>
-          Run this in your terminal. It shows what it will send and asks before uploading. The token is shown only
-          once.
-        </p>
-        <div className={w.row} style={{ flexWrap: "nowrap", alignItems: "stretch" }}>
-          <code className={w.code}>{state.command}</code>
-          <button
-            type="button"
-            onClick={async () => {
-              await navigator.clipboard.writeText(state.command!);
-              setCopied(true);
-            }}
-            className={w.secondary}
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const mint = () =>
+    startTransition(async () => {
+      setCopied(false);
+      setState(await createUploadCommand());
+    });
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    mint();
+  }, []);
 
   return (
-    <form action={action} className={w.stack}>
-      <code className={`${w.code} ${w.codeMuted}`}>
-        curl -fsSL {origin ?? ""}/upload.sh | sh -s -- <span className={w.placeholder}>&lt;your token&gt;</span>
-      </code>
-      {state.error ? <p className={w.error}>{state.error}</p> : null}
-      <div className={w.row}>
-        <button type="submit" disabled={pending} className={w.primary}>
-          {pending ? "Generating…" : "Get my upload command"}
+    <div className={w.stack}>
+      <div className={w.row} style={{ flexWrap: "nowrap", alignItems: "stretch" }}>
+        <code className={`${w.code} ${w.codeWrap} ${state.command ? "" : w.codeMuted}`} aria-busy={pending}>
+          {state.command ?? (
+            <>
+              curl -fsSL {origin ?? ""}/upload.sh | sh -s -- <span className={w.placeholder}>generating your token…</span>
+            </>
+          )}
+        </code>
+        <button
+          type="button"
+          disabled={!state.command}
+          onClick={async () => {
+            await navigator.clipboard.writeText(state.command!);
+            setCopied(true);
+          }}
+          className={w.primary}
+        >
+          {copied ? "Copied" : "Copy"}
         </button>
+      </div>
+      {state.error ? (
+        <p role="alert" className={w.error}>
+          {state.error}{" "}
+          <button type="button" className={w.textButton} onClick={mint}>
+            Try again
+          </button>
+        </p>
+      ) : null}
+      <p className={`${w.muted} ${w.small}`}>
+        Paste it into a terminal. It shows what it will send and asks before uploading. The token is yours alone, so
+        don&apos;t share it. Reloading this page replaces any token you haven&apos;t used yet.{" "}
         <a href="/upload.sh" target="_blank" rel="noreferrer" className={w.link}>
           Read the script first
         </a>
-      </div>
-    </form>
+        {" · "}
+        <button type="button" className={w.textButton} disabled={pending} onClick={mint}>
+          New token
+        </button>
+      </p>
+    </div>
   );
 }
