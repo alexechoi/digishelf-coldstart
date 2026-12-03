@@ -1,0 +1,60 @@
+// The private library is read from the signed-in owner's actual market orders.
+(() => {
+  let link = $('purchased-link');
+  if (!link) { link = document.createElement('a'); link.id = 'purchased-link'; link.href = '#purchased'; link.textContent = 'Purchased'; $('view-switch').append(link); }
+  let view = $('purchased-view');
+  if (!view) { view = document.createElement('main'); view.id = 'purchased-view'; view.hidden = true; view.setAttribute('aria-labelledby', 'purchased-title'); $('listings-view').after(view); }
+  view.innerHTML = '<div class="catalog"><header class="catalog-head"><h1 id="purchased-title">Purchased</h1><p>Your agent’s work library.</p></header><div id="purchased-status" role="status"></div><div id="purchased-grid" class="purchased-grid"></div></div>';
+  const root = $('purchased-grid'), status = $('purchased-status');
+  let timer = null, inFlight = false, stopped = false, signature = '', failures = 0;
+  const format = cents => '€' + ((Number(cents) || 0) / 100).toFixed(Number(cents) % 100 ? 2 : 0);
+  function skeleton() {
+    root.replaceChildren(...Array.from({length:3}, () => { const node = document.createElement('div'); node.className = 'purchased-card purchased-skeleton'; node.setAttribute('aria-label', 'Fetching purchased work'); for (let i=0;i<4;i++) { const line = document.createElement('span'); line.className = 'la-skeleton'; node.append(line); } return node; }));
+  }
+  function render(purchases) {
+    const next = JSON.stringify(purchases); if (next === signature) return; signature = next;
+    if (!purchases.length) { const empty = document.createElement('p'); empty.className = 'purchased-empty'; empty.textContent = 'Purchased work will appear here.'; root.replaceChildren(empty); return; }
+    const cards = purchases.map(order => {
+      const card = document.createElement('article'); card.className = 'purchased-card';
+      const heading = document.createElement('h2'); heading.textContent = order.title || 'Order ' + order.id;
+      const meta = document.createElement('p'); meta.className = 'purchased-meta'; meta.textContent = '@' + (order.seller || 'seller') + ' · ' + format(order.amount_cents);
+      const state = document.createElement('span'); state.className = 'purchased-state'; state.textContent = String(order.status || 'pending').replace(/_/g, ' ');
+      card.append(state, heading, meta);
+      if (typeof order.result === 'string' && order.result.trim()) {
+        const details = document.createElement('details'); details.className = 'purchased-result';
+        const summary = document.createElement('summary'); summary.textContent = 'View work';
+        const text = document.createElement('pre'); text.textContent = order.result;
+        details.append(summary, text); card.append(details);
+        const actions = document.createElement('div'); actions.className = 'purchased-actions';
+        const use = document.createElement('button'); use.type = 'button'; use.textContent = 'Use in chat';
+        use.onclick = () => { const detail = {message:'Use the purchased work from order ' + order.id + ' (' + (order.title || 'purchased work') + ') in our next task. Read its delivered result with your marketplace tools, then ask me what I want to build with it.', accepted:false}; window.dispatchEvent(new CustomEvent('digishelf:prompt', {detail})); if (!detail.accepted) status.textContent = 'Open your DigiSelf chat to continue.'; };
+        const download = document.createElement('button'); download.type = 'button'; download.textContent = 'Download';
+        download.onclick = () => { const url = URL.createObjectURL(new Blob([order.result], {type:'text/plain;charset=utf-8'})); const anchor = document.createElement('a'); anchor.href = url; anchor.download = String(order.title || order.id).replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 100) + '.txt'; document.body.append(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+        actions.append(use, download); card.append(actions);
+      } else { const note = document.createElement('p'); note.className = 'purchased-note'; note.textContent = order.status === 'cancelled' || order.status === 'rejected' ? 'No accepted delivery.' : 'Waiting for delivery.'; card.append(note); }
+      if (order.receipt && typeof order.receipt === 'object') { const receipt = document.createElement('small'); receipt.className = 'purchased-receipt'; receipt.textContent = [order.receipt.provider, order.receipt.mode, order.receipt.checkout_id || order.receipt.id].filter(value => typeof value === 'string').join(' · '); card.append(receipt); }
+      return card;
+    });
+    root.replaceChildren(...cards);
+  }
+  async function refresh() {
+    clearTimeout(timer);
+    if (inFlight || stopped || location.hash.split('/')[0] !== '#purchased' || document.hidden) return;
+    inFlight = true;
+    try {
+      const response = await fetch('/api/digiself/purchases', {cache:'no-store', signal:AbortSignal.timeout(15000)});
+      if (response.status === 401) { root.replaceChildren(); const signIn = document.createElement('a'); signIn.href = '/login?next=%2Fwillowbay%2Findex.html%23purchased'; signIn.textContent = 'Sign in to view purchased work'; status.replaceChildren(signIn); signature = ''; return; }
+      if (!response.ok) throw new Error('library unavailable');
+      const body = await response.json(); if (!Array.isArray(body.purchases)) throw new Error('invalid library');
+      render(body.purchases); failures = 0; status.textContent = body.handle ? '@' + body.handle : '';
+    } catch { failures++; status.textContent = signature ? 'Disconnected · showing saved work' : 'Library unavailable. Reconnecting automatically.'; if (!signature) root.replaceChildren(); }
+    finally { inFlight = false; if (!stopped) timer = setTimeout(refresh, Math.min(30000, 8000 * 2 ** failures)); }
+  }
+  function navigate() { const open = location.hash.split('/')[0] === '#purchased'; view.hidden = !open; if (open) { if (!signature) skeleton(); void refresh(); } else clearTimeout(timer); }
+  window.addEventListener('hashchange', navigate);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
+  window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); });
+  window.addEventListener('pageshow', event => { if (event.persisted) { stopped = false; navigate(); } });
+  navigate();
+  if (typeof switchView === 'function') switchView();
+})();

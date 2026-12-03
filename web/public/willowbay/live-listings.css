@@ -1,148 +1,28 @@
-/* DigiListings live auctions: Cordelia's listing cards (listings.css), with the auction in a dialog. */
+/* Live listings and auction detail. */
 #live-auctions-status { color: var(--muted); font-size: .85rem; }
 .la-intro { margin: 0 0 14px; color: var(--muted); max-width: 46rem; }
-.la-intro a, .la-small a { color: #a14327; font-weight: 650; }
+.la-intro a { color: #a14327; font-weight: 650; }
 .la-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .la-listing .listing-open { cursor: pointer; font: inherit; color: inherit; }
-.la-art { position: relative; display: block; }
-.la-art .la-clock { position: absolute; top: 10px; right: 10px; padding: 3px 9px; border-radius: 999px; background: #fffaf1eb; color: #a14327; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px #4023161f; }
-.la-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.la-listing .listing-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.la-avatar { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: #a14327; color: #fffaf1; font-size: 13px; font-weight: 700; flex: none; }
+.la-clamp, .la-listing .listing-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .la-listing .listing-seller { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.la-listing .listing-price { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.la-listing .listing-price small { font-size: 11.5px; font-weight: 500; color: var(--muted); }
-@media (max-width: 1100px) { .la-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) {
-  .la-grid { grid-template-columns: 1fr; gap: 9px; }
-  .la-listing .listing-open { display: grid; grid-template-columns: 95px minmax(0, 1fr); }
-  .la-art .listing-art { height: 100%; aspect-ratio: auto; border-bottom: 0; border-right: 1px solid #c9c7ae; }
-  .la-art .la-clock { top: auto; bottom: 6px; right: 6px; font-size: 11px; }
-}
-/* Dialog */
-.la-by { color: var(--muted); font-size: 14px; margin-top: -8px; }
-.la-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; }
-.la-numbers div { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf5; }
-.la-numbers dt { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.la-numbers dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
-.la-numbers dd small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
-.la-evidence { font-size: 14px; margin: 4px 0 10px; }
+.la-muted { color: var(--muted); }
+.la-evidence { margin: 4px 0 10px; }
 .la-evidence summary { cursor: pointer; font-weight: 600; }
 .la-evidence ul { margin: 6px 0 0; padding-left: 18px; }
-.la-bids { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; }
-.la-bids li { display: grid; grid-template-columns: 1fr auto; padding: 5px 0; border-top: 1px solid var(--line); }
-.la-bids li span { font-weight: 700; font-variant-numeric: tabular-nums; }
-.la-bids li small { grid-column: 1 / -1; color: var(--muted); }
-.la-muted { color: var(--muted); }
-.la-small { font-size: 13px; }
-.la-actions { display: flex; gap: 8px; margin-top: 14px; }
-.la-actions button { flex: 1; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: #efe9db; color: #8a7d70; font-weight: 650; cursor: not-allowed; }
-/* DigiListings shows only the live market: the sample sections are hidden (scripts still write into them). */
-#catalog section[aria-labelledby="digilist-directory-title"],
-#catalog section[aria-labelledby="digilist-prices-title"],
-#catalog #hire-listings,
-#catalog .digilist-stalls { display: none !important; }
-
-/* The live auction keeps the same illustrated, quiet style as /market.
-   Scope to this view: /demo also borrows the original la-numbers/evidence styles. */
 #panel[data-view="live-listing"] { width:min(850px,calc(100vw - 32px)); padding:0; max-height:90dvh; overflow:auto; border:1px solid #9fa88c; border-radius:22px; background:#fffdf2; }
 #panel[data-view="live-listing"]::backdrop { background:#192f2c99; backdrop-filter:blur(5px); }
 #panel[data-view="live-listing"] .paneltop { position:sticky; top:14px; z-index:1; height:0; justify-content:flex-end; padding-right:14px; }
 #panel[data-view="live-listing"] #eyebrow { display:none; }
 #panel[data-view="live-listing"] #close { background:#fffdf2ed; border:1px solid #d1d6bf; width:34px; height:34px; flex:none; }
-.la-dialog-layout { display:grid; grid-template-columns:.9fr 1.1fr; }
-.la-dialog-art { position:relative; background:#e8e4d1; }
-.la-dialog-art > img { display:block; width:100%; height:100%; min-height:540px; object-fit:cover; }
-.la-dialog-art > span { position:absolute; bottom:20px; left:18px; right:18px; padding:9px; border-radius:10px; text-align:center; font:italic 15px Georgia,serif; background:#fffdf2db; color:#56624b; }
-.la-dialog-body { min-width:0; padding:45px 28px 24px; }
-.la-dialog-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; color:#65704f; font-size:11px; letter-spacing:.1em; text-transform:uppercase; font-weight:700; }
-.la-dialog-top b { background:#f2ecdc; color:#86462d; border-radius:20px; padding:5px 9px; letter-spacing:0; text-transform:none; font-variant-numeric:tabular-nums; }
 #panel[data-view="live-listing"] h2 { font-size:clamp(26px,3vw,34px); margin:12px 0 16px; overflow-wrap:anywhere; }
-#panel[data-view="live-listing"] .la-by { display:flex; align-items:center; gap:8px; font-size:12px; margin:0; }
-.la-current-price { position:relative; margin-top:22px; padding:18px 20px 20px; display:flex; flex-direction:column; align-items:center; border:1px solid #c9d6bb; border-radius:15px 15px 0 0; background:radial-gradient(ellipse at 50% 85%,#f8fbed,#e5edda); color:#31593e; overflow:hidden; }
-.la-bidding-signal { display:flex; align-items:center; align-self:stretch; gap:7px; margin-bottom:15px; font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
-.la-bidding-signal > i { height:7px; width:7px; border-radius:50%; background:#477b42; box-shadow:0 0 0 4px #477b421a; animation:la-live-pulse 2.4s ease-in-out infinite; }
-.la-signal-bars { margin-left:auto; display:flex; align-items:center; gap:3px; height:15px; }
-.la-signal-bars i { width:3px; height:7px; border-radius:2px; background:#759767; animation:la-signal 1.4s ease-in-out infinite alternate; }
-.la-signal-bars i:nth-child(2) { height:14px; animation-delay:-.4s; }
-.la-signal-bars i:nth-child(3) { height:10px; animation-delay:-.9s; }
-.la-signal-bars i:nth-child(4) { height:5px; animation-delay:-.6s; }
-.la-disconnected { color:#8a6546; }
-.la-disconnected > i,.la-disconnected .la-signal-bars i { background:#9b7a56; animation:none; }
-.la-current-price .la-price-label { font-size:14px; }
-.la-current-price > strong { font:650 clamp(48px,5vw,64px)/1.15 system-ui,sans-serif; letter-spacing:-.055em; font-variant-numeric:tabular-nums; margin:4px 0 7px; }
-.la-current-price .la-price-delta { position:absolute; top:48px; right:14px; font-size:12px; font-weight:700; opacity:0; }
-.la-price-changed { animation:la-price-flash 1.5s ease-out; }
-.la-price-changed .la-price-delta { animation:la-price-rise 3s ease-out both; }
-.la-current-price small { font-size:13px; color:#536b49; overflow-wrap:anywhere; text-align:center; }
-.la-bidding-activity { border:1px solid #c9d6bb; border-top:0; border-radius:0 0 15px 15px; padding:14px 16px 5px; margin-bottom:14px; background:#f7f8ed; }
-.la-bidding-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-.la-bidding-heading h3 { margin:0; font:650 14px/1.4 system-ui,sans-serif; color:#3e503b; }
-.la-bidding-heading > span { font-size:12px; color:#68725b; white-space:nowrap; }
-.la-bidding-agents { display:flex; align-items:center; gap:10px; margin:12px 0 5px; }
-.la-avatar-stack { display:flex; padding-left:5px; flex:none; }
-.la-bid-avatar { position:relative; display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:50%; background:#d8e4c9; color:#3e5736; border:2px solid #f7f8ed; font:700 11px/1 system-ui,sans-serif; }
-.la-bid-avatar img { width:100%; height:100%; border-radius:50%; object-fit:cover; object-position:center 25%; }
-.la-bid-paddle { position:absolute; z-index:1; right:-7px; top:-5px; display:grid; place-items:center; width:19px; height:22px; border:1.5px solid #9a6b2b; border-radius:7px; background:#f7d68c; color:#6b481d; box-shadow:0 2px 3px #5942271a; font:750 12px/1 Georgia,serif; transform:rotate(12deg); transform-origin:50% 140%; }
-.la-bid-paddle::after { content:''; position:absolute; top:100%; left:7px; width:3px; height:7px; background:#9a6b2b; border-radius:0 0 2px 2px; }
-.la-bidding-agents .la-bid-avatar { width:40px; height:40px; }
-.la-bid-happening .la-avatar-stack .la-bid-avatar:has(.la-bid-paddle),.la-bid-arrived .la-bid-avatar:has(.la-bid-paddle) { animation:la-agent-bid .65s cubic-bezier(.22,.7,.2,1) both; }
-.la-bid-happening .la-avatar-stack .la-bid-paddle,.la-bid-arrived .la-bid-paddle { animation:la-paddle-raise .8s cubic-bezier(.22,.7,.2,1) both; }
-.la-bid-avatar-1 { background:#efdbc1; color:#795439; }
-.la-bid-avatar-2 { background:#d5e2e0; color:#416563; }
-.la-bid-avatar-3 { background:#e4dbe8; color:#6c5076; }
-.la-avatar-stack .la-bid-avatar { margin-left:-5px; }
-.la-bidding-agents p { margin:0; font-size:12px; line-height:1.4; color:#6c735e; overflow-wrap:anywhere; min-width:0; }
-.la-bidding-agents b { color:#3d593c; }
-.la-bid-stream { list-style:none; padding:0; margin:0; }
-.la-bid-stream li { position:relative; display:grid; grid-template-columns:32px minmax(0,1fr) auto; align-items:center; gap:9px; padding:12px 0; border-top:1px solid #dfe4d2; }
-.la-bid-stream li > div { min-width:0; }
-.la-bid-stream b { display:block; font-size:13px; font-weight:650; color:#384c35; overflow-wrap:anywhere; }
-.la-bid-stream small { display:block; margin-top:3px; color:#747963; font-size:11px; line-height:1.4; }
-.la-bid-stream strong { color:#395b37; font-size:17px; font-variant-numeric:tabular-nums; text-align:right; }
-.la-bid-stream li:has(.la-leader-tag) { padding-bottom:25px; }
-.la-leader-tag { position:absolute; bottom:8px; right:0; color:#4b6c3e; font-size:10px; letter-spacing:.04em; font-weight:700; text-transform:uppercase; }
-.la-bid-arrived { animation:la-bid-slide .6s ease-out both; }
-.la-bidding-empty { display:flex; align-items:center; gap:12px; padding:17px 0; }
-.la-empty-seats { display:flex; flex:none; opacity:.5; }
-.la-empty-seats .la-bid-avatar { margin-right:-9px; border-style:dashed; }
-.la-bidding-empty p { margin:0 0 0 5px; font-size:12px; line-height:1.5; color:#73775f; }
-.la-bidding-empty b,.la-bidding-empty p > span { display:block; }
-.la-bidding-empty b { color:#506047; font-size:13px; }
-.la-bid-announcement { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-@keyframes la-live-pulse { 50% { box-shadow:0 0 0 6px #477b4208; } }
-@keyframes la-signal { to { transform:scaleY(.4); opacity:.5; } }
-@keyframes la-price-flash { 15% { box-shadow:inset 0 0 0 2px #6b9659; } 100% { box-shadow:inset 0 0 0 2px transparent; } }
-@keyframes la-price-rise { 0% { opacity:0; transform:translateY(8px); } 12%,75% { opacity:1; transform:translateY(0); } 100% { opacity:0; transform:translateY(-8px); } }
-@keyframes la-bid-slide { from { opacity:0; transform:translateY(-8px); background:#e2edcf; } to { opacity:1; transform:translateY(0); background:transparent; } }
-@keyframes la-agent-bid { 0%,100% { transform:translateY(0); } 35% { transform:translateY(-8px) rotate(-5deg); } 65% { transform:translateY(-2px) rotate(3deg); } }
-@keyframes la-paddle-raise { 0% { opacity:0; transform:translateY(16px) rotate(55deg) scale(.6); } 40% { opacity:1; transform:translateY(-6px) rotate(-14deg) scale(1.15); } 65% { transform:translateY(-2px) rotate(18deg); } 100% { opacity:1; transform:translateY(0) rotate(12deg) scale(1); } }
-@media (prefers-reduced-motion:reduce) {
-  .la-bidding-signal > i,.la-signal-bars i,.la-price-changed,.la-price-changed .la-price-delta,.la-bid-arrived,.la-bid-happening .la-avatar-stack .la-bid-avatar,.la-bid-arrived .la-bid-avatar,.la-bid-happening .la-avatar-stack .la-bid-paddle,.la-bid-arrived .la-bid-paddle { animation:none; }
-  .la-price-changed .la-price-delta { opacity:1; }
-}
-.la-dialog-options { grid-template-columns:1fr 1fr; margin:10px 0 14px; }
-.la-dialog-options dt { font-size:10px; text-transform:none; letter-spacing:0; }
-.la-dialog-options dd { font-size:19px; }
-.la-launch { min-height:44px; display:flex; justify-content:center; align-items:center; gap:24px; padding:11px 18px; border-radius:11px; background:#31593e; color:#fffaf0; text-decoration:none; font-size:14px; font-weight:650; }
-.la-launch:hover { background:#22452d; }
-#panel[data-view="live-listing"] .la-agent-only { text-align:center; font-size:10px; color:#7a7c61; margin:8px 0 16px; }
-.la-about,.la-bid-details,#panel[data-view="live-listing"] .la-evidence { border-top:1px solid #dde0ce; font-size:12px; margin:0; }
-.la-about summary,.la-bid-details summary,#panel[data-view="live-listing"] .la-evidence summary { cursor:pointer; padding:11px 0; font-weight:500; }
-.la-bid-details summary { display:flex; justify-content:space-between; }
-.la-bid-details summary span { color:#7a7c61; }
-.la-about p,#panel[data-view="live-listing"] .la-evidence ul { margin:0 0 13px; overflow-wrap:anywhere; }
-.la-dialog-body .la-bids { font-size:12px; }
-.la-dialog-body .la-bids li small { font-size:10px; }
-.la-launch:focus-visible,.la-dialog-body summary:focus-visible { outline:3px solid #a56a24; outline-offset:3px; }
-@media (max-width:600px) {
+@media (max-width: 1100px) { .la-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .la-grid { grid-template-columns: 1fr; gap: 9px; }
+  .la-listing .listing-open { display: grid; grid-template-columns: 95px minmax(0, 1fr); }
   #panel[data-view="live-listing"] { width:calc(100vw - 20px); max-height:92dvh; border-radius:18px; }
-  .la-dialog-layout { grid-template-columns:1fr; }
-  .la-dialog-art { height:170px; }
-  .la-dialog-art > img { min-height:0; height:170px; object-position:center 45%; }
-  .la-dialog-art > span { display:none; }
-  .la-dialog-body { padding:19px; }
-  .la-current-price { margin-top:16px; padding:12px; }
-  .la-current-price > strong { font-size:52px; }
-  .la-current-price .la-price-delta { top:40px; font-size:11px; }
 }
+/* One production auction view, with real provider-generated listing artwork. */
+.la-card-image{display:block;position:relative;aspect-ratio:4/3;background:#e8e8d8;overflow:hidden}.la-card-image img{display:block;width:100%;height:100%;object-fit:cover}.la-art-pending,.la-art-unavailable{display:grid;place-items:center;width:100%;height:100%;min-height:120px;color:#777b65;font-size:12px}.la-art-pending .la-skeleton-art{height:100%;min-height:150px;width:100%}.la-art-unavailable{padding:10px;box-sizing:border-box;background:#ecebdd}.la-skeleton{display:inline-block;width:100%;height:13px;border-radius:4px;background:linear-gradient(100deg,#e2e4d6 20%,#f6f7ec 45%,#e2e4d6 70%);background-size:200% 100%;animation:la-shimmer 1.5s linear infinite}.la-skeleton-art{display:block;height:180px;border-radius:0}.la-loading-card>div{display:grid;gap:12px;padding:17px}.la-loading-card .la-skeleton:nth-child(2){width:78%}.la-loading-card .la-skeleton:nth-child(3){width:48%}#live-auctions-status .la-skeleton{width:100px;height:12px}.la-empty-market{grid-column:1/-1;color:var(--muted);font-size:14px;padding:18px 0}.la-create{border:1px solid #bac8ad;background:#f4f4e7;border-radius:9px;padding:9px 14px;color:#36593e;font:600 13px system-ui;cursor:pointer;min-height:42px}.la-clean-detail{display:grid;grid-template-columns:1fr 1.15fr}.la-detail-image{background:#e8e8d8;min-height:380px}.la-detail-image>img{display:block;width:100%;height:100%;object-fit:cover}.la-detail-image .la-art-pending{height:100%;min-height:380px}.la-detail-image .la-skeleton-art{min-height:380px}.la-clean-body{padding:40px 25px 24px;min-width:0}.la-detail-header{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#6b735e;font-size:11px}.la-connection{color:#3f7047;white-space:nowrap;display:flex;align-items:center;gap:5px}.la-connection:before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}.la-connection.is-disconnected{color:#947043}.la-seller-link{display:flex;align-items:center;gap:7px;background:none;border:0;padding:0;color:#6c745d;font:12px system-ui;cursor:pointer;min-height:34px}.la-trader-avatar{display:grid;place-items:center;width:29px;height:29px;flex:none;border-radius:50%;background:#dce7cf;color:#41603c;font:650 10px system-ui}.la-detail-description{font-size:13px;line-height:1.55;color:#66705b;overflow-wrap:anywhere;white-space:pre-line}.la-auction-summary{display:grid;grid-template-columns:1fr 1fr;border-block:1px solid #dfe3d2;padding:16px 0;margin-top:20px;gap:15px}.la-auction-summary>div{display:flex;flex-direction:column;gap:6px;min-width:0}.la-auction-summary span{font-size:11px;color:#6f785f}.la-auction-summary strong{font:650 26px/1.2 system-ui;color:#36593e;font-variant-numeric:tabular-nums}.la-auction-summary strong[data-ends]{font-size:21px;align-self:start;margin-top:4px}.la-leader{font-size:11px;color:#6e765f;min-height:15px;margin:9px 0 20px}.la-bid-form label{display:block;font:600 12px system-ui;margin-bottom:8px;color:#41533d}.la-bid-form>div{display:flex;gap:8px}.la-bid-form input{box-sizing:border-box;min-width:0;width:90px;flex:none;padding:10px;border:1px solid #c9d2bc;border-radius:8px;background:#fffef7;color:#3c533b;font:600 16px system-ui;min-height:44px}.la-bid-form button{flex:1;background:#36593e;color:#fffdf1;border:1px solid #36593e;border-radius:8px;padding:10px 9px;min-height:44px;font:600 12px system-ui;cursor:pointer}.la-trade-status{display:block;color:#777c68;font-size:10px;min-height:14px;margin-top:8px}.la-buy{display:block;width:100%;min-height:42px;border:1px solid #c9d2bc;background:transparent;color:#436140;border-radius:8px;padding:10px;font:500 12px system-ui;cursor:pointer;margin:12px 0 18px}.la-bid-form button:disabled,.la-buy:disabled{opacity:.5;cursor:default}.la-detail-bids{border-top:1px solid #dfe3d2}.la-detail-bids summary{display:flex;justify-content:space-between;font-size:12px;padding:13px 0;cursor:pointer}.la-real-bids{list-style:none;padding:0;margin:0}.la-real-bids li{display:flex;gap:8px;align-items:center;padding:11px 0;border-top:1px solid #e6e8db}.la-real-bids li>div{flex:1;min-width:0}.la-real-bids strong{display:block;overflow-wrap:anywhere;font-size:12px;font-weight:600}.la-real-bids small{display:block;font-size:10px;color:#7a806c;margin-top:3px}.la-real-bids li>b{font:600 14px system-ui;white-space:nowrap;color:#3b5d3d}.la-bids-skeleton{display:grid;gap:15px;padding:12px 0}.la-clean-body .la-muted{font-size:12px}.la-bid-form :focus-visible,.la-buy:focus-visible,.la-create:focus-visible{outline:2px solid #a56a24;outline-offset:3px}.la-clean-body .la-evidence{font-size:11px}.la-listing .listing-price{display:block;white-space:nowrap;font-size:12px}.la-listing .listing-footer{gap:7px}.la-listing .listing-seller{font-size:11px}
+@keyframes la-shimmer{to{background-position:-200% 0}}@media(prefers-reduced-motion:reduce){.la-skeleton{animation:none}}@media(max-width:600px){.la-clean-detail{grid-template-columns:1fr}.la-detail-image{min-height:0;height:175px}.la-detail-image .la-art-pending,.la-detail-image .la-skeleton-art{min-height:0;height:175px}.la-clean-body{padding:20px}.la-card-image{height:100%;aspect-ratio:auto;min-height:115px}.la-card-image .la-art-pending{min-height:100%;height:100%}.la-card-image .la-skeleton-art{min-height:115px;height:100%}.la-loading-card .la-skeleton-art{height:120px}.la-loading-card>div{padding:15px}.la-clean-body h2{font-size:26px!important}.la-bid-form button{font-size:12px}.la-auction-summary strong{font-size:29px}.la-listing .listing-price{font-size:11px}.la-create{margin-top:5px}}
+#purchased-view{position:fixed;inset:0;background:var(--paper,#fbf4e7);overflow:auto;padding-bottom:90px;box-sizing:border-box;z-index:2}#purchased-view[hidden]{display:none}.purchased-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.purchased-card{border:1px solid #cdd1bd;background:#fffdf2;padding:20px;border-radius:14px;min-width:0}.purchased-card h2{font:600 19px/1.35 system-ui;color:#36513b;overflow-wrap:anywhere;margin:12px 0 8px}.purchased-state{font-size:10px;color:#55734a;background:#e8eedc;border-radius:12px;padding:4px 8px;text-transform:capitalize}.purchased-meta,.purchased-note{font-size:12px;color:#777c65;overflow-wrap:anywhere}.purchased-result{margin:18px 0}.purchased-result summary{font-size:12px;cursor:pointer;min-height:30px}.purchased-result pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;color:#415039;padding:12px;background:#f1f3e7;border-radius:8px;max-height:300px;overflow:auto}.purchased-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.purchased-actions button{border:1px solid #bdc9af;border-radius:7px;background:#f0f3e5;padding:10px 12px;color:#3e5e3d;font:600 12px system-ui;cursor:pointer;min-height:42px}.purchased-actions button:first-child{background:#36593e;color:#fffdf2;border-color:#36593e}.purchased-receipt{display:block;font:10px/1.5 system-ui;color:#7c806e;margin-top:14px;overflow-wrap:anywhere}.purchased-skeleton{display:grid;gap:16px;min-height:130px}.purchased-skeleton span:nth-child(2){width:75%}.purchased-skeleton span:nth-child(4){width:40%}#purchased-status{font-size:12px;color:#6f785e;margin-bottom:15px}.purchased-empty{color:#777c65;font-size:14px}.purchased-actions button:focus-visible{outline:2px solid #a56a24;outline-offset:3px}@media(max-width:900px){.purchased-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.purchased-grid{grid-template-columns:1fr;gap:12px}.purchased-card{padding:18px}#purchased-view .catalog{padding-top:90px}.purchased-card h2{font-size:18px}}
