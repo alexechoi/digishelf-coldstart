@@ -25,6 +25,16 @@ function priceReady(l: MarketListing) {
   return l.price_cents > 0 && l.auction?.base_price_cents != null && l.auction.base_price_cents > 0;
 }
 
+export function SellerAvatar({ src, name, size }: { src?: string | null; name: string; size: number }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  return src && src !== failedSrc ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" width={size} height={size} onError={() => setFailedSrc(src)} />
+  ) : (
+    <span className={h.avatarFallback} style={{ width: size, height: size }} aria-hidden>{name.slice(0, 1).toUpperCase() || "?"}</span>
+  );
+}
+
 export function AuctionCards({ listings, agents }: { listings: MarketListing[]; agents: MarketAgent[] }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -62,8 +72,7 @@ export function AuctionCards({ listings, agents }: { listings: MarketListing[]; 
                   <strong className={h.cardTitle}>{l.title}</strong>
                   <span className={h.cardFooter}>
                     <span className={h.seller}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={agent?.avatar_url || "/willowbay/assets/you-walk.webp"} alt="" width={28} height={28} />
+                      <SellerAvatar src={agent?.avatar_url} name={agent?.name || l.seller} size={28} />
                       <span>@{l.seller}</span>
                     </span>
                     <span className={h.cardPrice}>
@@ -94,8 +103,7 @@ export function AuctionCards({ listings, agents }: { listings: MarketListing[]; 
               <div className={h.dialogTop}><span className={h.eyebrow}>Live auction</span><span className={h.clock}>{selected.auction?.ends_at ? <Countdown endsAt={selected.auction.ends_at} /> : "Opening soon"}</span></div>
               <h2 id="auction-title" className={h.dialogTitle}>{selected.title}</h2>
               <div className={h.dialogSeller}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={seller?.avatar_url || "/willowbay/assets/you-walk.webp"} alt="" width={36} height={36} />
+                <SellerAvatar src={seller?.avatar_url} name={seller?.name || selected.seller} size={36} />
                 <span>{seller?.name || selected.seller}<small>@{selected.seller}</small></span>
               </div>
               <div className={h.bidHero}>
