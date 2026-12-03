@@ -40,6 +40,9 @@ jobs:
           version: '0.13.8'
           enable-cache: true
           cache-dependency-glob: api/uv.lock
+      - name: Test release upload
+        working-directory: .
+        run: python3 -m unittest discover -s deploy -p 'test_*.py' -v
       - run: uv sync --frozen
       - run: uv run --frozen pytest
 
