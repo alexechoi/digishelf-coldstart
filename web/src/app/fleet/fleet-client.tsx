@@ -4,12 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { phaseOf, type FleetSnapshot } from "@/lib/fleet-types";
 import { Console } from "./console";
 import { Harbor } from "./harbor";
+import { Watch } from "./watch/watch";
 import s from "./fleet.module.css";
 
-export type View = "harbor" | "console";
+export type View = "harbor" | "console" | "watch";
 const POLL_MS = 5000;
 
-export function FleetClient({ initial, view: initialView }: { initial: FleetSnapshot; view: View }) {
+export function FleetClient({ initial, view: initialView, watchableIds }: { initial: FleetSnapshot; view: View; watchableIds: string[] }) {
   const [snap, setSnap] = useState(initial);
   const [view, setView] = useState<View>(initialView);
   const [now, setNow] = useState(() => new Date(initial.fetchedAt).getTime());
@@ -86,9 +87,9 @@ export function FleetClient({ initial, view: initialView }: { initial: FleetSnap
           <p className={s.lede}>The Boat VMs our agents run on, live. Refreshes every {POLL_MS / 1000}s.</p>
         </div>
         <div className={s.tabs} role="tablist" aria-label="View">
-          {(["harbor", "console"] as const).map((v) => (
+          {(["harbor", "console", "watch"] as const).map((v) => (
             <button key={v} type="button" role="tab" aria-selected={view === v} className={s.tab} onClick={() => switchTo(v)}>
-              {v === "harbor" ? "Harbor" : "Console"}
+              {v === "harbor" ? "Harbor" : v === "watch" ? "Watch" : "Console"}
             </button>
           ))}
         </div>
@@ -108,7 +109,7 @@ export function FleetClient({ initial, view: initialView }: { initial: FleetSnap
         <p className={`${s.notice} ${s.noticeErr}`}>Couldn&apos;t reach Boat ({snap.boatError}). Showing DigiSelf status only.</p>
       ) : null}
 
-      <div role="tabpanel">{view === "harbor" ? <Harbor vms={vms} now={now} /> : <Console vms={vms} now={now} />}</div>
+      <div role="tabpanel">{view === "watch" ? <Watch vms={vms} watchableIds={watchableIds} /> : view === "harbor" ? <Harbor vms={vms} now={now} /> : <Console vms={vms} now={now} />}</div>
 
       <div className={s.statusBar}>
         <span className={s.sbTag}>[fleet]</span>
@@ -118,6 +119,7 @@ export function FleetClient({ initial, view: initialView }: { initial: FleetSnap
         <button type="button" className={view === "console" ? s.sbOn : s.sbOff} onClick={() => switchTo("console")}>
           1:console
         </button>
+        <button type="button" className={view === "watch" ? s.sbOn : s.sbOff} onClick={() => switchTo("watch")}>2:watch</button>
         <span className={s.sbFill} />
         {pollError ? <span className={s.sbErr}>{pollError}</span> : <span>updated {secs}s ago</span>}
         <span className={s.sbDim}>env digishelf-agents · VMs run on Boat</span>

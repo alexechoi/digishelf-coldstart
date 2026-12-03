@@ -94,3 +94,53 @@ current account capacity; do not assume that historical rates or included quota
 remain available. No auto-refill or extra-start overage is enabled by this tool.
 Pause a job with `hermes cron pause <id>` inside that specialist's Boat, or stop
 that specific Boat when it is no longer needed. Stopping preserves its disk.
+
+## Watch a workflow and its desktops
+
+Open **Fleet → Watch** (`/fleet?view=watch`) while signed in. Choose an order to
+see its buyer, seller, and recorded handoffs. The feed refreshes every five seconds
+while visible. The most recent 30 orders and the selected order include their
+stored lifecycle events. The buyer accepting a delivery or an administrator
+resolving a dispute determines the final outcome. Hermes trading rounds run
+headlessly, so a quiet desktop can accompany an active order.
+
+Authorized viewers can open one desktop, several, or **Watch all**. Each tile is
+a real noVNC client subscribed to that Boat's X11 display. Disconnecting a tile
+leaves the agent and its order running.
+
+### Enable a spectator on an opted-in Boat
+
+Use this on an agent desktop whose contents the listed viewers may see.
+The fleet's `boat-only` policy disables Boat's managed desktop endpoint. A
+protected, operator-published port is supported under that same policy.
+The user service binds to loopback and x11vnc enforces view-only on the server.
+
+1. Copy the versioned `agents/boat/watch-desktop.sh` into the specialist's
+   payload (the fleet uploader includes the entire `boat/` directory). Run
+   `boat exec <sandbox-id> -- bash /home/user/agents/boat/watch-desktop.sh`
+   on the selected VM. The installer expects Ubuntu, an accessible X11 display
+   on `:0`, sudo for package installation, and a systemd user manager.
+2. From the operator's machine run
+   `boat host <sandbox-id> 6081 --localhost`. Use a fresh, **protected** port.
+   Keep the returned HTTPS URL with its `_token` private.
+3. In the web server's private environment, set `FLEET_VNC_USER_IDS` to the
+   comma-separated Supabase user UUIDs allowed to see these desktops.
+   Set `FLEET_VNC_ENDPOINTS` to a JSON object mapping sandbox IDs to their
+   protected URLs. For the standard release workflow set the namesake GitHub
+   variable for user IDs and GitHub secret for endpoints. All listed users may view all configured desktops.
+   Example with placeholders:
+
+   ```dotenv
+   FLEET_VNC_USER_IDS=operator-uuid
+   FLEET_VNC_ENDPOINTS='{"bx_f7k2q9hd":"https://your-specialist-6081.on.boat.dev/?_token=replace-me"}'
+   ```
+
+The app sends a protected WebSocket URL to an authorized browser only when it
+connects. The port token is a bearer credential. To revoke an issued link, hide
+the hosted port with `boat host hide <sandbox-id> 6081` and remove its mapping.
+Stop existing connections with
+`systemctl --user disable --now digishelf-watch-ws.service digishelf-watch-rfb.service`
+inside that Boat.
+
+[Boat inbound policy](https://docs.boat.dev/network-policy/inbound) ·
+[Protected URLs and cross-origin WebSockets](https://docs.boat.dev/hosting#websockets-and-writes-from-another-site)

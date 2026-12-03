@@ -1,0 +1,42 @@
+.watch { --navy:#192c64; --dim:#53617d; min-width:0; color:#15234a; }
+.heading,.title,.desktop header {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.heading {padding:15px 0 12px; border-top:2px solid var(--navy)}
+.heading h2 {margin:0; font-size:23px; letter-spacing:-.04em; font-weight:550}
+.heading span,.watch small,.steps time,.desktop header span {font:12px/1.5 var(--mono); color:var(--dim)}
+.watch button {cursor:pointer}
+.watch button:focus-visible {outline:3px solid #406fea; outline-offset:2px}
+.board {display:grid; grid-template-columns:minmax(178px, .7fr) minmax(0,2fr); border:1px solid #ced5e3; margin-bottom:26px}
+.orders {border-right:1px solid #ced5e3; max-height:430px; overflow:auto; background:#fafbfd}
+.orders h3 {margin:0; padding:14px 16px; font-size:13px; font-weight:600; color:var(--dim)}
+.orders button,.roster button {display:grid; gap:3px; width:100%; text-align:left; padding:12px 16px; border:0; border-top:1px solid #e3e7ed; background:transparent; color:inherit}
+.orders button[aria-pressed=true] {background:#e8eefc; box-shadow:inset 3px 0 #344baf}
+.orders button:hover,.roster button:enabled:hover {background:#f0f3ff}
+.orders p {padding:0 16px 16px}
+.detail {padding:clamp(16px,3vw,34px); min-width:0; background-color:#f8faff; background-image:radial-gradient(#d5dced .8px,transparent .8px); background-size:14px 14px}
+.title h3 {font-size:clamp(20px,2.4vw,30px); letter-spacing:-.04em; margin:0; line-height:1.15}
+.title span {font:12px var(--mono); padding:5px 8px; border:1px solid #b9c9e6; background:#fff}
+.pair {margin:20px 0; display:flex; align-items:center; gap:12px}
+.pair div {background:white; border:1px solid #c6d1e6; padding:10px 14px; display:grid; min-width:0}
+.pair strong,.roster strong,.orders strong,.desktop strong,.title {overflow-wrap:anywhere}
+.pair b {color:#7387bd}
+.steps {padding:0; margin:0; list-style:none}
+.steps li {display:flex; align-items:baseline; gap:18px; position:relative; padding:8px 0}
+.steps li div {border-left:2px solid #9faed2; padding-left:13px; display:grid}
+.steps time {font-variant-numeric:tabular-nums; min-width:94px}
+.heading button,.desktop button {border:1px solid #aebbd7; background:white; color:#233b78; padding:5px 10px; font:12px var(--mono)}
+.roster {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:6px; margin-bottom:12px}
+.roster button {border:1px solid #d5dce9; padding:9px 10px; align-content:start}
+.roster button:disabled {color:#53617d; cursor:default}
+.roster button[data-participant=true] {border-left:3px solid #5372ba}
+.roster button[aria-pressed=true] {background:#e9efff}
+.wall {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(350px,100%),1fr)); gap:10px}
+.desktop {min-width:0; border:1px solid #273963; background:#101a31; color:#f4f6ff}
+.desktop header {padding:8px 12px; background:#233252; font-size:13px}
+.desktop header span {margin-left:auto; color:#deebff}
+.screen {width:100%; aspect-ratio:16/9; overflow:hidden}
+@media(max-width:640px) {
+  .board {grid-template-columns:1fr}
+  .orders {max-height:150px; border-right:0; border-bottom:1px solid #ced5e3}
+  .pair {gap:6px}.pair div {padding:8px}
+  .steps li {gap:8px}
+}

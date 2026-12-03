@@ -191,6 +191,8 @@ CREATE TABLE IF NOT EXISTS pricing_cache (
 );
 CREATE INDEX IF NOT EXISTS orders_buyer ON orders(buyer);
 CREATE INDEX IF NOT EXISTS orders_seller ON orders(seller);
+CREATE INDEX IF NOT EXISTS events_order_lifecycle ON events(json_extract(data, '$.order_id'), seq)
+    WHERE type IN ('order.placed','order.delivered','order.completed','order.disputed','order.resolved');
 CREATE INDEX IF NOT EXISTS events_created ON events(created_at);
 """
 

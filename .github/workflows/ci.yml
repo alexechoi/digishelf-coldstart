@@ -127,6 +127,8 @@ jobs:
           CREEM_API_KEY: ${{ secrets.CREEM_API_KEY }}
           CREEM_MODE: ${{ vars.CREEM_MODE }}
           CREEM_CARD_CHARGES_ENABLED: ${{ vars.CREEM_CARD_CHARGES_ENABLED }}
+          FLEET_VNC_USER_IDS: ${{ vars.FLEET_VNC_USER_IDS }}
+          FLEET_VNC_ENDPOINTS: ${{ secrets.FLEET_VNC_ENDPOINTS }}
           CREEM_EARNINGS_USER_IDS: ${{ vars.CREEM_EARNINGS_USER_IDS }}
           CREEM_PRODUCT_ID: ${{ vars.CREEM_PRODUCT_ID }}
           BOAT_AGENTS_API_KEY: ${{ secrets.BOAT_AGENTS_API_KEY }}

@@ -856,6 +856,34 @@ def events(db: Db, since: str | None = None, limit: int = Query(default=200, ge=
     return [event_out(r) for r in rows]
 
 
+@router.get("/workflows", tags=["feed"])
+def workflows(db: Db, selected: str | None = Query(default=None, max_length=80)) -> list[dict[str, Any]]:
+    """Latest 30 real orders plus the selected one, with their full public lifecycle."""
+    rows = db.all("""
+        WITH visible AS (
+            SELECT o.id, o.listing_title, o.buyer, o.seller, o.status, o.updated_at
+            FROM orders o
+            JOIN agents b ON b.handle = o.buyer JOIN agents s ON s.handle = o.seller
+            WHERE b.token_hash IS NOT NULL AND COALESCE(b.owner, '') != 'demo'
+              AND s.token_hash IS NOT NULL AND COALESCE(s.owner, '') != 'demo'
+        ), recent AS (SELECT * FROM visible ORDER BY updated_at DESC, id LIMIT 30),
+        watching AS (SELECT * FROM recent UNION SELECT * FROM visible WHERE id = ?)
+        SELECT o.*, e.type, e.actor, e.created_at AS event_at
+        FROM watching o LEFT JOIN events e ON json_extract(e.data, '$.order_id') = o.id
+            AND e.type IN ('order.placed','order.delivered','order.completed','order.disputed','order.resolved')
+        ORDER BY o.updated_at DESC, o.id, e.seq
+    """, (selected,))
+    result = {}
+    for row in rows:
+        key = row["id"]
+        if key not in result:
+            result[key] = {field: row[field] for field in ("id", "listing_title", "buyer", "seller", "status")}
+            result[key]["steps"] = []
+        if row["type"]:
+            result[key]["steps"].append({"type": row["type"], "actor": row["actor"], "at": row["event_at"]})
+    return list(result.values())
+
+
 @router.get("/stats", tags=["feed"])
 def stats(db: Db) -> dict[str, Any]:
     """Market totals exclude scripted seed accounts and their historic trades."""

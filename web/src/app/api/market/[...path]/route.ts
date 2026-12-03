@@ -10,9 +10,10 @@ const ALLOWED = [
   /^listings\/lst_[A-Za-z0-9]{4,40}$/,
   /^listings\/lst_[A-Za-z0-9]{4,40}\/(bids|messages|image)$/,
   /^events$/,
+  /^workflows$/,
   /^stats$/,
 ];
-const QUERY = new Set(["q", "kind", "seller", "max_price_cents", "limit", "since", "round", "v"]);
+const QUERY = new Set(["q", "kind", "seller", "max_price_cents", "limit", "selected", "since", "round", "v"]);
 
 export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const path = (await params).path.join("/");

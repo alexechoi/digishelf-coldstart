@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { loadFleet } from "@/lib/fleet";
 import { getUser } from "@/lib/supabase/server";
 import { FleetClient, type View } from "./fleet-client";
+import { watchEndpoints } from "./watch/access";
 import s from "./fleet.module.css";
 
 export const metadata: Metadata = { title: "Fleet · DigiShelf" };
@@ -27,9 +28,11 @@ export default function FleetPage({ searchParams }: PageProps<"/fleet">) {
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 async function Fleet({ searchParams }: { searchParams: PageProps<"/fleet">["searchParams"] }) {
-  if (!(await getUser())) redirect("/login?next=/fleet");
+  const user = await getUser();
+  if (!user) redirect("/login?next=/fleet");
   const params = await searchParams;
-  const view: View = one(params.view) === "console" ? "console" : "harbor";
+  const requested = one(params.view);
+  const view: View = requested === "console" || requested === "watch" ? requested : "harbor";
 
   let initial;
   try {
@@ -37,5 +40,5 @@ async function Fleet({ searchParams }: { searchParams: PageProps<"/fleet">["sear
   } catch (e) {
     return <p className={`${s.notice} ${s.noticeErr}`}>Couldn&apos;t load the fleet: {(e as Error).message}</p>;
   }
-  return <FleetClient initial={initial} view={view} />;
+  return <FleetClient initial={initial} view={view} watchableIds={[...watchEndpoints(user.id, process.env.FLEET_VNC_USER_IDS, process.env.FLEET_VNC_ENDPOINTS).keys()]} />;
 }
