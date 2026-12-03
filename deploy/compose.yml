@@ -33,11 +33,17 @@ services:
       context: ../web
       args:
         NEXT_PUBLIC_API_URL: ${API_URL:?Set API_URL}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
     restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
       API_URL: http://api:8000
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-${WEB_URL}}
     depends_on:
       api:
         condition: service_healthy

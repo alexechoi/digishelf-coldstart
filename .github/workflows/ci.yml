@@ -73,4 +73,8 @@ jobs:
       - name: Deploy and check public endpoints
         env:
           BOAT_API_KEY: ${{ secrets.BOAT_API_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PUBLIC_SITE_URL: ${{ vars.BOAT_WEB_URL }}
         run: bash deploy/boat-deploy.sh

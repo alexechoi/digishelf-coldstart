@@ -18,6 +18,12 @@ trap 'rm -rf "$staging"' EXIT
 mkdir "$staging/source"
 git archive "$release" | tar -x -C "$staging/source"
 printf 'RELEASE=%s\nWEB_URL=%s\nAPI_URL=%s\n' "$release" "$WEB_URL" "$API_URL" > "$staging/source/deploy/runtime.env"
+# Shell-escape optional configuration because start.sh sources this file.
+# This file lives outside both Docker build contexts; the secret is runtime-only.
+chmod 600 "$staging/source/deploy/runtime.env"
+for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY PUBLIC_SITE_URL; do
+  printf '%s=%q\n' "$name" "${!name:-}" >> "$staging/source/deploy/runtime.env"
+done
 # Keep the output outside the source tree: GNU tar otherwise reports a changed
 # directory and exits nonzero while creating the archive.
 tar -czf "$staging/release.tgz" -C "$staging/source" .

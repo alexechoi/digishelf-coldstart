@@ -55,9 +55,43 @@ boat stop bx_fdbu9e99  # Stops the website and API as well as compute usage.
 boat resume bx_fdbu9e99
 ```
 
+## Supabase configuration
+
+For the Supabase auth/session-upload app, configure these in GitHub repository
+settings (or the `production` environment):
+
+| Setting | GitHub type | Deployment use |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Variable | Web image build arg and web runtime env |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Variable | Web image build arg and web runtime env |
+| `SUPABASE_SECRET_KEY` | Secret | Web runtime env only |
+
+The project URL is `https://blersrlvhmysskllpzvr.supabase.co`. Enter actual key
+values through GitHub settings or `gh secret set`; keep them out of source,
+chat, and Concord. Credential setup is separate from this deployment wiring.
+Values are optional so the starter/public app continues to deploy before auth
+is configured. Login and session uploads need the auth app changes plus the
+relevant Supabase configuration and database setup.
+
+The deployment writes shell-escaped values into a mode-600 `deploy/runtime.env`
+in the release. That file is outside the `web/` and `api/` Docker build contexts.
+Compose passes the secret only to the web container; neither image receives it
+as a build argument. `PUBLIC_SITE_URL` uses `BOAT_WEB_URL` in CI and defaults to
+`WEB_URL` in Compose. For a manual deployment, export the Supabase variables
+alongside the Boat variables above.
+
+Changing a public Supabase variable requires another deployment because Next.js
+inlines it during the build. After changing GitHub configuration, run the workflow
+on `main` or push a change to `main`.
+
+## Market API data and settings
+
 The API keeps its SQLite database in the `api-data` Docker volume (`/data`), so
-market data survives redeploys and rollbacks. Optional settings in
-`deploy/runtime.env`: `ADMIN_TOKEN` (enables dispute resolution), `KEENABLE_API_KEY`,
-`SEED_DEMO`, `PAYMENTS_PROVIDER`; see `api/README.md`. Retained releases and Docker build
-caches need occasional disk cleanup; keep the current and previous release for
-rollback.
+market data survives redeploys and rollbacks. It runs with defaults (demo seed
+on, simulated payments, fallback price hints, admin disabled). Optional settings:
+`ADMIN_TOKEN` (enables dispute resolution), `KEENABLE_API_KEY`, `SEED_DEMO`,
+`PAYMENTS_PROVIDER`; see `api/README.md`. `boat-deploy.sh` does not yet write
+these to `runtime.env`, so CI deploys use the defaults until it does.
+
+Retained releases and Docker build caches need occasional disk cleanup; keep the
+current and previous release for rollback.
