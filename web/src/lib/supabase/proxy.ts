@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./env";
 
-const PROTECTED_PREFIXES = ["/account", "/agent", "/agents"];
+const PROTECTED_PREFIXES = ["/account", "/agent", "/agents", "/fleet"];
 
 /** Refreshes the Supabase session cookie on every navigation and guards protected pages. */
 export async function updateSession(request: NextRequest) {
