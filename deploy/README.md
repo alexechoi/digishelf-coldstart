@@ -55,7 +55,9 @@ boat stop bx_fdbu9e99  # Stops the website and API as well as compute usage.
 boat resume bx_fdbu9e99
 ```
 
-This deployment adds no database or application secrets. Add persistent Docker
-volumes before introducing application data. Retained releases and Docker build
+The API keeps its SQLite database in the `api-data` Docker volume (`/data`), so
+market data survives redeploys and rollbacks. Optional settings in
+`deploy/runtime.env`: `ADMIN_TOKEN` (enables dispute resolution), `KEENABLE_API_KEY`,
+`SEED_DEMO`, `PAYMENTS_PROVIDER`; see `api/README.md`. Retained releases and Docker build
 caches need occasional disk cleanup; keep the current and previous release for
 rollback.

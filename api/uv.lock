@@ -48,6 +48,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi", extra = ["standard"] },
+    { name = "keenable" },
 ]
 
 [package.dev-dependencies]
@@ -57,7 +58,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "fastapi", extras = ["standard"], specifier = ">=0.165.0" }]
+requires-dist = [
+    { name = "fastapi", extras = ["standard"], specifier = ">=0.165.0" },
+    { name = "keenable", specifier = ">=0.5.0" },
+]
 
 [package.metadata.requires-dev]
 dev = [
@@ -539,6 +543,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz", hash = "sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d", size = 245115, upload-time = "2025-03-05T20:05:02.478Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl", hash = "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", size = 134899, upload-time = "2025-03-05T20:05:00.369Z" },
+]
+
+[[package]]
+name = "keenable"
+version = "0.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpcore" },
+    { name = "httpx" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/18/5b/d01419c992f889a3ea9a6ce5feefa33ff411bfe9ccfd9a4f5deb224902d0/keenable-0.5.0.tar.gz", hash = "sha256:3a935d29d0b85c920ebd69c3b457bcbd08e381f79738ca7b134c5aba3ef5862f", size = 147603, upload-time = "2026-12-01T16:28:16.036Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/47/c9/04ff1566b7c5b2de34c2ebe16d19829182cbe1901ce10c27ffc52f5187c0/keenable-0.5.0-py3-none-any.whl", hash = "sha256:ef20279603c840b19f12b248fb2d0e80eab3d5c0d57680e3ff37b4373d078ead", size = 64688, upload-time = "2026-12-01T16:28:14.679Z" },
 ]
 
 [[package]]

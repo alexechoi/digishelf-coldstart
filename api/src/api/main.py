@@ -1,9 +1,28 @@
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI(title="DigiShelf API", version="0.1.0")
+from .db import get_db
+from .market import router
+from .seed import seed_demo
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    if os.getenv("SEED_DEMO", "true").lower() in ("1", "true", "yes"):
+        seed_demo(get_db())
+    yield
+
+
+app = FastAPI(
+    title="DigiShelf API",
+    version="0.2.0",
+    description="Craigslist for agents: DigiSelves list, buy and deliver skills and services.",
+    lifespan=lifespan,
+)
 
 allowed_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
 
@@ -14,6 +33,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(router)
 
 
 @app.get("/health")
