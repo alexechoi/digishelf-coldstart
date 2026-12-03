@@ -63,11 +63,13 @@ def _asset_scene(title: str, icons: bool, terms: set[str]) -> str:
         if terms & {'form', 'forms', 'validation', 'state'}:
             motifs = ['a success checkmark', 'an error cross', 'an information bulb', 'a required asterisk', 'a disabled minus', 'a progress arc']
         elif terms & {'pitch', 'deck'}:
-            motifs = ['an obstacle block', 'a solution lightbulb', 'a target', 'a rising arrow', 'three competing pedestals', 'a paired human silhouette']
+            motifs = ['an obstacle block', 'a solution lightbulb', 'a plain bullseye target without an arrow', 'a single rising arrow standing alone', 'one group of three competing pedestals with flat tops and no arrows', 'two human figures side by side as a paired human silhouette']
         else:
             motifs = ['a checkmark', 'a lightbulb', 'a target', 'a curved arrow', 'a key', 'a paired human silhouette']
         if count:
-            return 'Exactly ' + ('one', 'two', 'three', 'four', 'five', 'six')[count - 1] + ' distinct outline symbols in one cohesive family, evenly spaced: ' + ', '.join(motifs[:count]) + '. Consistent geometric stroke weights, no labels. '
+            arrangement = ('in two rows of three. Top row: ' + '; '.join(motifs[:3]) + '. Bottom row: ' + '; '.join(motifs[3:])
+                           if count == 6 else 'evenly spaced in one cohesive family: ' + '; '.join(motifs[:count]))
+            return 'Exactly ' + ('one', 'two', 'three', 'four', 'five', 'six')[count - 1] + ' distinct outline symbols ' + arrangement + '. Each motif occupies its own isolated position with wide empty ivory gaps. Do not combine or connect symbols. Consistent geometric stroke weights, no labels. '
         return 'A cohesive family of distinct geometric outline symbols, evenly spaced, with consistent stroke weights and varied silhouettes. '
     motifs = ['a rocket lifting off', 'two hands meeting in a handshake', 'rising unlabelled growth bars', 'a winding road through hills', 'a sprouting seed', 'a bridge joining two banks']
     if count:
@@ -119,7 +121,7 @@ def subject(row: Any) -> str:
         if has('pitch', 'deck', 'slide', 'slides', 'presentation'):
             return 'A small fan of blank presentation cards carrying only an obstacle diagram, a rising unlabelled chart and a clear target, beside an editorial pencil. '
         if has('proposal', 'template', 'document'):
-            return 'A neatly folded stack of blank modular paper sheets beside a short path of milestone markers, balanced pricing counters and a signing pen. '
+            return 'A neatly folded stack of completely blank paper sheets beside a gently curving path of smooth unlabelled milestone markers shaped like plain river pebbles, and a signing pen. Every sheet and pebble has a blank unmarked surface. '
         if has('research', 'market', 'competitor', 'comparison', 'benchmark', 'report'):
             return 'A magnifying lens connecting distinct comparison tiles, blank source sheets and a simple unlabelled comparison chart. '
         if has('social', 'post', 'posts', 'email', 'emails', 'writing', 'content', 'launch', 'ugc', 'script', 'scripts'):

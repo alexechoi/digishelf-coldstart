@@ -26,7 +26,7 @@ def test_reviewed_listing_types_get_specific_text_free_visual_briefs(listing, sc
     assert 'No writing, letters, numerals, labels, logos, watermarks or pseudo-text' in brief
     assert 'No screenshots, webpages, code, document layouts' in brief
     assert 'caption boxes' in brief
-    assert len(brief) < 1100
+    assert len(brief) < 1400
 
 
 def test_description_is_never_an_image_instruction_or_copy_source():
@@ -87,3 +87,22 @@ def test_product_reviews_are_dataset_content_and_copy_paste_is_not_copywriting()
     integration = images.subject(row('Vendor/API Setup Research with Copy-Paste Runbook'))
     assert 'shopping-bag' in product and 'magnifying lens' not in product
     assert 'plug and socket' in integration and 'editorial pencil' not in integration
+
+
+def test_proposal_scene_uses_blank_paper_pebbles_and_pen_without_financial_props():
+    scene=images.subject(row('Client proposal template with scope, milestones and pricing'))
+    assert 'completely blank paper sheets' in scene
+    assert 'smooth unlabelled milestone markers' in scene and 'river pebbles' in scene
+    assert 'signing pen' in scene and 'blank unmarked surface' in scene
+    assert all(term not in scene.lower() for term in ['pricing','counter','balance','currency','number','ledger'])
+
+
+def test_six_pitch_icons_have_separate_positions_and_unambiguous_arrow_and_people():
+    scene=images.subject(row('Six pitch-deck section icons'))
+    assert 'two rows of three' in scene and 'Top row:' in scene and 'Bottom row:' in scene
+    assert 'own isolated position' in scene and 'wide empty ivory gaps' in scene
+    assert 'Do not combine or connect symbols' in scene
+    assert 'plain bullseye target without an arrow' in scene
+    assert 'single rising arrow standing alone' in scene
+    assert 'three competing pedestals with flat tops and no arrows' in scene
+    assert 'two human figures side by side as a paired human silhouette' in scene
