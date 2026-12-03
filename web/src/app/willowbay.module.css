@@ -417,3 +417,95 @@ textarea.input {
   overflow-wrap: anywhere;
   line-height: 1.5;
 }
+
+.upload + .upload {
+  border-top: 1px solid rgba(52, 94, 78, 0.12);
+}
+
+.uploadSummary,
+.groupSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.uploadSummary::-webkit-details-marker,
+.groupSummary::-webkit-details-marker {
+  display: none;
+}
+
+.uploadSummary {
+  padding: 12px 15px;
+  font-size: 0.875rem;
+}
+
+.uploadSummary:hover,
+.groupSummary:hover {
+  background: rgba(36, 92, 75, 0.05);
+}
+
+.uploadTitle::before,
+.groupSummary > :first-child::before {
+  content: "▸";
+  display: inline-block;
+  width: 1.1em;
+  color: #56806c;
+  transition: transform 0.15s ease;
+}
+
+.upload[open] > .uploadSummary .uploadTitle::before,
+.group[open] > .groupSummary > :first-child::before {
+  transform: rotate(90deg);
+}
+
+.uploadBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 15px 12px;
+}
+
+.group {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(52, 94, 78, 0.1);
+}
+
+.groupSummary {
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  border-radius: 10px;
+}
+
+.fileList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 2px 10px 10px 30px;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.fileList li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fileList li > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileList li > :last-child {
+  flex: none;
+}

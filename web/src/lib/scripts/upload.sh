@@ -58,7 +58,8 @@ pack() {  # pack <key> <source label> <dir>: archive the newest sessions of one 
         if (total + size > max && n > 0) exit
         total += size; n++; print path > "/dev/stderr" }
       END { print n, total }' "$TMP/$key.all" 2>"$TMP/$key.list" >"$TMP/$key.stats"
-    tar -czf "$TMP/$key.tar.gz" -C "$dir" -T "$TMP/$key.list"
+    # COPYFILE_DISABLE: no macOS "._*" metadata entries in the archive.
+    COPYFILE_DISABLE=1 tar -czf "$TMP/$key.tar.gz" -C "$dir" -T "$TMP/$key.list"
     read -r files raw <"$TMP/$key.stats"
     bytes=$(wc -c <"$TMP/$key.tar.gz" | tr -d ' ')
     # Storage takes at most 50 MB per archive: keep only the newest sessions that fit.
@@ -66,6 +67,12 @@ pack() {  # pack <key> <source label> <dir>: archive the newest sessions of one 
     [ "$files" -gt 1 ] || die "your newest $label session alone is over 50 MB compressed"
     budget=$(awk -v r="$raw" -v b="$bytes" 'BEGIN { printf "%d", r * 45000000 / b }')
   done
+  # Manifest of what is in the archive (path, size, mtime) so the web page can show it.
+  head -n "$files" "$TMP/$key.all" | awk 'BEGIN { printf "[" }
+    { m = $1; b = $2; p = $0; sub(/^[0-9]+ [0-9]+ /, "", p); sub(/^\.\//, "", p)
+      gsub(/["\\[:cntrl:]]/, "_", p)
+      printf "%s{\"path\":\"%s\",\"bytes\":%s,\"mtime\":%s}", (NR > 1 ? "," : ""), p, b, m }
+    END { printf "]" }' >"$TMP/$key.manifest"
   total=$(wc -l <"$TMP/$key.all" | tr -d ' ')
   printf '%s %s %s %s %s %s\n' "$key" "$label" "$files" "$bytes" "$raw" "$total" >>"$TMP/packed"
   say "  $(printf '%-12s' "$label:") $files of $total sessions (newest first), $(mb "$raw") -> $(mb "$bytes") compressed"
@@ -109,7 +116,8 @@ while read -r key label files bytes raw total; do
   code=$(curl -sS -o "$TMP/put" -w '%{http_code}' -X PUT -H 'Content-Type: application/gzip' \
     --data-binary "@$TMP/$key.tar.gz" "$upload_url") || die "upload failed"
   [ "$code" -lt 300 ] || die "upload failed ($code): $(cat "$TMP/put")"
-  api /api/sessions/complete "{\"upload_id\":\"$upload_id\"}" >/dev/null
+  { printf '{"upload_id":"%s","manifest":' "$upload_id"; cat "$TMP/$key.manifest"; printf '}'; } >"$TMP/$key.complete"
+  api /api/sessions/complete "@$TMP/$key.complete" >/dev/null
   SENT=$((SENT + files))
 done <"$TMP/packed"
 say "done: $SENT sessions uploaded. See $DIGISHELF_URL/agent"

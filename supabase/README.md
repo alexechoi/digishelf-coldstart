@@ -57,6 +57,12 @@ draft ──Launch──> queued ──worker claims──> provisioning ──>
    - `format = 'files'` (browser upload): `storage_path` is a prefix (`<user_id>/<upload_id>/`)
      holding one gzipped object per session, named `<nnnn>-<relative path with / as __>.jsonl.gz`,
      for example `0001-projects__-Users-ada-api__3f2c….jsonl.gz`.
+   - Manifest: `<user_id>/<upload_id>.manifest.json` (outside the upload's own object/prefix) lists
+     the files in an upload: `{"version":1,"upload_id","source","files":[{"path","bytes","mtime"}]}`.
+     Written by the CLI (via `/api/sessions/complete`), by the browser upload, or, for older uploads,
+     read from the archive the first time `/agent` shows them. `/agent` uses it to show what was uploaded.
+   - Archives made on macOS before the CLI set `COPYFILE_DISABLE=1` contain AppleDouble entries named
+     `._<session>.jsonl`. They are binary metadata, not sessions: skip any entry whose file name starts with `._`.
    - Limits: 50 MB per object (bucket limit); the CLI sends up to 200 MB of raw logs per run,
      the browser up to 500 MB / 500 files per batch (split into one upload per source). Users can upload several batches.
    - Sessions are Claude Code JSONL transcripts and can contain code, file contents and secrets

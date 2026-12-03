@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cleanFiles, filesFromArchive, readManifest, writeManifest } from "@/lib/session-manifest";
 import { createClient } from "@/lib/supabase/server";
 
 export type ProfileState = {
@@ -84,7 +85,7 @@ function objectName(index: number, path: string) {
 }
 
 export async function startBrowserUpload(
-  files: { path: string; size: number }[],
+  files: { path: string; size: number; mtime?: number }[],
   source: "claude-code" | "codex" = "claude-code",
 ): Promise<StartUpload> {
   if (source !== "claude-code" && source !== "codex") return { error: "Unknown session source." };
@@ -115,6 +116,8 @@ export async function startBrowserUpload(
     bytes: total,
   });
   if (insertError) return { error: "Could not start the upload. Try again." };
+  const manifestFiles = cleanFiles(files.map((f) => ({ path: f.path, bytes: f.size, mtime: f.mtime })));
+  if (manifestFiles) await writeManifest(admin, user.id, uploadId, source, manifestFiles).catch(() => undefined);
 
   const targets: UploadTarget[] = [];
   for (let i = 0; i < files.length; i += 20) {
@@ -163,4 +166,42 @@ export async function completeBrowserUpload(uploadId: string): Promise<{ error?:
   revalidatePath("/agent");
   revalidatePath("/account");
   return complete ? {} : { error: `Only ${stored} of ${upload.file_count} files arrived. Try again.` };
+}
+
+/** Builds the file list of an older CLI upload from its archive, once, so /agent can show it. */
+export async function indexUpload(uploadId: string): Promise<{ error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Your session expired. Sign in again." };
+
+  const admin = createAdminClient();
+  const { data: upload } = await admin
+    .from("session_uploads")
+    .select("id, storage_path, source, format, status")
+    .eq("id", uploadId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!upload || upload.status !== "uploaded") return { error: "No such upload." };
+  if (await readManifest(admin, user.id, upload.id)) return {};
+
+  try {
+    let files;
+    if (upload.format === "files") {
+      const { data: objects } = await admin.storage.from("sessions").list(upload.storage_path.replace(/\/$/, ""), { limit: 1000 });
+      files = (objects ?? []).map((o) => ({
+        path: o.name.replace(/^\d{4}-/, "").replace(/\.gz$/, "").replace(/__/g, "/"),
+        bytes: Number(o.metadata?.size ?? 0),
+        mtime: o.created_at ?? undefined,
+      }));
+    } else {
+      files = await filesFromArchive(admin, upload.storage_path);
+    }
+    await writeManifest(admin, user.id, upload.id, upload.source, files);
+  } catch {
+    return { error: "Couldn't read that upload." };
+  }
+  revalidatePath("/agent");
+  return {};
 }

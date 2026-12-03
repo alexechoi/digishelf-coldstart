@@ -35,7 +35,7 @@ export function UploadCommand({ origin }: { origin?: string }) {
         </code>
         <button
           type="button"
-          disabled={!state.command || pending}
+          disabled={!state.command}
           onClick={async () => {
             await navigator.clipboard.writeText(state.command!);
             setCopied(true);

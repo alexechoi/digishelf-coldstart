@@ -8,6 +8,7 @@ import { UploadCommand } from "../account/upload-command";
 import { BrowserUpload } from "./browser-upload";
 import { LaunchPanel, StatusBadge, type Status } from "./launch";
 import { ProfileForm } from "./profile-form";
+import { UploadedSessions } from "./uploads";
 import w from "../willowbay.module.css";
 
 export const metadata: Metadata = { title: "Your DigiSelf · DigiShelf" };
@@ -87,6 +88,7 @@ async function Agent() {
             ? `${sessions} ${sessions === 1 ? "session" : "sessions"} uploaded so far. Add more any time; your DigiSelf learns from all of them.`
             : "Your DigiSelf learns how you work from your Claude Code and Codex session logs. They go to private storage only you and the DigiSelf builder can read."}
         </p>
+        <UploadedSessions userId={user.id} />
         <div className={w.stack}>
           <h3 className={w.subhead}>From your terminal (recommended)</h3>
           <p className={`${w.muted} ${w.small}`}>
