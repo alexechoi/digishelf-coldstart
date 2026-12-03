@@ -56,6 +56,16 @@ class FakeSupabase:
         row.update(status="provisioning", status_detail="Starting")
         return dict(row)
 
+    def provisioning(self):
+        return [dict(r) for r in self.rows.values() if r["status"] == "provisioning"]
+
+    def requeue(self, digiself_id, launch_requested_at):
+        row = self.rows[digiself_id]
+        if row["status"] != "provisioning":
+            return False
+        row.update(status="queued", launch_requested_at=launch_requested_at, boat_sandbox_id=None)
+        return True
+
     def update(self, digiself_id, **fields):
         self.rows[digiself_id].update(fields)
         self.history.append(fields)
@@ -384,3 +394,17 @@ def test_appledouble_entries_are_skipped():
     files["proj/s1.jsonl"] = transcript("Real prompt")
     d = sessions.digest(sessions.sessions_from_targz(targz(files)))
     assert d.sessions == 1 and d.prompts == ["Real prompt"]
+
+
+def test_worker_requeues_a_launch_interrupted_by_a_restart(client, agents_dir, tmp_path):
+    row = make_row()
+    row.update(status="provisioning", boat_sandbox_id="bx_test123")
+    sb = FakeSupabase([row], [], {})
+    fake = FakeBoat()
+    worker = make_worker(client, sb, fake, agents_dir, tmp_path)
+    assert worker.recover_interrupted() == 1
+    assert ("POST", "/sandboxes/bx_test123/stop", {}) in fake.calls  # the half-built VM is stopped
+    after = sb.rows["ds1"]
+    assert after["status"] == "queued" and after["boat_sandbox_id"] is None
+    assert after["launch_requested_at"] != make_row()["launch_requested_at"]  # new Boat idempotency key
+    assert worker.recover_interrupted() == 0

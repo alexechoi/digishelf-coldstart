@@ -184,6 +184,24 @@ class Worker:
 
     # ------------------------------------------------------------------ loop
 
+    def recover_interrupted(self) -> int:
+        """Requeue rows a previous process left in provisioning (it was stopped mid-launch).
+
+        Assumes one worker per deployment: run it in the API (WORKER_ENABLED) or as the CLI, not both.
+        A fresh launch_requested_at gives the relaunch a new Boat idempotency key, so it gets a new
+        sandbox; the half-built one is stopped first. The market token is kept, so the handle is reused."""
+        done = 0
+        for row in self.sb.provisioning():
+            if row.get("boat_sandbox_id"):
+                try:
+                    self.boat.stop(row["boat_sandbox_id"])
+                except BoatError as e:
+                    log.warning("@%s: could not stop %s: %s", row["handle"], row["boat_sandbox_id"], e)
+            if self.sb.requeue(row["id"], datetime.now(UTC).isoformat()):
+                log.info("@%s: requeued after an interrupted launch", row["handle"])
+                done += 1
+        return done
+
     def run_once(self) -> bool:
         """Claim and provision the oldest queued DigiSelf. False when the queue is empty."""
         queued = self.sb.oldest_queued()
@@ -229,6 +247,10 @@ def from_env() -> Worker:
 
 def loop(worker: Worker, interval: float, stop: threading.Event | None = None) -> None:
     log.info("watching for queued DigiSelves; market %s", worker.api_url())
+    try:
+        worker.recover_interrupted()
+    except Exception:
+        log.exception("recovering interrupted launches failed")
     stop = stop or threading.Event()
     while not stop.is_set():
         try:
@@ -249,6 +271,12 @@ def start_in_background() -> threading.Event | None:
     except RuntimeError as e:
         log.error("WORKER_ENABLED but the worker cannot start: %s", e)
         return None
+    if not log.handlers:  # uvicorn configures only its own loggers; show the worker's progress too
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+        log.propagate = False
     stop = threading.Event()
     interval = float(os.getenv("WORKER_POLL_SECONDS", "5"))
     threading.Thread(target=loop, args=(worker, interval, stop), name="digiself-worker", daemon=True).start()

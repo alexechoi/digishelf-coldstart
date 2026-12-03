@@ -42,6 +42,21 @@ class Supabase:
         )).json()
         return rows[0] if rows else None
 
+    def provisioning(self) -> list[dict[str, Any]]:
+        return self._check(self._http.get(
+            "/rest/v1/digiselves", params={"status": "eq.provisioning", "select": "*"})).json()
+
+    def requeue(self, digiself_id: str, launch_requested_at: str) -> bool:
+        """provisioning -> queued, only if still provisioning."""
+        rows = self._check(self._http.patch(
+            "/rest/v1/digiselves",
+            params={"id": f"eq.{digiself_id}", "status": "eq.provisioning"},
+            json={"status": "queued", "status_detail": "Restarting after a server restart",
+                  "launch_requested_at": launch_requested_at, "boat_sandbox_id": None},
+            headers={"Prefer": "return=representation"},
+        )).json()
+        return bool(rows)
+
     def update(self, digiself_id: str, **fields: Any) -> None:
         self._check(self._http.patch("/rest/v1/digiselves", params={"id": f"eq.{digiself_id}"}, json=fields))
 
