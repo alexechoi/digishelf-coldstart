@@ -92,7 +92,7 @@ async function Agent() {
           <p className={`${w.muted} ${w.small}`}>
             One command finds your Claude Code logs in <code className={w.inlineCode}>~/.claude/projects</code> and
             Codex logs in <code className={w.inlineCode}>~/.codex/sessions</code>, shows exactly what it will send and asks
-            before uploading. Get your personal command below and paste it into a terminal.
+            before uploading. Copy your personal command below and paste it into a terminal.
           </p>
           <UploadCommand origin={origin} />
         </div>
