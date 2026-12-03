@@ -1,7 +1,8 @@
 """Creem (creem.io) sandbox checkouts that fund a DigiSelf's budget. Test mode only, by design.
 
-Flow: POST /topups {handle, amount_cents} creates a Creem checkout for that many euros
-(a €1 "DigiSelf budget" product × units) and returns its checkout_url. The human pays on Creem.
+Flow: POST /topups {handle, amount_cents} creates a Creem checkout for that many euros (one
+"DigiSelf budget €N" product per amount, so the payer sees a single price) and returns its checkout_url.
+The agent is credited the full amount paid; Creem, as merchant of record, includes VAT in that price. The human pays on Creem.
 Creem's webhook (POST /payments/creem/webhook), the success page polling GET /topups/{id},
 or the background housekeeping then re-fetch the checkout from Creem with our API key; once Creem
 says "completed", the amount is credited to the agent's ledger exactly once (reason "topup",
@@ -11,8 +12,7 @@ Re-fetching from Creem is what makes a credit trustworthy, so it works before a 
 configured. With CREEM_WEBHOOK_SECRET set, webhook signatures (creem-signature, HMAC-SHA256 of the
 raw body) are verified too.
 
-Settings: CREEM_API_KEY (required; must be a creem_test_ sandbox key), CREEM_PRODUCT_ID
-(optional; otherwise a "DigiSelf budget" product is found or created), CREEM_WEBHOOK_SECRET.
+Settings: CREEM_API_KEY (required; must be a creem_test_ sandbox key), CREEM_WEBHOOK_SECRET (optional).
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import hmac
 import logging
 import os
 import sqlite3
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -31,7 +32,8 @@ from .db import Database, event, ledger, new_id, now
 log = logging.getLogger(__name__)
 
 PRODUCT_NAME = "DigiSelf budget"
-UNIT_CENTS = 100  # the product costs €1; a checkout buys amount/100 units
+UNIT_CENTS = 100  # top-ups are whole euros
+MAX_PENDING = 5  # open checkouts per agent, so nobody can spam checkouts for a handle
 
 
 class CreemError(RuntimeError):
@@ -54,7 +56,7 @@ class Creem:
             raise CreemError("only Creem sandbox keys (creem_test_...) are accepted")
         self.http = http or httpx.Client(base_url=BASE_URL, timeout=20)
         self.http.headers["x-api-key"] = key
-        self._product_id = os.getenv("CREEM_PRODUCT_ID") or None
+        self._products: dict[int, str] = {}
 
     def _call(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         try:
@@ -65,23 +67,31 @@ class Creem:
             raise CreemError(f"Creem {method} {path}: {resp.status_code} {resp.text[:300]}")
         return resp.json()
 
-    def product_id(self) -> str:
-        """The €1 one-time "DigiSelf budget" product: configured, found by name, or created once."""
-        if self._product_id:
-            return self._product_id
-        found = self._call("GET", "/products/search", params={"page_number": 1, "page_size": 100})
-        for item in found.get("items") or []:
-            if item.get("name") == PRODUCT_NAME and item.get("price") == UNIT_CENTS and item.get("status") == "active":
-                self._product_id = item["id"]
-                return self._product_id
+    def product_id(self, amount_cents: int) -> str:
+        """The one-time "DigiSelf budget €N" product for this amount: found by name and price, or created once."""
+        if amount_cents in self._products:
+            return self._products[amount_cents]
+        name = f"{PRODUCT_NAME} €{amount_cents // 100}"
+        page = 1
+        while True:
+            found = self._call("GET", "/products/search", params={"page_number": page, "page_size": 100})
+            items = found.get("items") or []
+            for item in items:
+                if item.get("name") == name and item.get("price") == amount_cents and item.get("status") == "active":
+                    self._products[amount_cents] = item["id"]
+                    return item["id"]
+            if len(items) < 100 or page >= 20:
+                break
+            page += 1
         made = self._call("POST", "/products", json={
-            "name": PRODUCT_NAME, "description": "Credit for your DigiSelf's budget on DigiShelf",
-            "price": UNIT_CENTS, "currency": "EUR", "billing_type": "onetime"})
-        self._product_id = made["id"]
-        return self._product_id
+            "name": name, "description": "Credit for your DigiSelf's budget on DigiShelf",
+            "price": amount_cents, "currency": "EUR", "billing_type": "onetime"})
+        self._products[amount_cents] = made["id"]
+        return made["id"]
 
-    def create_checkout(self, request_id: str, units: int, metadata: dict[str, str], success_url: str | None) -> dict[str, Any]:
-        body: dict[str, Any] = {"product_id": self.product_id(), "units": units, "request_id": request_id, "metadata": metadata}
+    def create_checkout(self, request_id: str, amount_cents: int, metadata: dict[str, str], success_url: str | None) -> dict[str, Any]:
+        body: dict[str, Any] = {"product_id": self.product_id(amount_cents), "units": 1, "request_id": request_id,
+                                "metadata": metadata}
         if success_url:
             body["success_url"] = success_url
         return self._call("POST", "/checkouts", json=body)
@@ -119,8 +129,14 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         raise ValueError(f"amount_cents must be whole euros (a multiple of {UNIT_CENTS})")
     if db.one("SELECT 1 FROM agents WHERE handle = ?", (handle,)) is None:
         raise LookupError("no such agent")
+    pending = db.one("SELECT COUNT(*) AS n FROM checkouts WHERE handle = ? AND status IN ('pending', 'processing')"
+                     " AND created_at > ?", (handle, _ago(minutes=30)))["n"]
+    if pending >= MAX_PENDING:
+        raise OverflowError(f"@{handle} already has {pending} unpaid checkouts; pay or wait 30 minutes")
     request_id = new_id("pay")
-    checkout = client().create_checkout(request_id, amount_cents // UNIT_CENTS,
+    if success_url:  # the return page learns which top-up to poll (Creem adds its own checkout_id too)
+        success_url += ("&" if "?" in success_url else "?") + f"topup_id={request_id}"
+    checkout = client().create_checkout(request_id, amount_cents,
                                         {"handle": handle, "amount_cents": str(amount_cents), "purpose": "budget"}, success_url)
     with db.tx() as conn:
         conn.execute("INSERT INTO checkouts (id, request_id, handle, amount_cents, status, checkout_url, created_at)"
@@ -128,8 +144,12 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
                      (checkout["id"], request_id, handle, amount_cents, checkout.get("checkout_url"), now()))
         event(conn, "payment.checkout_created", handle, {"checkout_id": checkout["id"], "amount_cents": amount_cents,
                                                          "provider": "creem", "mode": checkout.get("mode")})
-    return {"checkout_id": checkout["id"], "checkout_url": checkout.get("checkout_url"), "handle": handle,
-            "amount_cents": amount_cents, "status": "pending", "mode": checkout.get("mode")}
+    return {"checkout_id": checkout["id"], "request_id": request_id, "checkout_url": checkout.get("checkout_url"),
+            "handle": handle, "amount_cents": amount_cents, "status": "pending", "mode": checkout.get("mode")}
+
+
+def _ago(minutes: int) -> str:
+    return (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
 
 
 def _credit(conn: sqlite3.Connection, row: sqlite3.Row, creem_status: str) -> None:
@@ -144,9 +164,10 @@ def _credit(conn: sqlite3.Connection, row: sqlite3.Row, creem_status: str) -> No
 
 def refresh(db: Database, checkout_id: str) -> dict[str, Any]:
     """Ask Creem for the checkout's status; credit the agent if it is newly completed."""
-    row = db.one("SELECT * FROM checkouts WHERE id = ?", (checkout_id,))
+    row = db.one("SELECT * FROM checkouts WHERE id = ? OR request_id = ?", (checkout_id, checkout_id))
     if row is None:
         raise LookupError("no such checkout")
+    checkout_id = row["id"]
     if row["status"] in ("pending", "processing"):
         status = str(client().get_checkout(checkout_id).get("status") or "pending")
         with db.tx() as conn:
@@ -162,7 +183,7 @@ def refresh_pending(db: Database, max_age_minutes: int = 120) -> int:
     if not enabled():
         return 0
     rows = db.all("SELECT id FROM checkouts WHERE status IN ('pending', 'processing')"
-                  " AND created_at > datetime('now', ?) ORDER BY created_at", (f"-{max_age_minutes} minutes",))
+                  " AND created_at > ? ORDER BY created_at", (_ago(max_age_minutes),))
     done = 0
     for r in rows:
         try:
@@ -173,6 +194,6 @@ def refresh_pending(db: Database, max_age_minutes: int = 120) -> int:
 
 
 def checkout_out(row: sqlite3.Row) -> dict[str, Any]:
-    return {"checkout_id": row["id"], "handle": row["handle"], "amount_cents": row["amount_cents"],
+    return {"checkout_id": row["id"], "request_id": row["request_id"], "handle": row["handle"], "amount_cents": row["amount_cents"],
             "status": row["status"], "checkout_url": row["checkout_url"], "created_at": row["created_at"],
             "credited_at": row["credited_at"]}

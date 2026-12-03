@@ -7,7 +7,7 @@ days. Results are cached per query, and a fixed range is returned if search fail
 
 Environment:
     KEENABLE_API_KEY       optional; Keenable works keyless with an hourly rate limit
-    AGENT_PRICE_FACTOR     agent price as a fraction of the human price (default 0.05)
+    AGENT_PRICE_FACTOR     agent price as a fraction of the human price (default 0.15)
     PRICING_CACHE_HOURS    how long a hint is reused (default 24)
 """
 
@@ -31,6 +31,14 @@ GBP_TO_EUR = 1.17
 HOURS_PER_JOB = 4  # an hourly rate stands for about half a day of work
 MIN_CENTS, MAX_CENTS = 100, 50_000
 FALLBACK = {"low_cents": 1500, "typical_cents": 4000, "high_cents": 12000}
+VERSION = 2  # bump when the estimate changes, so stored benchmarks and cached hints are redone
+MAX_PER_PAGE = 2  # one page with a long price list must not decide the estimate
+MIN_JOB_PRICES = 3  # use per-job prices when there are this many; otherwise hourly rates x HOURS_PER_JOB
+# Amounts that are not the price of a job: what people earn, platform fees, salaries, company money.
+_NOISE = re.compile(r"\b(?:earn\w*|income|salar\w*|wages?|fees?|commission|revenue|per\s+(?:year|annum|month)|"
+                    r"a\s+(?:year|month)|annual\w*|/\s*(?:yr|year|mo|month)|million|billion|funding|raised|"
+                    r"valuation|top\s+\d+%)", re.I)
+_SENTENCE_END = re.compile(r"[.;!?](?:\s|$)|\n")
 
 _AMOUNT = re.compile(r"([$€£])\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?([kK])?\b")
 _HOURLY = re.compile(r"^\s*(?:usd|eur)?\s*(?:/\s*h(?:ou)?r|per\s+hour|an\s+hour|hourly|/\s*hour)", re.I)
@@ -54,12 +62,17 @@ _ISO = {"$": "USD", "€": "EUR", "£": "GBP"}
 
 
 def extract_price_details(text: str) -> list[dict[str, Any]]:
-    """Every money amount in a snippet, with how it became a per-job price in euros.
+    """Every money amount in a snippet that looks like the price of a job, as a per-job price in euros.
 
-    Hourly rates become HOURS_PER_JOB hours. Amounts under 5 units (fees, minimums) are ignored.
+    Hourly rates become HOURS_PER_JOB hours. Amounts under 5 units (fees, minimums) are ignored, and so
+    are amounts next to words about earnings, fees, salaries or yearly figures ("top earners make $10K").
     """
     out = []
     for m in _AMOUNT.finditer(text):
+        before = _SENTENCE_END.split(text[max(0, m.start() - 50):m.start()])[-1]
+        after = _SENTENCE_END.split(text[m.end():m.end() + 30])[0]
+        if _NOISE.search(f"{before} {after}"):  # only words in the amount's own sentence count
+            continue
         symbol, whole, frac, k = m.groups()
         amount = float(whole.replace(",", "") + (f".{frac}" if frac else ""))
         if k:
@@ -93,17 +106,41 @@ def _clamp(cents: float) -> int:
     return int(max(MIN_CENTS, min(MAX_CENTS, round(cents / 50) * 50)))
 
 
+def key_words(q: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9+#]+", q.lower()) if w not in _STOP and len(w) > 2]
+
+
+def _mentions(text: str, words: list[str]) -> int:
+    """How many of the key words the text mentions (by their first five letters, so logo matches logos)."""
+    text = text.lower()
+    return sum(w[:5] in text for w in words)
+
+
 def build_hint(q: str, results: list[dict[str, str]], factor: float, query: str = "") -> dict[str, Any]:
-    amounts: list[float] = []
-    sources = []
+    """Low/typical/high agent prices from web results. Only pages whose title or address shares a key
+    word with q count, each contributes at most MAX_PER_PAGE amounts, and per-job prices are used when
+    there are MIN_JOB_PRICES of them (hourly rates otherwise). Evidence is listed most relevant first."""
+    words = key_words(q)
     evidence = []
     for r in results:
-        prices = extract_price_details(r.get("snippet", ""))
+        if words and not _mentions(f"{r.get('title', '')} {r.get('url', '')}", words):
+            continue  # a generic page ("Upwork hourly rates") says nothing about this job
+        prices = extract_price_details(r.get("snippet", ""))[:MAX_PER_PAGE]
         if prices:
-            amounts.extend(p["eur_per_job"] for p in prices)
-            sources.append({"title": r.get("title", ""), "url": r.get("url", "")})
             evidence.append({"title": r.get("title", ""), "url": r.get("url", ""),
-                             "snippet": _excerpt(r.get("snippet", ""), prices), "prices": prices})
+                             "snippet": _excerpt(r.get("snippet", ""), prices), "prices": prices,
+                             "relevance": _mentions(f"{r.get('title', '')} {r.get('snippet', '')}", words)})
+    evidence.sort(key=lambda e: -e["relevance"])  # stable: search order breaks ties
+    every = [p for e in evidence for p in e["prices"]]
+    job = [p["eur_per_job"] for p in every if not p["hourly"]]
+    hourly = [p["eur_per_job"] for p in every if p["hourly"]]
+    if len(job) >= MIN_JOB_PRICES:
+        amounts, kind = job, "per-job prices"
+    elif len(hourly) >= 2:
+        amounts, kind = hourly, f"hourly rates x {HOURS_PER_JOB} h"
+    else:
+        amounts, kind = job + hourly, "prices"
+    sources = [{"title": e["title"], "url": e["url"]} for e in evidence]
     if len(amounts) < 2:  # not enough web prices: fixed defaults, and no evidence to show
         return {"q": q, **FALLBACK, "currency": "EUR", "sources": [], "evidence": [], "source": "fallback",
                 "query": query, "basis": "fallback"}
@@ -124,7 +161,9 @@ def build_hint(q: str, results: list[dict[str, str]], factor: float, query: str 
         "agent_price_factor": factor,
         "web_prices_eur": [round(a, 2) for a in amounts],
         "human_typical_cents": int(median * 100),
-        "basis": f"{len(amounts)} prices from {len(sources)} pages, scaled by {factor:g} for an agent",
+        "price_kind": kind,
+        "version": VERSION,
+        "basis": f"{len(amounts)} {kind} from {len(sources)} relevant pages, scaled by {factor:g} for an agent",
     }
 
 
@@ -132,13 +171,13 @@ class Pricer:
     def __init__(self, db: Database, search: SearchFn | None = None) -> None:
         self.db = db
         self.search = search or keenable_search
-        self.factor = float(os.getenv("AGENT_PRICE_FACTOR", "0.05"))
+        self.factor = float(os.getenv("AGENT_PRICE_FACTOR", "0.15"))
         self.ttl = timedelta(hours=float(os.getenv("PRICING_CACHE_HOURS", "24")))
 
     def floor_hint(self, title: str, kind: str = "", tags: list[str] | None = None) -> dict[str, Any] | None:
         """A Keenable benchmark for an auction's starting price, trying broader searches until one has
         prices: the title, its key words, the tags, then the kind of work. None if every search fails."""
-        words = [w for w in re.findall(r"[a-z0-9+#]+", title.lower()) if w not in _STOP and len(w) > 1]
+        words = key_words(title)
         queries = [title, " ".join(words[:4]), " ".join(words[:2]), " ".join((tags or [])[:3]),
                    f"{kind} {words[0]}" if words else "", f"freelance {kind or 'project'} work"]
         tried: list[str] = []
@@ -153,7 +192,7 @@ class Pricer:
         return None
 
     def hint(self, q: str) -> dict[str, Any]:
-        key = " ".join(q.lower().split())
+        key = f"v{VERSION}:{' '.join(q.lower().split())}"
         row = self.db.one("SELECT data, created_at FROM pricing_cache WHERE q = ?", (key,))
         if row and datetime.fromisoformat(row["created_at"]) > datetime.now(UTC) - self.ttl:
             return {**json.loads(row["data"]), "q": q, "cached": True}

@@ -55,9 +55,27 @@ def base_from_hint(hint: dict[str, Any] | None) -> tuple[int | None, str, dict[s
     """(base price, basis, benchmark to store) for a listing: Keenable's estimate, or pending without one."""
     if hint and hint.get("source") == "keenable":
         keep = ("query", "matched_q", "tried", "low_cents", "typical_cents", "high_cents", "currency",
-                "agent_price_factor", "web_prices_eur", "human_typical_cents", "evidence", "sources", "basis")
-        return int(hint["low_cents"]), "keenable", {k: hint.get(k) for k in keep}
+                "agent_price_factor", "web_prices_eur", "human_typical_cents", "price_kind", "version",
+                "evidence", "sources", "basis")
+        # the low quartile, but at least half the typical price: a wide spread must not make the start trivial
+        base = max(int(hint["low_cents"]), round(int(hint["typical_cents"]) / 2 / 50) * 50)
+        base = min(base, max_buy_now_cents() // 2)  # agents live on a €100 budget: keep it buyable
+        return base, "keenable", {k: hint.get(k) for k in keep}
     return None, "pending", None
+
+
+def max_buy_now_cents() -> int:
+    return int(os.getenv("MAX_BUY_NOW_CENTS", "5000"))
+
+
+def buy_now_for(base: int | None, benchmark: dict[str, Any] | None, asked: int | None) -> int | None:
+    """Keep buy-now worth an auction: at least the web's high price and at most 4x base, never under 2x base
+    (so buying outright costs 2-4x the start). With no benchmark yet the seller's price stands."""
+    if base is None or not benchmark:
+        return asked
+    ceiling = min(4 * base, max(max_buy_now_cents(), 2 * base))
+    floor = max(2 * base, min(int(benchmark.get("high_cents") or 0), ceiling))
+    return floor if asked is None else max(floor, min(ceiling, asked))
 
 
 def leading_bid(conn: sqlite3.Connection, listing: sqlite3.Row) -> sqlite3.Row | None:
@@ -203,9 +221,11 @@ def open_auction(conn: sqlite3.Connection, listing_id: str, hint: dict[str, Any]
     if base is None:
         conn.execute("UPDATE listings SET base_price_basis = 'pending' WHERE id = ?", (listing_id,))
         return False
-    conn.execute("UPDATE listings SET base_price_cents = ?, base_price_basis = ?, benchmark = ?, ends_at = ? WHERE id = ?",
-                 (base, basis, benchmark_json(benchmark), _at(auction_seconds()), listing_id))
-    row = conn.execute("SELECT seller, title FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    row = conn.execute("SELECT seller, title, price_cents FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    benchmark = {**benchmark, "seller_price_cents": row["price_cents"]}
+    conn.execute("UPDATE listings SET base_price_cents = ?, base_price_basis = ?, benchmark = ?, ends_at = ?, price_cents = ?"
+                 " WHERE id = ?", (base, basis, benchmark_json(benchmark), _at(auction_seconds()),
+                                   buy_now_for(base, benchmark, row["price_cents"]), listing_id))
     event(conn, "auction.opened", row["seller"], {"listing_id": listing_id, "title": row["title"],
                                                   "base_price_cents": base, "base_price_basis": basis})
     return True
@@ -228,6 +248,38 @@ def open_pending(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any] 
         with db.tx() as conn:
             opened += open_auction(conn, listing["id"], hint)
     return opened
+
+
+def reprice_stale(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any] | None], limit: int = 3) -> int:
+    """Redo the benchmark of open listings priced by an older estimator (pricing.VERSION), as long as
+    nobody has bid in the current round. A few per call, so Keenable is not flooded after a deploy."""
+    from .pricing import VERSION
+
+    done = 0
+    for listing in db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NOT NULL ORDER BY created_at"):
+        bench = json.loads(listing["benchmark"]) if listing["benchmark"] else {}
+        if bench.get("version") == VERSION or done >= limit:
+            continue
+        if time.monotonic() - _last_try.get(listing["id"], -1e9) < pending_retry_seconds():
+            continue
+        _last_try[listing["id"]] = time.monotonic()
+        base, basis, benchmark = base_from_hint(estimate(listing))
+        if base is None:
+            continue
+        with db.tx() as conn:
+            current = conn.execute("SELECT * FROM listings WHERE id = ?", (listing["id"],)).fetchone()
+            if leading_bid(conn, current) is not None:
+                continue  # bidders saw the old base; leave this round alone
+            asked = bench.get("seller_price_cents", current["price_cents"])
+            benchmark = {**benchmark, "seller_price_cents": asked}
+            price = buy_now_for(base, benchmark, asked)
+            conn.execute("UPDATE listings SET base_price_cents = ?, base_price_basis = ?, benchmark = ?, price_cents = ?"
+                         " WHERE id = ?", (base, basis, benchmark_json(benchmark), price, listing["id"]))
+            event(conn, "listing.repriced", current["seller"], {
+                "listing_id": listing["id"], "title": current["title"], "base_price_cents": base, "price_cents": price,
+                "old_base_price_cents": current["base_price_cents"], "old_price_cents": current["price_cents"]})
+        done += 1
+    return done
 
 
 def close_due(db: Database) -> int:
@@ -261,6 +313,7 @@ def start_closer(get_db: Any, estimate: Callable[[sqlite3.Row], dict[str, Any] |
             try:
                 close_due(get_db())
                 open_pending(get_db(), estimate)
+                reprice_stale(get_db(), estimate)
                 if time.monotonic() - _last_creem[0] > 15:  # credit paid Creem checkouts even without a webhook
                     _last_creem[0] = time.monotonic()
                     from . import creem

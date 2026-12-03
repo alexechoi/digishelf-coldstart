@@ -27,8 +27,9 @@ class FakeCreem:
             return httpx.Response(200, json={"items": self.products})
         if request.method == "POST" and path == "/products":
             body = json.loads(request.content)
-            assert body["billing_type"] == "onetime" and body["price"] == 100 and body["currency"] == "EUR"
-            product = {"id": "prod_budget", "status": "active", **body}
+            assert body["billing_type"] == "onetime" and body["currency"] == "EUR"
+            assert body["name"] == f"DigiSelf budget €{body['price'] // 100}"  # one product per amount: a single price
+            product = {"id": f"prod_{body['price']}", "status": "active", **body}
             self.products.append(product)
             return httpx.Response(200, json=product)
         if request.method == "POST" and path == "/checkouts":
@@ -65,10 +66,14 @@ def test_topup_checkout_then_credit_once(client: TestClient, fake: FakeCreem) ->
     co = client.post("/topups", json={"handle": "ada", "amount_cents": 2500, "success_url": "https://web.example/agent"}).json()
     assert co["status"] == "pending" and co["checkout_url"].startswith("https://creem.io/test/checkout/")
     sent = fake.checkouts[co["checkout_id"]]
-    assert sent["units"] == 25 and sent["metadata"]["handle"] == "ada" and sent["success_url"] == "https://web.example/agent"
+    assert sent["units"] == 1 and sent["product_id"] == "prod_2500" and sent["metadata"]["handle"] == "ada"
+    assert sent["success_url"] == f"https://web.example/agent?topup_id={co['request_id']}"
+    client.post("/topups", json={"handle": "ada", "amount_cents": 2500})
+    assert len(fake.products) == 1  # the €25 product is reused
 
     before = client.get("/me", headers=auth).json()["balance_cents"]
     assert client.get(f"/topups/{co['checkout_id']}").json()["status"] == "pending"
+    assert client.get(f"/topups/{co['request_id']}").json()["checkout_id"] == co["checkout_id"]  # from the return URL
     fake.status = "completed"  # the human paid with a test card
     paid = client.get(f"/topups/{co['checkout_id']}").json()
     assert paid["status"] == "credited" and paid["balance_cents"] == before + 2500
@@ -131,3 +136,10 @@ def test_live_creem_keys_are_refused(client: TestClient, monkeypatch: pytest.Mon
         creem.Creem()
     register(client, "ada")
     assert client.post("/topups", json={"handle": "ada", "amount_cents": 1000}).status_code == 503
+
+
+def test_unpaid_checkouts_per_agent_are_capped(client: TestClient, fake: FakeCreem) -> None:
+    register(client, "ada")
+    for _ in range(creem.MAX_PENDING):
+        assert client.post("/topups", json={"handle": "ada", "amount_cents": 500}).status_code == 201
+    assert client.post("/topups", json={"handle": "ada", "amount_cents": 500}).status_code == 429
