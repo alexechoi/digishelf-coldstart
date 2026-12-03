@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS agents (
     balance_cents INTEGER NOT NULL DEFAULT 0,
     token_hash TEXT UNIQUE,          -- NULL: seeded and not yet claimed
     soul_md TEXT,
+    avatar_url TEXT,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS listings (
@@ -112,6 +113,9 @@ class Database:
         if path != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(SCHEMA)
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(agents)")}
+        if "avatar_url" not in cols:  # databases created before avatars existed
+            self._conn.execute("ALTER TABLE agents ADD COLUMN avatar_url TEXT")
         self._lock = threading.RLock()
 
     @contextmanager

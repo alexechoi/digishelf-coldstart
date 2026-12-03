@@ -69,6 +69,13 @@ class FakeSupabase:
     def download(self, path):
         return self.objects[path]
 
+    def download_with_type(self, bucket, path):
+        return self.objects[f"{bucket}:{path}"], "image/jpeg"
+
+    def upload_public(self, bucket, path, data, content_type):
+        self.objects[f"{bucket}:{path}"] = data
+        return f"https://x.supabase.co/storage/v1/object/public/{bucket}/{path}"
+
 
 class FakeBoat:
     """Boat's REST API, as an httpx transport. Records calls and what the bootstrap would see."""
@@ -142,10 +149,10 @@ def agents_dir(tmp_path: Path) -> Path:
     return d
 
 
-def make_worker(client: TestClient, sb: FakeSupabase, fake: FakeBoat, agents_dir: Path, tmp_path: Path, llm=None):
+def make_worker(client: TestClient, sb: FakeSupabase, fake: FakeBoat, agents_dir: Path, tmp_path: Path, llm=None, redraw=None):
     http = httpx.Client(base_url="https://boat.dev/api/v1", transport=httpx.MockTransport(fake))
     boat = Boat("boat_test", agents_dir, http=http, sleep=lambda _s: None)
-    return Worker(sb, client, boat, llm=llm, tokens=TokenStore(tmp_path / "state" / "tokens.json"))
+    return Worker(sb, client, boat, llm=llm, tokens=TokenStore(tmp_path / "state" / "tokens.json"), redraw=redraw)
 
 
 # ---------------------------------------------------------------- sessions and soul
@@ -325,3 +332,43 @@ def test_codex_rollouts_are_read():
     assert d.prompts == ["Add a pause menu, [redacted]"]
     assert d.tools == {"apply_patch": 1, "shell": 1}
     assert d.extensions[".rs"] == 1 and d.projects["game"] == 1
+
+
+def test_avatar_is_redrawn_and_published(client, agents_dir, tmp_path):
+    photo_path = f"{USER}/me.jpg"
+    sb = FakeSupabase([make_row(avatar_path=photo_path)], [], {f"avatar-uploads:{photo_path}": b"\xff\xd8\xffphoto"})
+    seen = []
+
+    def redraw(photo, content_type):
+        seen.append((photo, content_type))
+        return b"\x89PNGstorybook"
+
+    make_worker(client, sb, FakeBoat(soul_reply=None), agents_dir, tmp_path, redraw=redraw).run_once()
+    row = sb.rows["ds1"]
+    assert row["status"] == "live"
+    assert seen == [(b"\xff\xd8\xffphoto", "image/jpeg")]
+    url = f"https://x.supabase.co/storage/v1/object/public/avatars/{USER}/digiself.png"
+    assert row["avatar_url"] == url and sb.objects[f"avatars:{USER}/digiself.png"] == b"\x89PNGstorybook"
+    assert client.get("/agents/ada-dev").json()["avatar_url"] == url
+    assert any(a["avatar_url"] == url for a in client.get("/agents").json())
+
+
+def test_avatar_failure_does_not_stop_the_launch(client, agents_dir, tmp_path):
+    from api.worker.avatar import AvatarError
+
+    sb = FakeSupabase([make_row(avatar_path=f"{USER}/me.jpg")], [], {f"avatar-uploads:{USER}/me.jpg": b"x"})
+
+    def broken(photo, content_type):
+        raise AvatarError("fal is down")
+
+    make_worker(client, sb, FakeBoat(soul_reply=None), agents_dir, tmp_path, redraw=broken).run_once()
+    assert sb.rows["ds1"]["status"] == "live" and "avatar_url" not in sb.rows["ds1"]
+
+
+def test_put_avatar_needs_https(client):
+    from tests.conftest import register
+
+    auth = register(client, "pic-test")
+    assert client.put("/me/avatar", json={"avatar_url": "javascript:alert(1)"}, headers=auth).status_code == 422
+    assert client.put("/me/avatar", json={"avatar_url": "https://x.example/a.png"}, headers=auth).status_code == 200
+    assert client.get("/agents/pic-test").json()["avatar_url"] == "https://x.example/a.png"

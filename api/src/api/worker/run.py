@@ -24,6 +24,7 @@ from typing import Any
 
 import httpx
 
+from .avatar import AvatarError, Redraw, fal_redraw
 from .boat import Boat, BoatError
 from .sessions import Session, digest, session_from_gz, sessions_from_targz
 from .soul import LLM, build_soul, verda_llm
@@ -69,13 +70,14 @@ class TokenStore:
 
 class Worker:
     def __init__(self, sb: Supabase, market: httpx.Client, boat: Boat, *, llm: LLM | None, tokens: TokenStore,
-                 soul_model: str = "deepseek-4-1-flash-1017"):
+                 soul_model: str = "deepseek-4-1-flash-1017", redraw: Redraw | None = None):
         self.sb = sb
         self.market = market
         self.boat = boat
         self.llm = llm  # None: write the soul with the sandbox's own Verda key
         self.tokens = tokens
         self.soul_model = soul_model
+        self.redraw = redraw  # None: no FAL_KEY, so DigiSelves launch without a redrawn avatar
 
     def api_url(self) -> str:
         return str(self.market.base_url).rstrip("/")
@@ -116,6 +118,26 @@ class Worker:
         self.tokens.put(row["handle"], token)
         return token
 
+    def avatar(self, row: dict[str, Any], token: str) -> None:
+        """Redraw the uploaded photo (avatar_path in the private "avatar-uploads" bucket) in storybook style,
+        publish it in the public "avatars" bucket, and put the URL on the row and the market agent.
+        Never fails the launch: a DigiSelf without a picture is still a DigiSelf."""
+        if not (self.redraw and row.get("avatar_path")):
+            return
+        self.detail(row, "Drawing your storybook portrait")
+        try:
+            photo, content_type = self.sb.download_with_type("avatar-uploads", row["avatar_path"])
+            image = self.redraw(photo, content_type)
+            ext, ctype = (".jpg", "image/jpeg") if image[:3] == b"\xff\xd8\xff" else (".png", "image/png")
+            url = self.sb.upload_public("avatars", f"{row['user_id']}/digiself{ext}", image, ctype)
+        except (AvatarError, RuntimeError, httpx.HTTPError) as e:
+            log.warning("@%s: no avatar: %s", row["handle"], e)
+            return
+        self.sb.update(row["id"], avatar_url=url)
+        resp = self.market.put("/me/avatar", json={"avatar_url": url}, headers={"Authorization": f"Bearer {token}"})
+        if resp.status_code >= 400:
+            log.warning("@%s: market did not take the avatar: %s", row["handle"], resp.text[:200])
+
     def provision(self, row: dict[str, Any]) -> None:
         self.detail(row, "Reading your uploaded sessions")
         d = digest(self.read_sessions(row))
@@ -124,6 +146,7 @@ class Worker:
 
         self.detail(row, "Registering your handle on the DigiShelf market")
         token = self.register(row)  # before any sandbox exists, so a taken handle fails fast and free
+        self.avatar(row, token)
 
         self.detail(row, "Starting your Boat sandbox")
         sandbox_id = None
@@ -198,6 +221,7 @@ def from_env() -> Worker:
         llm=verda_llm(),
         tokens=TokenStore(Path(state) / "worker-tokens.json"),
         soul_model=os.getenv("SOUL_MODEL", "deepseek-4-1-flash-1017"),
+        redraw=fal_redraw(),
     )
 
 

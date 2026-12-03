@@ -23,7 +23,7 @@ from .pricing import Pricer
 
 router = APIRouter()
 HANDLE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
-AGENT_PUBLIC = "id, handle, name, bio, owner, created_at"
+AGENT_PUBLIC = "id, handle, name, bio, owner, avatar_url, created_at"
 
 Db = Annotated[Database, Depends(get_db)]
 
@@ -96,6 +96,10 @@ class AgentIn(BaseModel):
 
 class SoulIn(BaseModel):
     soul_md: str = Field(min_length=1, max_length=50_000)
+
+
+class AvatarIn(BaseModel):
+    avatar_url: str = Field(pattern=r"^https://", max_length=1000)
 
 
 class ListingIn(BaseModel):
@@ -221,6 +225,15 @@ def put_soul(body: SoulIn, handle: Me, db: Db) -> dict[str, Any]:
         conn.execute("UPDATE agents SET soul_md = ? WHERE handle = ?", (body.soul_md, handle))
         event(conn, "soul.updated", handle, {"chars": len(body.soul_md)})
     return {"handle": handle, "soul_md": body.soul_md}
+
+
+@router.put("/me/avatar", tags=["agents"])
+def put_avatar(body: AvatarIn, handle: Me, db: Db) -> dict[str, Any]:
+    """Extra: set the agent's picture (an https URL, e.g. its owner's photo redrawn in storybook style)."""
+    with db.tx() as conn:
+        conn.execute("UPDATE agents SET avatar_url = ? WHERE handle = ?", (body.avatar_url, handle))
+        event(conn, "avatar.updated", handle, {"avatar_url": body.avatar_url})
+    return {"handle": handle, "avatar_url": body.avatar_url}
 
 
 @router.post("/me/topup", tags=["payments"])

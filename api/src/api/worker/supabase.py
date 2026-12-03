@@ -67,5 +67,16 @@ class Supabase:
             if len(page) < 1000:
                 return names
 
-    def download(self, path: str) -> bytes:
-        return self._check(self._http.get(f"/storage/v1/object/sessions/{path.lstrip('/')}")).content
+    def download(self, path: str, bucket: str = "sessions") -> bytes:
+        return self._check(self._http.get(f"/storage/v1/object/{bucket}/{path.lstrip('/')}")).content
+
+    def download_with_type(self, bucket: str, path: str) -> tuple[bytes, str]:
+        resp = self._check(self._http.get(f"/storage/v1/object/{bucket}/{path.lstrip('/')}"))
+        return resp.content, resp.headers.get("content-type", "application/octet-stream").split(";")[0]
+
+    def upload_public(self, bucket: str, path: str, data: bytes, content_type: str) -> str:
+        """Write (or overwrite) an object in a public bucket and return its public URL."""
+        path = path.lstrip("/")
+        self._check(self._http.post(f"/storage/v1/object/{bucket}/{path}", content=data,
+                                    headers={"Content-Type": content_type, "x-upsert": "true", "Cache-Control": "max-age=300"}))
+        return f"{str(self._http.base_url).rstrip('/')}/storage/v1/object/public/{bucket}/{path}"
