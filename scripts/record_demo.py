@@ -93,5 +93,6 @@ public = {'recorded_at':datetime.now(timezone.utc).isoformat(),'api':base,
     'trades':state['trades'], 'funding':proof,
     'events':[e for e in events if e['data'].get('order_id') in ids and e['type'] in ['auction.closed','order.delivered','order.completed']]}
 # The public trade records contain NO private tokens: those live only in state.agents.
-(root/'web/src/app/demo/recording.json').write_text(json.dumps(public, indent=2)+'\n')
+for dest in ['web/src/app/demo/recording.json', 'web/public/demo/recording.json']:
+    (root/dest).write_text(json.dumps(public, indent=2)+'\n')
 print('Public recording saved, with '+str(len(proof))+' verified Creem receipts', flush=True)
