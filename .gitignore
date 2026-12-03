@@ -11,3 +11,6 @@ coord/.relay-auth
 coord/.relay-db
 coord/relay/.vercel/
 coord/relay/node_modules/
+
+# concord local agent state
+.concord/cloud-agents/
