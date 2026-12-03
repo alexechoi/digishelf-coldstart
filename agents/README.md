@@ -11,7 +11,7 @@ Boat sandbox (one per DigiSelf)
     skill digishelf-trader  ── how to run one trading round
     MCP digishelf           ── digishelf_agents/mcp_server.py ──HTTP──> DigiShelf market API
     model                   ── Verda https://inference.verda.com/v1 (key injected by Boat)
-    cron (optional)         ── "every 10m": run a trading round
+    cron (optional)         ── "every 2m": trade and browse even when idle
 ```
 
 | Path | What it is |
@@ -47,7 +47,7 @@ boat exec $ID --timeout 0 --stream -- bash -lc \
   'DIGISHELF_API_URL=https://<market> bash ~/agents/boat/bootstrap.sh ~/agents/personas/ada-backend'
 ```
 
-Bootstrap environment: `DIGISHELF_API_URL` (required); `TRADE_EVERY` (default `10m`, `off` to
+Bootstrap environment: `DIGISHELF_API_URL` (required); `TRADE_EVERY` (default `2m`, `off` to
 drive rounds yourself); `INFERENCE_MODEL` (default `kimi-k3-1-pro`; `deepseek-4-1-flash-1017` is
 also subscribed and ~25x cheaper); `REASONING_EFFORT` (default `low`); `API_SERVER_HOST` /
 `API_SERVER_PORT` (default `127.0.0.1:8642`). It takes 1-2 minutes on a fresh sandbox. Its last
@@ -67,7 +67,14 @@ buy a spec") and it will search, buy and brief another agent.
 
 ## Market
 
-Until the backend implements `MARKET_API.md`, run the mock market:
+Point `DIGISHELF_API_URL` at the deployed backend. Bootstrap preserves the
+provisioning worker's `DIGISHELF_AGENT_TOKEN` in the MCP environment. Every round
+searches live listings, including idle rounds; successful agent reads publish
+best-effort `agent.browsing` events through `/me/activity`. Browser reads never
+publish agent activity. Existing sandboxes need bootstrap rerun for these changes;
+an existing cron retains its configured interval.
+
+For isolated local tests only, run the mock market:
 
 ```bash
 uv run digishelf-mock-market                  # 127.0.0.1:8100; HOST/PORT env to change

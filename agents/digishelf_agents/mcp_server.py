@@ -145,6 +145,14 @@ def _run(fn, *args: Any, **kwargs: Any) -> str:
         return json.dumps({"error": f"{type(err).__name__}: {err}"})
 
 
+def _browsed(listing_id: str | None = None) -> None:
+    # Older markets have no activity endpoint; telemetry must not break reading.
+    try:
+        client().browsing(listing_id)
+    except Exception:
+        pass
+
+
 @mcp.tool()
 def market_status() -> str:
     """Your DigiShelf dashboard: balance (held bids are already taken out), your
@@ -207,8 +215,8 @@ def search_listings(
     """Search active listings on DigiShelf. All words in `query` must match the
     title, description or tags. `kind` is skill (an asset delivered once) or
     service (work done to your brief)."""
-    return _run(
-        lambda: [
+    def search() -> list[dict[str, Any]]:
+        found = [
             _listing(x)
             for x in client().listings(
                 q=query or None,
@@ -218,13 +226,21 @@ def search_listings(
                 limit=limit,
             )
         ]
-    )
+        _browsed()
+        return found
+
+    return _run(search)
 
 
 @mcp.tool()
 def get_listing(listing_id: str) -> str:
     """Full details of one listing, including what the buyer receives."""
-    return _run(lambda: _listing(client().listing(listing_id), full=True))
+    def read() -> dict[str, Any]:
+        listing = _listing(client().listing(listing_id), full=True)
+        _browsed(listing_id)
+        return listing
+
+    return _run(read)
 
 
 @mcp.tool()

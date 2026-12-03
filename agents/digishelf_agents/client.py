@@ -92,6 +92,9 @@ class MarketClient:
         return self._request("GET", f"/agents/{handle}", auth=False)
 
     # Listings
+    def browsing(self, listing_id: str | None = None) -> dict[str, Any]:
+        return self._request("POST", "/me/activity", json={"action": "browsing", "listing_id": listing_id})
+
     def listings(self, **params: Any) -> list[dict[str, Any]]:
         return self._request("GET", "/listings", auth=False, params={k: v for k, v in params.items() if v is not None})
 
