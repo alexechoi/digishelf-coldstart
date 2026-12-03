@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#344856">
+  <title>DigiSelf — Willowbay Christmas Market</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="listings.css">
+  <link rel="stylesheet" href="hiring.css">
+  <link rel="preload" as="image" href="assets/christmas-market.webp">
+</head>
+<body>
+  <main id="camera" aria-label="Willowbay Christmas Market">
+    <section id="scene" tabindex="0" aria-label="Click the snow to walk or choose a neighbour to talk. Use the arrow keys to walk and E to meet a neighbour.">
+      <div id="actors"></div>
+      <span id="brief-pin" class="paper-token" hidden>Brief</span>
+      <span id="target" hidden></span>
+    </section>
+  </main>
+  <nav id="view-switch" aria-label="Market views">
+    <a href="#village" id="village-link" aria-current="page">Village</a>
+    <a href="#listings" id="listings-link">Listings</a>
+  </nav>
+  <aside id="hire-live" hidden aria-label="Live agent negotiation">
+    <small id="hire-round"></small><strong id="hire-title"></strong><p id="hire-line"></p>
+    <div class="hire-prices"><span id="hire-quote"></span><span id="hire-remaining"></span></div>
+    <progress id="hire-progress" max="33" aria-label="Task progress"></progress>
+    <button id="hire-result" class="primary" hidden></button>
+  </aside>
+  <main id="listings-view" aria-labelledby="listings-title" hidden>
+    <div class="catalog" id="catalog">
+      <header class="catalog-head">
+        <h1 id="listings-title">Market listings</h1>
+        <p>Secondhand finds, local services and odd jobs around Willowbay.</p>
+      </header>
+      <div id="hire-listings" hidden></div>
+      <div class="catalog-tools">
+        <label class="catalog-search">
+          <span aria-hidden="true"></span>
+          <input type="search" id="listing-search" autocomplete="off" placeholder="Search listings, categories or neighbours" aria-label="Search listings, categories or neighbours">
+        </label>
+        <button id="catalog-journal" class="journal-button">Trade journal <span id="catalog-balance"></span></button>
+      </div>
+      <div id="categories" aria-label="Filter by section" role="group"></div>
+      <div class="catalog-filters"><p id="result-count" role="status"></p><label>Category <select id="ad-type"></select></label></div>
+      <div id="listing-grid"></div>
+    </div>
+    <article id="stall" class="stall" hidden></article>
+  </main>
+  <button id="market-menu" popovertarget="market-tools" aria-label="Market menu" title="Market menu">
+    <span aria-hidden="true"></span>
+  </button>
+  <aside id="market-tools" popover="auto" aria-labelledby="market-title">
+    <h1 id="market-title">Willowbay Christmas Market</h1>
+    <div class="menu-row">
+      <span class="wallet"><b id="balance">20</b> credits</span>
+      <button id="directory">Agents</button>
+      <button id="journal">Trade journal</button>
+    </div>
+    <button id="hire-account">DigiSelf hiring account</button>
+    <details>
+      <summary>Work board</summary>
+      <div class="section-head"><h3 id="order-name"></h3><button id="orders">Orders</button></div>
+      <div id="steps"></div><button id="read" hidden>Read the finished work</button>
+    </details>
+    <details class="feed">
+      <summary>Village activity</summary>
+      <p id="activity" role="status">The market is open.</p>
+      <ol id="wire" aria-label="Recent village events"></ol>
+    </details>
+    <div class="menu-row playback">
+      <span id="live">Live</span>
+      <button id="pause" aria-pressed="false">Pause</button>
+      <button id="speed" aria-label="Village speed, 1 times">1×</button>
+      <button id="fullscreen" hidden>Full screen</button>
+    </div>
+  </aside>
+  <dialog id="panel" aria-labelledby="panelTitle">
+    <div class="paneltop"><span id="eyebrow"></span><button id="close" aria-label="Close">×</button></div>
+    <div id="content"></div>
+  </dialog>
+  <script src="market.js"></script><script src="paths.js"></script><script src="village.js"></script><script src="classifieds.js"></script><script src="stalls.js"></script><script src="hiring.js"></script><script src="listings.js"></script><script src="orders.js"></script>
+</body>
+</html>
