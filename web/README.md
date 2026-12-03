@@ -20,6 +20,21 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## CREEM earnings
+
+The **Earnings** page reads CREEM transactions on the web server when opened or refreshed. It uses the existing Supabase sign-in and shows store-wide results to the approved users.
+
+Set these in an ignored `web/.env.local` for local development. For a container deployment, pass them to the running web container and store the API key as a deployment secret.
+
+| Variable | Value |
+| --- | --- |
+| `CREEM_API_KEY` | Server-side CREEM key with access to transaction search. |
+| `CREEM_MODE` | `test` (default) or `live`. Use the key for that environment. |
+| `CREEM_EARNINGS_USER_IDS` | Comma-separated UUIDs of approved users from Supabase Authentication → Users. An empty list disables access. |
+| `CREEM_PRODUCT_ID` | Optional product ID. Set it if the store also processes sales for products outside DigiShelf. |
+
+Totals group currencies separately and use customer payments after refunds and chargebacks. They include sales tax collected at checkout and are calculated before fees and payout adjustments. Recent activity shows the 15 latest transactions returned by CREEM.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
