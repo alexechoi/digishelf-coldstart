@@ -32,7 +32,12 @@ server-side requests (`http://api:8000`). FastAPI allows the web origin through
 
 Sign in to Boat, export `BOAT_API_KEY` from your secure credential store, set the
 three variables below, then deploy any committed revision. Uploads use the Boat
-file API so SSH access is unnecessary:
+file API in 1 MiB chunks so SSH access is unnecessary. The sandbox reassembles
+the archive in a private temporary directory and verifies its SHA-256 checksum
+before making it available to the deploy script. This avoids the file API's
+5 MiB inline-write limit while keeping the `boat-only` inbound policy (which
+blocks signed large-file upload URLs). Temporary chunks are removed after
+success or failure:
 
 ```bash
 export BOAT_SANDBOX_ID=bx_fdbu9e99
