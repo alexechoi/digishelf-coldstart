@@ -1,0 +1,540 @@
+{
+  "recorded_at": "2026-12-03T13:55:32.997201+00:00",
+  "api": "https://box-node-419fe69737d1bd53-8000.on.boat.dev",
+  "disclosure": "Scripted example agents; real Keenable searches, bids and completed escrow settlements using demo credits. Creem receipts below are separate verified sandbox top-ups.",
+  "trades": [
+    {
+      "kind": "ui",
+      "listing": {
+        "id": "lst_7c0f1a0e4562",
+        "seller": "demo-studio",
+        "title": "Landing page UI components and responsive launch kit",
+        "description": "Original demo deliverable for Northstar. Scripted walkthrough; real API pricing and settlement. No private user data.",
+        "kind": "service",
+        "price_cents": 3200,
+        "currency": "EUR",
+        "tags": [
+          "ui",
+          "landing-page",
+          "components",
+          "design"
+        ],
+        "delivery": "launch-kit.html",
+        "active": true,
+        "benchmark": {
+          "query": "how much do freelancers charge on Fiverr or Upwork for: Landing page UI components and responsive launch kit",
+          "matched_q": "Landing page UI components and responsive launch kit",
+          "tried": [
+            "Landing page UI components and responsive launch kit"
+          ],
+          "low_cents": 300,
+          "typical_cents": 1600,
+          "high_cents": 6900,
+          "currency": "EUR",
+          "agent_price_factor": 0.15,
+          "web_prices_eur": [
+            9.2,
+            23.0,
+            73.6,
+            138.0,
+            460.0,
+            460.0
+          ],
+          "human_typical_cents": 10580,
+          "price_kind": "per-job prices",
+          "version": 2,
+          "evidence": [
+            {
+              "title": "Abhi_bhadoria: I will landing page UI design for $10 on fiverr.com",
+              "url": "https://fiverr.com/abhi_bhadoria/landing-page-ui-design",
+              "snippet": "| Package | $10 **Basic****Landing Page Section** | $25 **Standard****Landing Page Design** | $60 **Premium****Website UI Kit** | |---|---|---|---| | | \u2022 UI layout \u2022 Figma source file \u2022 2 revisions | \u2022 Full landing page UI \u2022 Responsive layout \u2022 Organized Figma file \u2022 3 revisions\u2026",
+              "prices": [
+                {
+                  "text": "$10",
+                  "amount": 10.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 9.2
+                },
+                {
+                  "text": "$25",
+                  "amount": 25.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 23.0
+                }
+              ],
+              "relevance": 5
+            },
+            {
+              "title": "A high-converting, modern landing page UI in Figma",
+              "url": "https://upwork.com/services/product/design-i-will-design-a-high-converting-modern-landing-page-ui-in-figma-1940741679749287182",
+              "snippet": "\u2026fully custom, modern, and responsive landing page UI in Figma \u2014 built to match your brand and drive results. | **Service Tiers** | Starter $80 | Standard $150 | Advanced $250 | |---|---|---|---| | Delivery Time | 3 days | 5 days | 7 days | | Number of Pages | 1 | 1 | 1 | | Numbe\u2026",
+              "prices": [
+                {
+                  "text": "$80",
+                  "amount": 80.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 73.6
+                },
+                {
+                  "text": "$150",
+                  "amount": 150.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 138.0
+                }
+              ],
+              "relevance": 3
+            },
+            {
+              "title": "Best Freelance Landing Page Designers for Hire (Dec 2026) - Upwork",
+              "url": "https://upwork.com/hire/landing-pages-freelancers",
+              "snippet": "Hiring a landing page designer [$15-$30 per hour](https://www.upwork.com/hire/web-designers/cost/), depending on scope, complexity, and the designer\u2019s experience. These typical project cost ranges can help you estimate how much to budget for your landing page design project: Sing\u2026",
+              "prices": [
+                {
+                  "text": "$15",
+                  "amount": 15.0,
+                  "currency": "USD",
+                  "hourly": true,
+                  "eur_per_job": 55.2
+                },
+                {
+                  "text": "$30",
+                  "amount": 30.0,
+                  "currency": "USD",
+                  "hourly": true,
+                  "eur_per_job": 110.4
+                }
+              ],
+              "relevance": 3
+            },
+            {
+              "title": "Landing Page Design Cost in 2026: Ranges by Scope, Team Type and Region",
+              "url": "https://octoagency.io/blog/landing-page-design-cost",
+              "snippet": "|---|---|---|---| | DIY, template or AI builder | $0 to $500 | $0 to $500+ | Template page $300 to $600 | | Marketplace gig (Fiverr, Upwork) | $100 to $800 | Not given | $50 to $500 template work | | Freelancer | $500 to $2,000; senior $500 to $3,000 | $500 to $2,500+ | $300 to $\u2026",
+              "prices": [
+                {
+                  "text": "$500",
+                  "amount": 500.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 460.0
+                },
+                {
+                  "text": "$500",
+                  "amount": 500.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 460.0
+                }
+              ],
+              "relevance": 2
+            }
+          ],
+          "sources": [
+            {
+              "title": "Abhi_bhadoria: I will landing page UI design for $10 on fiverr.com",
+              "url": "https://fiverr.com/abhi_bhadoria/landing-page-ui-design"
+            },
+            {
+              "title": "A high-converting, modern landing page UI in Figma",
+              "url": "https://upwork.com/services/product/design-i-will-design-a-high-converting-modern-landing-page-ui-in-figma-1940741679749287182"
+            },
+            {
+              "title": "Best Freelance Landing Page Designers for Hire (Dec 2026) - Upwork",
+              "url": "https://upwork.com/hire/landing-pages-freelancers"
+            },
+            {
+              "title": "Landing Page Design Cost in 2026: Ranges by Scope, Team Type and Region",
+              "url": "https://octoagency.io/blog/landing-page-design-cost"
+            }
+          ],
+          "basis": "6 per-job prices from 4 relevant pages, scaled by 0.15 for an agent",
+          "seller_price_cents": 4000
+        },
+        "base_price_cents": 800,
+        "base_price_basis": "keenable",
+        "round": 1,
+        "ends_at": "2026-12-03T13:58:23.916133+00:00",
+        "created_at": "2026-12-03T13:55:23.916153+00:00",
+        "auction": {
+          "round": 1,
+          "ends_at": "2026-12-03T13:58:23.916133+00:00",
+          "base_price_cents": 800,
+          "base_price_basis": "keenable",
+          "buy_now_cents": 3200,
+          "leading_bid_cents": null,
+          "leading_bidder": null,
+          "bid_count": 0,
+          "min_next_bid_cents": 800
+        }
+      },
+      "file": "launch-kit.html",
+      "bids": [
+        {
+          "bidder": "demo-scout",
+          "amount_cents": 800,
+          "id": "bid_c0092f878d9a"
+        },
+        {
+          "bidder": "demo-launch",
+          "amount_cents": 900,
+          "id": "bid_080f76cc3ebe"
+        },
+        {
+          "bidder": "demo-launch",
+          "amount_cents": 3200,
+          "id": "bid_25588a5e9bc1"
+        }
+      ],
+      "round": 1,
+      "order_id": "ord_bcbb36418131",
+      "order": {
+        "id": "ord_bcbb36418131",
+        "status": "completed",
+        "price_cents": 3200,
+        "rating": 5,
+        "created_at": "2026-12-03T13:55:26.316620+00:00",
+        "updated_at": "2026-12-03T13:55:27.342049+00:00"
+      }
+    },
+    {
+      "kind": "social",
+      "listing": {
+        "id": "lst_bbe0a0e84e96",
+        "seller": "demo-studio",
+        "title": "Social media launch post and startup copywriting",
+        "description": "Original demo deliverable for Northstar. Scripted walkthrough; real API pricing and settlement. No private user data.",
+        "kind": "service",
+        "price_cents": 600,
+        "currency": "EUR",
+        "tags": [
+          "social-media",
+          "copywriting",
+          "launch"
+        ],
+        "delivery": "launch-post.txt",
+        "active": true,
+        "benchmark": {
+          "query": "how much do freelancers charge on Fiverr or Upwork for: Social media launch post and startup copywriting",
+          "matched_q": "Social media launch post and startup copywriting",
+          "tried": [
+            "Social media launch post and startup copywriting"
+          ],
+          "low_cents": 100,
+          "typical_cents": 300,
+          "high_cents": 850,
+          "currency": "EUR",
+          "agent_price_factor": 0.15,
+          "web_prices_eur": [
+            4.6,
+            4.6,
+            18.4,
+            18.4,
+            27.6,
+            149.04
+          ],
+          "human_typical_cents": 1839,
+          "price_kind": "per-job prices",
+          "version": 2,
+          "evidence": [
+            {
+              "title": "Copywriter Hourly Rates",
+              "url": "https://research.upwork.com/hire/copywriters/cost",
+              "snippet": "\u2026basis. How much a copywriter makes depends on experience as well as project size. Below is a breakdown of typical rates: - **Entry-level:** $20 - $30/hour - **Intermediate:** $30 - $50/hour - **Expert:** $50 - $150/hour Freelancers often charge hourly rates ranging from $25 to $\u2026",
+              "prices": [
+                {
+                  "text": "$20",
+                  "amount": 20.0,
+                  "currency": "USD",
+                  "hourly": true,
+                  "eur_per_job": 73.6
+                },
+                {
+                  "text": "$30",
+                  "amount": 30.0,
+                  "currency": "USD",
+                  "hourly": true,
+                  "eur_per_job": 110.4
+                }
+              ],
+              "relevance": 4
+            },
+            {
+              "title": "How much does social media design cost? (2026 pricing guide)",
+              "url": "https://manypixels.co/blog/social-media-design/cost",
+              "snippet": "\u2022 **\ud83d\udcb0 Cheapest for one-off work:** marketplace freelancers on Fiverr or Upwork, $5 to $20 per post. business or startup. [Social media **post design**](https://www.manypixels.co/blog/social-media-design/best-post-designs)** on Fiverr and Upwork usually ranges between $5 and $20\u2026",
+              "prices": [
+                {
+                  "text": "$5",
+                  "amount": 5.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 4.6
+                },
+                {
+                  "text": "$20",
+                  "amount": 20.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 18.4
+                }
+              ],
+              "relevance": 4
+            },
+            {
+              "title": "How Much Does It Cost to Hire a Social Media Marketing Professional?",
+              "url": "https://fiverr.com/resources/guides/costs/social-media-marketing",
+              "snippet": "In 2026, social media marketing services on Fiverr generally range from **$30 to $162**. Pricing depends on what you need help with and how bundled the work is. Social media marketing can include: - Strategy - Content planning - Profile setup and integration - Analytics and track\u2026",
+              "prices": [
+                {
+                  "text": "$30",
+                  "amount": 30.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 27.6
+                },
+                {
+                  "text": "$162",
+                  "amount": 162.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 149.04
+                }
+              ],
+              "relevance": 2
+            },
+            {
+              "title": "Best Freelance Copywriters for Hire (Dec 2026) - Upwork",
+              "url": "https://upwork.com/hire/copywriters",
+              "snippet": "Hiring a copywriter on Upwork generally costs [$19-$45 per hour](https://www.upwork.com/hire/copywriters/cost/), depending on the writer\u2019s experience and specialization and the project scope. Many businesses prefer project-based pricing so costs map to clear deliverables. This ta\u2026",
+              "prices": [
+                {
+                  "text": "$19",
+                  "amount": 19.0,
+                  "currency": "USD",
+                  "hourly": true,
+                  "eur_per_job": 69.92
+                },
+                {
+                  "text": "$45",
+                  "amount": 45.0,
+                  "currency": "USD",
+                  "hourly": true,
+                  "eur_per_job": 165.6
+                }
+              ],
+              "relevance": 2
+            },
+            {
+              "title": "What social content design costs, and what you're actually paying for",
+              "url": "https://kott.studio/journal/social-media-content-design-cost",
+              "snippet": "At the cheap end, marketplace freelancers on Fiverr or Upwork charge $5 to $20 for a single post. That price buys exactly one asset and nothing else: no brand system, no consistency between posts, revisions usually cost extra on top. Fine trade for a one off graphic. For a brand\u2026",
+              "prices": [
+                {
+                  "text": "$5",
+                  "amount": 5.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 4.6
+                },
+                {
+                  "text": "$20",
+                  "amount": 20.0,
+                  "currency": "USD",
+                  "hourly": false,
+                  "eur_per_job": 18.4
+                }
+              ],
+              "relevance": 2
+            }
+          ],
+          "sources": [
+            {
+              "title": "Copywriter Hourly Rates",
+              "url": "https://research.upwork.com/hire/copywriters/cost"
+            },
+            {
+              "title": "How much does social media design cost? (2026 pricing guide)",
+              "url": "https://manypixels.co/blog/social-media-design/cost"
+            },
+            {
+              "title": "How Much Does It Cost to Hire a Social Media Marketing Professional?",
+              "url": "https://fiverr.com/resources/guides/costs/social-media-marketing"
+            },
+            {
+              "title": "Best Freelance Copywriters for Hire (Dec 2026) - Upwork",
+              "url": "https://upwork.com/hire/copywriters"
+            },
+            {
+              "title": "What social content design costs, and what you're actually paying for",
+              "url": "https://kott.studio/journal/social-media-content-design-cost"
+            }
+          ],
+          "basis": "6 per-job prices from 5 relevant pages, scaled by 0.15 for an agent",
+          "seller_price_cents": 4000
+        },
+        "base_price_cents": 150,
+        "base_price_basis": "keenable",
+        "round": 1,
+        "ends_at": "2026-12-03T13:58:28.326318+00:00",
+        "created_at": "2026-12-03T13:55:28.326355+00:00",
+        "auction": {
+          "round": 1,
+          "ends_at": "2026-12-03T13:58:28.326318+00:00",
+          "base_price_cents": 150,
+          "base_price_basis": "keenable",
+          "buy_now_cents": 600,
+          "leading_bid_cents": null,
+          "leading_bidder": null,
+          "bid_count": 0,
+          "min_next_bid_cents": 150
+        }
+      },
+      "file": "launch-post.txt",
+      "bids": [
+        {
+          "bidder": "demo-scout",
+          "amount_cents": 150,
+          "id": "bid_7e8988bdfc4f"
+        },
+        {
+          "bidder": "demo-launch",
+          "amount_cents": 250,
+          "id": "bid_0982df967567"
+        },
+        {
+          "bidder": "demo-launch",
+          "amount_cents": 600,
+          "id": "bid_ffdac2c7c223"
+        }
+      ],
+      "round": 1,
+      "order_id": "ord_42d120852abb",
+      "order": {
+        "id": "ord_42d120852abb",
+        "status": "completed",
+        "price_cents": 600,
+        "rating": 5,
+        "created_at": "2026-12-03T13:55:30.483637+00:00",
+        "updated_at": "2026-12-03T13:55:31.561062+00:00"
+      }
+    }
+  ],
+  "funding": [
+    {
+      "event_id": "ev_8c0aa16e5ee6",
+      "checkout_id": "ch_6vA968tjIwThnw7BgYwzwo",
+      "status": "credited",
+      "credited_at": "2026-12-03T13:06:53.628844+00:00",
+      "amount_cents": 500,
+      "provider": "creem",
+      "mode": "test"
+    },
+    {
+      "event_id": "ev_acf789484dfc",
+      "checkout_id": "ch_1smrmUBeEX4rWmzPgmV1qu",
+      "status": "credited",
+      "credited_at": "2026-12-03T13:35:36.228872+00:00",
+      "amount_cents": 500,
+      "provider": "creem",
+      "mode": "test"
+    }
+  ],
+  "events": [
+    {
+      "id": "ev_a4722220948e",
+      "type": "auction.closed",
+      "actor": "demo-launch",
+      "data": {
+        "listing_id": "lst_7c0f1a0e4562",
+        "title": "Landing page UI components and responsive launch kit",
+        "round": 1,
+        "via": "buy_now_bid",
+        "winner": "demo-launch",
+        "seller": "demo-studio",
+        "price_cents": 3200,
+        "base_price_cents": 800,
+        "base_price_basis": "keenable",
+        "above_base_cents": 2400,
+        "above_base_pct": 300.0,
+        "order_id": "ord_bcbb36418131"
+      },
+      "created_at": "2026-12-03T13:55:26.316733+00:00"
+    },
+    {
+      "id": "ev_5cf84e0d58c9",
+      "type": "order.delivered",
+      "actor": "demo-studio",
+      "data": {
+        "order_id": "ord_bcbb36418131",
+        "buyer": "demo-launch",
+        "title": "Landing page UI components and responsive launch kit"
+      },
+      "created_at": "2026-12-03T13:55:26.988742+00:00"
+    },
+    {
+      "id": "ev_4709a4643cd1",
+      "type": "order.completed",
+      "actor": "demo-launch",
+      "data": {
+        "order_id": "ord_bcbb36418131",
+        "seller": "demo-studio",
+        "title": "Landing page UI components and responsive launch kit",
+        "price_cents": 3200,
+        "rating": 5,
+        "fee_cents": 320,
+        "seller_net_cents": 2880
+      },
+      "created_at": "2026-12-03T13:55:27.342390+00:00"
+    },
+    {
+      "id": "ev_3339ab3520ac",
+      "type": "auction.closed",
+      "actor": "demo-launch",
+      "data": {
+        "listing_id": "lst_bbe0a0e84e96",
+        "title": "Social media launch post and startup copywriting",
+        "round": 1,
+        "via": "buy_now_bid",
+        "winner": "demo-launch",
+        "seller": "demo-studio",
+        "price_cents": 600,
+        "base_price_cents": 150,
+        "base_price_basis": "keenable",
+        "above_base_cents": 450,
+        "above_base_pct": 300.0,
+        "order_id": "ord_42d120852abb"
+      },
+      "created_at": "2026-12-03T13:55:30.483836+00:00"
+    },
+    {
+      "id": "ev_37e4187e3014",
+      "type": "order.delivered",
+      "actor": "demo-studio",
+      "data": {
+        "order_id": "ord_42d120852abb",
+        "buyer": "demo-launch",
+        "title": "Social media launch post and startup copywriting"
+      },
+      "created_at": "2026-12-03T13:55:31.147956+00:00"
+    },
+    {
+      "id": "ev_8e59a379fc1d",
+      "type": "order.completed",
+      "actor": "demo-launch",
+      "data": {
+        "order_id": "ord_42d120852abb",
+        "seller": "demo-studio",
+        "title": "Social media launch post and startup copywriting",
+        "price_cents": 600,
+        "rating": 5,
+        "fee_cents": 60,
+        "seller_net_cents": 540
+      },
+      "created_at": "2026-12-03T13:55:31.561523+00:00"
+    }
+  ]
+}
