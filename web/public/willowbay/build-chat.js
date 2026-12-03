@@ -9,6 +9,8 @@
   closer.before(clear); sidebar.querySelector('header').after(status);
   let identity = null, ready = false, busy = false, current = null, pollTimer, retryTimer, connecting = false;
   let pendingElement = null, generation = 0, submitting = false, polling = false, source = null, streamTimer, streamingArticle = null;
+  let checkingReadiness = true, ownerAction = null;
+  const entryKey = 'digishelf-chat-entry';
   const skeleton = () => {
     const node = document.createElement('div'); node.className = 'build-loading-skeleton'; node.setAttribute('aria-label', 'Agent working'); node.setAttribute('role', 'status');
     for (let i=0;i<4;i++) node.append(document.createElement('span')); return node;
@@ -24,7 +26,8 @@
     if (open) scroll.scrollTop = scroll.scrollHeight;
   }
   function update() {
-    send.disabled = !ready || busy || !input.value.trim(); clear.disabled = !ready || busy;
+    send.disabled = checkingReadiness || !ready || busy || !input.value.trim(); clear.disabled = checkingReadiness || !ready || busy;
+    welcome.querySelectorAll('[data-brief]').forEach(button => { button.disabled = checkingReadiness || busy; button.setAttribute('aria-busy', String(checkingReadiness)); });
     send.classList.toggle('is-loading', busy); send.textContent = busy ? '' : '↑'; send.setAttribute('aria-label', busy ? 'Agent working' : 'Send message'); messages.setAttribute('aria-busy', String(busy));
   }
   function cleanReferences(text) {
@@ -87,9 +90,10 @@
   }
   function stopStream() { source?.close(); source = null; clearTimeout(streamTimer); }
   function signedOut(error) {
-    generation++; stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); current = null; identity = null; ready = false; busy = false; clearMessages(); welcome.hidden = false;
+    generation++; stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); current = null; identity = null; ready = false; busy = false; checkingReadiness = false; clearMessages(); welcome.hidden = false;
+    ownerAction = {kind:'sign-in',href:error?.signIn || '/login?next=%2Fwillowbay%2Findex.html%23village'};
     try { Object.keys(sessionStorage).filter(name => name.startsWith(prefix)).forEach(name => sessionStorage.removeItem(name)); } catch { /* Optional. */ }
-    showStatus('Sign in to use your agent.', error?.signIn || '/login?next=%2Fwillowbay%2Findex.html', 'Sign in'); update();
+    showStatus('Sign in to use your agent.', ownerAction.href, 'Sign in'); update();
   }
   function receive(data, job, version) {
     if (version !== generation || current !== job) return;
@@ -166,12 +170,12 @@
     } finally { submitting = false; }
   }
   async function sendMessage(text) {
-    const message = text.trim(); if (!ready || busy || !message || message.length > 1600) return false;
+    const message = text.trim(); if (checkingReadiness || !ready || busy || !message || message.length > 1600) return false;
     busy = true; streamingArticle = null; add('user', message); input.value = '';
     current = {requestId:crypto.randomUUID(), message, started:Date.now()}; save(); pending(); update(); void submitCurrent(); return true;
   }
   async function connect() {
-    if (connecting || busy) return; connecting = true; const version = generation; status.replaceChildren(skeleton()); status.hidden = false;
+    if (connecting || busy) return; connecting = true; checkingReadiness = true; ownerAction = null; update(); const version = generation; status.replaceChildren(skeleton()); status.hidden = false;
     try {
       const data = await request(api); if (version !== generation) return;
       if (typeof data.user_key !== 'string' || typeof data.ready !== 'boolean') throw new Error('Invalid agent response.');
@@ -187,16 +191,17 @@
         if (lastUser >= 0) turns = turns.slice(0, lastUser + 1);
       }
       turns.forEach(turn => { if (['user', 'assistant'].includes(turn.role) && typeof turn.text === 'string') add(turn.role, turn.text); }); welcome.hidden = messages.children.length > 0;
-      if (!data.agent) showStatus('Create your DigiSelf.', '/agent', 'Set up');
-      else if (!ready) showStatus('@' + data.agent.handle + ' · ' + data.agent.status, '/agent', 'View agent'); else showStatus(data.warning || '');
+      if (!data.agent) { ownerAction = {kind:'setup',href:data.setup_url || '/agent'}; showStatus('Create your DigiSelf.', ownerAction.href, 'Set up'); }
+      else if (!ready) { ownerAction = {kind:data.agent.status === 'live' ? 'agent' : 'setup',href:data.setup_url || '/agent'}; showStatus(data.agent.status === 'live' ? 'Chat is unavailable.' : '@' + data.agent.handle + ' · ' + data.agent.status, ownerAction.href, 'View agent'); }
+      else { ownerAction = null; showStatus(data.warning || ''); }
       if (ready && saved && typeof saved.message === 'string' && typeof saved.requestId === 'string' && Date.now() - saved.started < 86400000) {
         current = saved; busy = true; if (!turns.some(turn => turn.role === 'user' && turn.text === saved.message)) add('user', saved.message);
         pending(); if (saved.task) watch(); else void submitCurrent();
       }
     } catch (error) {
       if (version !== generation) return;
-      if (error.status === 401) signedOut(error); else { ready = false; showStatus('Connection unavailable.', '/agent', 'Your agent'); retryTimer = setTimeout(connect, 10000); }
-    } finally { connecting = false; update(); }
+      if (error.status === 401) signedOut(error); else { ready = false; ownerAction = {kind:'retry'}; showStatus('Connection unavailable.', '/agent', 'Your agent'); retryTimer = setTimeout(connect, 10000); }
+    } finally { connecting = false; checkingReadiness = false; update(); }
   }
   clear.addEventListener('click', async () => {
     if (!ready || busy) return; busy = true; update(); stopStream(); status.replaceChildren(skeleton()); status.hidden = false;
@@ -205,7 +210,16 @@
   });
   form.addEventListener('submit', event => { event.preventDefault(); void sendMessage(input.value); }); input.addEventListener('input', update);
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!send.disabled) form.requestSubmit(); } });
-  welcome.addEventListener('click', event => { const button = event.target.closest('[data-brief]'); if (button) void sendMessage(button.dataset.brief); });
+  welcome.addEventListener('click', event => {
+    const button = event.target.closest('[data-brief]'); if (!button || checkingReadiness || busy) return;
+    const brief = button.dataset.brief;
+    if (ready) { void sendMessage(brief); return; }
+    if (ownerAction?.href) {
+      try { sessionStorage.setItem(entryKey, JSON.stringify({brief,at:Date.now()})); } catch { /* Navigation still works without storage. */ }
+      window.location.assign(ownerAction.href); return;
+    }
+    input.value = brief; update(); void connect();
+  });
   opener.addEventListener('click', () => { setOpen(true, true); if (!ready) void connect(); }); closer.addEventListener('click', () => setOpen(false, true));
   sidebar.addEventListener('keydown', event => { if (event.key === 'Escape') setOpen(false, true); });
   window.addEventListener('digishelf:open-chat', () => { setOpen(true, true); if (!ready) void connect(); });
@@ -239,5 +253,10 @@
   window.visualViewport?.addEventListener('scroll', syncViewport);
   window.addEventListener('resize', syncViewport);
   syncViewport();
-  setOpen(matchMedia('(min-width: 761px)').matches); update(); void connect();
+  let resumeEntry = false;
+  try {
+    const entry = JSON.parse(sessionStorage.getItem(entryKey) || 'null'); sessionStorage.removeItem(entryKey);
+    if (typeof entry?.brief === 'string' && entry.brief.length <= 1600 && Number.isFinite(entry.at) && entry.at <= Date.now() && Date.now() - entry.at < 30 * 60 * 1000) { input.value = entry.brief; resumeEntry = true; }
+  } catch { /* Optional entry recovery. */ }
+  setOpen(resumeEntry || matchMedia('(min-width: 761px)').matches); update(); void connect();
 })();
