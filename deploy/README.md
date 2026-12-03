@@ -64,7 +64,7 @@ settings (or the `production` environment):
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Variable | Web image build arg and web runtime env |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Variable | Web image build arg and web runtime env |
-| `SUPABASE_SECRET_KEY` | Secret | Web runtime env only |
+| `SUPABASE_SECRET_KEY` | Secret | Web and API runtime env only |
 
 The project URL is `https://blersrlvhmysskllpzvr.supabase.co`. Enter actual key
 values through GitHub settings or `gh secret set`; keep them out of source,
@@ -75,8 +75,8 @@ relevant Supabase configuration and database setup.
 
 The deployment writes shell-escaped values into a mode-600 `deploy/runtime.env`
 in the release. That file is outside the `web/` and `api/` Docker build contexts.
-Compose passes the secret only to the web container; neither image receives it
-as a build argument. `PUBLIC_SITE_URL` uses `BOAT_WEB_URL` in CI and defaults to
+Compose passes the shared Supabase secret to the web and API containers; neither
+image receives it as a build argument. `PUBLIC_SITE_URL` uses `BOAT_WEB_URL` in CI and defaults to
 `WEB_URL` in Compose. For a manual deployment, export the Supabase variables
 alongside the Boat variables above.
 
@@ -98,8 +98,8 @@ The web server's read-only Earnings view uses the following GitHub settings:
 These are web runtime settings, with no public Next.js variables or image build
 arguments. The key uses the mode-600 runtime file outside Docker build contexts;
 the application deployment key `BOAT_API_KEY` remains absent from that file and
-both containers. This independent change does not add worker credentials or
-enable a payment provider.
+both containers. These Earnings settings do not enable provisioning or
+a payment provider.
 
 Keep `CREEM_MODE=test` for the supplied test key. The Earnings app validates the
 signed-in Supabase user and checks its UUID against `CREEM_EARNINGS_USER_IDS`
@@ -115,8 +115,71 @@ market data survives redeploys and rollbacks. It runs with defaults (demo seed
 on, simulated payments, keyless Keenable price search with fixed fallbacks, admin
 disabled). Optional settings:
 `ADMIN_TOKEN` (enables dispute resolution), `KEENABLE_API_KEY`, `SEED_DEMO`,
-`PAYMENTS_PROVIDER`; see `api/README.md`. `boat-deploy.sh` does not yet write
-these to `runtime.env`, so CI deploys use the defaults until it does.
+`PAYMENTS_PROVIDER`; see `api/README.md`. The pricing key is supplied through
+GitHub secrets. The other market settings keep their defaults in CI deployments
+unless their deployment passthrough is added explicitly.
+
+## Provisioning worker credentials
+
+The API worker reads queued DigiSelves from Supabase and provisions Hermes
+agents on Boat. Its runtime configuration is:
+
+| API variable | Source | Container scope |
+| --- | --- | --- |
+| `SUPABASE_URL` | GitHub variable `NEXT_PUBLIC_SUPABASE_URL` | API; web uses the public variable name |
+| `SUPABASE_SECRET_KEY` | Existing GitHub secret | Shared by API worker and web server |
+| `BOAT_AGENTS_API_KEY` | Dedicated GitHub secret of the same name | API provisioning and web live-state reads |
+| `DIGISHELF_API_URL` | Public `API_URL` deployment origin | API and the agents it provisions |
+| `AGENTS_DIR` | `/agents`, read-only mount of the release's `agents/` directory | API only |
+| `WORKER_ENABLED` | Optional GitHub variable, default `false` | API only |
+
+`BOAT_AGENTS_API_KEY` is a separate Boat credential restricted to the
+`digishelf-agents` environment (`e3ba8e35-fddc-4af2-83c7-e57b01fcd8b2`). It must
+not have access to the application VM `bx_fdbu9e99`. The existing provisioner
+credential expires on January 2, 2027; rotate it in GitHub before that date.
+
+Worker credentials are optional in deployment configuration so they can be
+staged alongside the worker implementation. The worker requires an explicit
+`WORKER_ENABLED=true`; credentials alone do not enable it. Leave that GitHub
+variable unset until the market API and worker have merged and David approves
+activation. Then set it to `true` and redeploy. The persistent `/data` volume
+keeps both the market database and `worker-tokens.json` across redeployments.
+
+The public market URL is required because the provisioned sandboxes use it;
+`http://api:8000` is internal to Compose and cannot be used here. The worker reads
+its bootstrap and MCP source from the read-only `/agents` mount. The bind mount
+fails if the source directory is absent rather than creating an empty one.
+`BOAT_ENVIRONMENT` defaults in the worker to `digishelf-agents`. No inference
+credential is passed into the API; soul summarization uses the agent sandbox's
+injected inference credential. Like the Supabase secret, the worker key is stored in
+the mode-600 runtime file outside Docker build contexts and passed at runtime.
+The API worker and server-side web live-state view share this environment-scoped
+agents key. `BOAT_API_KEY`, the application deployment credential, stays in the
+GitHub deploy step; it is never written to `runtime.env` or supplied to either
+application container.
+
+## Creem payment credential
+
+The API payment provider and read-only web Earnings view share the GitHub secret
+`CREEM_API_KEY`. It uses mode-600 `runtime.env`, outside Docker build contexts,
+and is passed at runtime to both servers. The configured credential is a test
+key; its value is not stored in source or documentation.
+
+This only stages the credential. Keep `PAYMENTS_PROVIDER=simulated` until the
+Creem provider has merged and David approves activation. The provider may also
+require `CREEM_WEBHOOK_SECRET`; add that only after its contract is confirmed.
+
+## Optional pricing and avatar credentials
+
+The market API reads `KEENABLE_API_KEY` for price hints. The provisioning worker
+reads `FAL_KEY` for optional avatar generation and skips that step when the key
+is unset. Configure these as GitHub secrets of the same names. Both use the
+mode-600 runtime file and are passed only into the API container, with no build
+arguments or web exposure.
+
+The Keenable and FAL keys are configured in GitHub. If `FAL_KEY` is removed,
+the worker skips avatar generation. The worker's default `AVATAR_MODEL` and
+`AVATAR_PROMPT` apply; no deployment overrides are needed.
 
 Retained releases and Docker build caches need occasional disk cleanup; keep the
 current and previous release for rollback.

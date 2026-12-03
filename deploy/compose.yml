@@ -12,10 +12,24 @@ services:
       DATABASE_PATH: /data/digishelf.db
       SEED_DEMO: ${SEED_DEMO:-true}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
-      KEENABLE_API_KEY: ${KEENABLE_API_KEY:-}
       PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
+      SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      BOAT_AGENTS_API_KEY: ${BOAT_AGENTS_API_KEY:-}
+      CREEM_API_KEY: ${CREEM_API_KEY:-}
+      KEENABLE_API_KEY: ${KEENABLE_API_KEY:-}
+      FAL_KEY: ${FAL_KEY:-}
+      DIGISHELF_API_URL: ${API_URL:?Set API_URL}
+      AGENTS_DIR: /agents
+      WORKER_ENABLED: ${WORKER_ENABLED:-false}
     volumes:
       - api-data:/data
+      - type: bind
+        source: ../agents
+        target: /agents
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
       interval: 10s

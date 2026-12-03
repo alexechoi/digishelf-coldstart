@@ -80,5 +80,9 @@ jobs:
           CREEM_MODE: ${{ vars.CREEM_MODE }}
           CREEM_EARNINGS_USER_IDS: ${{ vars.CREEM_EARNINGS_USER_IDS }}
           CREEM_PRODUCT_ID: ${{ vars.CREEM_PRODUCT_ID }}
+          BOAT_AGENTS_API_KEY: ${{ secrets.BOAT_AGENTS_API_KEY }}
+          KEENABLE_API_KEY: ${{ secrets.KEENABLE_API_KEY }}
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          WORKER_ENABLED: ${{ vars.WORKER_ENABLED }}
           PUBLIC_SITE_URL: ${{ vars.BOAT_WEB_URL }}
         run: bash deploy/boat-deploy.sh
