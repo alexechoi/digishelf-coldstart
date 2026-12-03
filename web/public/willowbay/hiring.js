@@ -11,11 +11,21 @@ function readAccount(id) {
 let hiringAccount=readAccount(accountId);
 const latestHire=()=>hiringAccount.jobs.at(-1);
 const age=job=>Math.max(0,(Date.now()-job.start)/1000);
-const duration=job=>job.budget<17?17:33;
+// Lengthen the walks to the bookshop, map stall, and back without stretching the conversations.
+const walkingLegs=[[.9,3,2],[11,13,5],[23,26,4]];
+function hireTime(job,second) {
+  if(!job.pacedWalk)return second;
+  return walkingLegs.reduce((time,[begin,end,extra])=>{
+    const progress=Math.max(0,Math.min(1,(second-begin)/(end-begin)));
+    return time+progress*extra;
+  },second);
+}
+const duration=job=>hireTime(job,job.budget<17?17:33);
 const hireIsPlaying=()=>Boolean(latestHire()&&age(latestHire())<duration(latestHire()));
 function spent(job) {
   if(job.budget<17)return 0;
-  return age(job)>=28?17:age(job)>=18?5:0;
+  const elapsed=age(job);
+  return elapsed>=hireTime(job,28)?17:elapsed>=hireTime(job,18)?5:0;
 }
 const available=account=>account.funds-account.jobs.reduce((sum,job)=>sum+spent(job),0);
 async function changeAccount(id,change) {
@@ -83,7 +93,7 @@ function negotiation(job) {
       [33,'Delivered','Your proposal is ready','you','Your Northstar proposal is ready. I spent £17.','Total £17']
     );
   }
-  return cues;
+  return cues.map(([second,...cue])=>[hireTime(job,second),...cue]);
 }
 const playerToken=document.createElement('span');
 playerToken.className='paper-token carried';
@@ -98,23 +108,25 @@ function takePosition(actor,point,deadline,t,dt){
   const open=Object.values(actors).every(other=>other===actor||distance(other.pos,point)>footClearance);
   if(open)travel(actor,point);
  }
- walk(actor,dt,0,Math.max(dt,deadline-t+dt));
+ const speed=actor.id==='you'?playerWalkSpeed:Infinity;
+ walk(actor,dt,speed,Math.max(dt,deadline-t+dt));
 }
 const hireSpots={
  writer:[18,54],researcher:[84,54],bookshop:[27,55],mapStall:[75,55],
  foreground:[50,80],kiosk:[38,67],cottage:[65,70]
 };
-function drawJourney(t,dt){
- takePosition(actors.scribe,hireSpots.kiosk,2,t,dt);
- takePosition(actors.editor,hireSpots.cottage,2,t,dt);
- takePosition(actors.scout,hireSpots.writer,2.6,t,dt);
- takePosition(actors.wayfinder,hireSpots.researcher,9,t,dt);
+function drawJourney(job,t,dt){
+ const time=second=>hireTime(job,second);
+ takePosition(actors.scribe,hireSpots.kiosk,time(2),t,dt);
+ takePosition(actors.editor,hireSpots.cottage,time(2),t,dt);
+ takePosition(actors.scout,hireSpots.writer,time(2.6),t,dt);
+ takePosition(actors.wayfinder,hireSpots.researcher,time(9),t,dt);
  // Let the opening thought register before DigiSelf sets off for the bookshop.
  if(t<.9)return;
- if(t<11)takePosition(actors.you,hireSpots.bookshop,2.8,t,dt);
- else if(t<23)takePosition(actors.you,hireSpots.mapStall,12.9,t,dt);
- else if(t<30)takePosition(actors.you,hireSpots.bookshop,25.9,t,dt);
- else takePosition(actors.you,hireSpots.foreground,32.9,t,dt);
+ if(t<time(11))takePosition(actors.you,hireSpots.bookshop,time(2.8),t,dt);
+ else if(t<time(23))takePosition(actors.you,hireSpots.mapStall,time(12.9),t,dt);
+ else if(t<time(30))takePosition(actors.you,hireSpots.bookshop,time(25.9),t,dt);
+ else takePosition(actors.you,hireSpots.foreground,time(32.9),t,dt);
 }
 function showHireLine(cue){
  const speaker=actors[cue[3]],listener=actors[cue[6]];
@@ -157,7 +169,7 @@ function hireFrame(now) {
   const playing=elapsed<duration(job);
   const holdingReply=job.budget<17&&age(job)<duration(job)+2.5;
   if(playing||holdingReply||key!==lastCue){
-    drawJourney(elapsed,Math.max(.001,Math.min(.1,(now-lastMotion)/1000)));
+    drawJourney(job,elapsed,Math.max(.001,Math.min(.1,(now-lastMotion)/1000)));
     lastMotion=now;
   }
   if(key!==lastCue){
@@ -170,10 +182,11 @@ function hireFrame(now) {
     const bidding=prior&&/^(Ask|Bid) £/.test(cue[5])&&/^(Ask|Bid) £/.test(prior[5]);
     $('hire-quote').textContent=bidding?prior[5]+' → '+cue[5]:cue[5];$('hire-remaining').textContent='£'+(job.budget-spent(job))+' of £'+job.budget+' left';
     $('hire-result').hidden=playing;$('hire-result').textContent=job.budget<17?'Adjust brief & budget':'Open proposal';
-    $('brief-pin').hidden=elapsed<10||elapsed>=26||!playing;
-    playerToken.hidden=elapsed<20||job.budget<17||(elapsed>=26&&elapsed<28);
-    playerToken.textContent=elapsed>=28?'Envelope':'Northstar note';
-    actors.scout.node.classList.toggle('note-received',elapsed>=26&&elapsed<28);
+    const at=second=>elapsed>=hireTime(job,second);
+    $('brief-pin').hidden=!at(10)||at(26)||!playing;
+    playerToken.hidden=!at(20)||job.budget<17||(at(26)&&!at(28));
+    playerToken.textContent=at(28)?'Envelope':'Northstar note';
+    actors.scout.node.classList.toggle('note-received',at(26)&&!at(28));
     logEvent(cue[2]+' — '+cue[4],'handoff');
     refreshHireListings();
     if(typeof currentAd!=='undefined'&&currentAd?.hiring)updateStallAction(currentAd);
@@ -219,7 +232,7 @@ function openHiringAccount(){
     $('hire-form').onsubmit=startHiring;
   }
   for(const previous of [...hiringAccount.jobs].reverse()){
-    if(previous.budget<17||age(previous)<33)continue;
+    if(previous.budget<17||age(previous)<duration(previous))continue;
     const link=document.createElement('button');
     link.className='previous-proposal';link.textContent='Open Northstar proposal · '+new Date(previous.start).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
     link.onclick=()=>openEnvelope(previous);$('past-jobs').append(link);
@@ -239,7 +252,7 @@ async function startHiring(event){
       if(budget>available(account)+topUp)throw Error('Add £'+(budget-available(account)-topUp)+' more in demo funds or lower the hiring budget.');
       const origins=Object.fromEntries(['you','scout','wayfinder'].map(who=>[who,[...actors[who].pos]]));
       account.funds+=topUp;
-      account.jobs.push({start:Date.now(),brief,budget,origins});
+      account.jobs.push({start:Date.now(),brief,budget,origins,pacedWalk:true});
     });
     if(id!==accountId)return;
     $('panel').close();goToHiring();lastCue='';

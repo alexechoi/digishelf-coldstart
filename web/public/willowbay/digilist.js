@@ -4,7 +4,7 @@
     { key: "Bid", label: "Buyer offer", color: "#92b8ff" },
     { key: "Agreed", label: "Agreed price", color: "#6fdbad" }
   ];
-  const sample = { budget: 20, brief: defaultBrief };
+  const sample = { budget: 20, brief: defaultBrief, pacedWalk: true };
   const pounds = new Intl.NumberFormat("en-GB", {
     style: "currency", currency: "GBP", maximumFractionDigits: 2, minimumFractionDigits: 0
   });

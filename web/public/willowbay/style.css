@@ -81,6 +81,7 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
 .person:not(.player)::after { width: 75%; left: 12.5%; }
 .player { pointer-events: none; aspect-ratio: 1; }
 .player .figure { width: 100%; object-fit: contain; }
+.player.walking .figure { animation-duration: .46s; }
 .person .label { visibility: hidden; }
 .person:hover .label, .person:focus-visible .label { visibility: visible; }
 .person .bubble { pointer-events: none; max-width: min(180px, 42vw); }
