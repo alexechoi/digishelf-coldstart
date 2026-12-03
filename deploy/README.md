@@ -88,7 +88,8 @@ on `main` or push a change to `main`.
 
 The API keeps its SQLite database in the `api-data` Docker volume (`/data`), so
 market data survives redeploys and rollbacks. It runs with defaults (demo seed
-on, simulated payments, fallback price hints, admin disabled). Optional settings:
+on, simulated payments, keyless Keenable price search with fixed fallbacks, admin
+disabled). Optional settings:
 `ADMIN_TOKEN` (enables dispute resolution), `KEENABLE_API_KEY`, `SEED_DEMO`,
 `PAYMENTS_PROVIDER`; see `api/README.md`. `boat-deploy.sh` does not yet write
 these to `runtime.env`, so CI deploys use the defaults until it does.
