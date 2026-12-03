@@ -1,17 +1,22 @@
 #!/bin/sh
-# DigiShelf: upload your Claude Code session logs so DigiShelf can build your DigiSelf.
+# DigiShelf: upload your coding-agent session logs so DigiShelf can build your DigiSelf.
 #
-#   curl -fsSL __ORIGIN__/upload.sh | sh -s -- <token> [--yes] [--max-mb N] [--dry-run]
+#   curl -fsSL __ORIGIN__/upload.sh | sh -s -- <token> [--yes] [--dry-run] [--max-mb N] [--only claude|codex]
 #
-# Packs the newest ~/.claude/projects/**/*.jsonl files (up to --max-mb of raw logs, default
-# 200) into one .tar.gz, shows you what it will send, and uploads it to your account.
+# Finds the session logs of the coding agents you use:
+#   Claude Code  ~/.claude/projects/**/*.jsonl   (CLAUDE_PROJECTS_DIR to override)
+#   Codex        ~/.codex/sessions/**/*.jsonl    (CODEX_SESSIONS_DIR to override)
+# packs the newest of each (up to --max-mb of raw logs per tool, default 200, and at most 50 MB
+# compressed) into a .tar.gz,
+# shows you what it will send, asks, then uploads them to your account.
 # Session logs can contain code, file contents and secrets you pasted: review before saying yes.
 set -eu
 
 DIGISHELF_URL="${DIGISHELF_URL:-__ORIGIN__}"
 TOKEN="${DIGISHELF_TOKEN:-}"
-SRC="${CLAUDE_PROJECTS_DIR:-$HOME/.claude/projects}"
-YES=0; DRY=0; MAX_MB=200
+CLAUDE_DIR="${CLAUDE_PROJECTS_DIR:-$HOME/.claude/projects}"
+CODEX_DIR="${CODEX_SESSIONS_DIR:-${CODEX_HOME:-$HOME/.codex}/sessions}"
+YES=0; DRY=0; MAX_MB=200; ONLY=""
 
 die() { printf 'digishelf: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*" >&2; }
@@ -21,46 +26,58 @@ while [ $# -gt 0 ]; do
     -y|--yes) YES=1 ;;
     --dry-run) DRY=1 ;;
     --max-mb) shift; MAX_MB="${1:?--max-mb needs a number}" ;;
-    -h|--help) sed -n '2,9p' "$0" 2>/dev/null || true; exit 0 ;;
+    --only) shift; ONLY="${1:?--only needs claude or codex}" ;;
+    -h|--help) say "usage: curl -fsSL $DIGISHELF_URL/upload.sh | sh -s -- <token> [--yes] [--dry-run] [--max-mb N] [--only claude|codex]"; exit 0 ;;
     dsk_*) TOKEN="$1" ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
 done
 
-[ -n "$TOKEN" ] || die "missing token: copy the command from $DIGISHELF_URL/account"
+case "$ONLY" in ""|claude|codex) ;; *) die "--only must be claude or codex" ;; esac
+[ -n "$TOKEN" ] || die "missing token: copy the command from $DIGISHELF_URL/agent"
 command -v curl >/dev/null || die "curl is required"
-[ -d "$SRC" ] || die "no Claude Code sessions found at $SRC"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/digishelf.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM
+: >"$TMP/packed"
 
-# List sessions as "mtime size path", newest first (GNU and BSD stat differ).
-cd "$SRC"
+# "mtime size path" per file, newest first (GNU and BSD stat differ).
 if stat -c '%Y' . >/dev/null 2>&1; then STAT='stat -c %Y\ %s\ %n'; else STAT='stat -f %m\ %z\ %N'; fi
-find . -type f -name '*.jsonl' -exec sh -c "$STAT \"\$@\"" sh {} + | sort -rn >"$TMP/all"
-[ -s "$TMP/all" ] || die "no session files (*.jsonl) in $SRC"
-
-awk -v max=$((MAX_MB * 1024 * 1024)) '
-  { size = $2; path = $0; sub(/^[0-9]+ [0-9]+ /, "", path)
-    if (total + size > max && n > 0) exit
-    total += size; n++; print path > "/dev/stderr" }
-  END { print n, total }' "$TMP/all" 2>"$TMP/list" >"$TMP/stats"
-read -r FILES RAW <"$TMP/stats"
-PROJECTS=$(sed 's|^\./||; s|/.*||' "$TMP/list" | sort -u | wc -l | tr -d ' ')
-TOTAL=$(wc -l <"$TMP/all" | tr -d ' ')
-
-tar -czf "$TMP/sessions.tar.gz" -T "$TMP/list"
-BYTES=$(wc -c <"$TMP/sessions.tar.gz" | tr -d ' ')
 mb() { awk -v b="$1" 'BEGIN { printf "%.1f MB", b / 1048576 }'; }
 
+pack() {  # pack <key> <source label> <dir>: archive the newest sessions of one tool
+  key=$1; label=$2; dir=$3
+  [ -d "$dir" ] || return 0
+  (cd "$dir" && find . -type f -name '*.jsonl' -exec sh -c "$STAT \"\$@\"" sh {} +) | sort -rn >"$TMP/$key.all"
+  [ -s "$TMP/$key.all" ] || return 0
+  budget=$((MAX_MB * 1024 * 1024))
+  while :; do
+    awk -v max="$budget" '
+      { size = $2; path = $0; sub(/^[0-9]+ [0-9]+ /, "", path)
+        if (total + size > max && n > 0) exit
+        total += size; n++; print path > "/dev/stderr" }
+      END { print n, total }' "$TMP/$key.all" 2>"$TMP/$key.list" >"$TMP/$key.stats"
+    tar -czf "$TMP/$key.tar.gz" -C "$dir" -T "$TMP/$key.list"
+    read -r files raw <"$TMP/$key.stats"
+    bytes=$(wc -c <"$TMP/$key.tar.gz" | tr -d ' ')
+    # Storage takes at most 50 MB per archive: keep only the newest sessions that fit.
+    [ "$bytes" -gt 50000000 ] || break
+    [ "$files" -gt 1 ] || die "your newest $label session alone is over 50 MB compressed"
+    budget=$(awk -v r="$raw" -v b="$bytes" 'BEGIN { printf "%d", r * 45000000 / b }')
+  done
+  total=$(wc -l <"$TMP/$key.all" | tr -d ' ')
+  printf '%s %s %s %s %s %s\n' "$key" "$label" "$files" "$bytes" "$raw" "$total" >>"$TMP/packed"
+  say "  $(printf '%-12s' "$label:") $files of $total sessions (newest first), $(mb "$raw") -> $(mb "$bytes") compressed"
+  say "               from $dir"
+}
+
 say "DigiShelf session upload"
-say "  from:    $SRC"
-say "  files:   $FILES of $TOTAL sessions (newest first), across $PROJECTS projects"
-say "  size:    $(mb "$RAW") of logs -> $(mb "$BYTES") compressed"
-say "  to:      $DIGISHELF_URL"
-say "  note:    logs may include code, file contents and anything you pasted into Claude."
-[ "$BYTES" -le 52428800 ] || die "archive is over 50 MB: retry with a smaller --max-mb"
+[ "$ONLY" = codex ] || pack claude claude-code "$CLAUDE_DIR"
+[ "$ONLY" = claude ] || pack codex codex "$CODEX_DIR"
+[ -s "$TMP/packed" ] || die "no coding-agent sessions found (looked in $CLAUDE_DIR and $CODEX_DIR)"
+say "  to:          $DIGISHELF_URL"
+say "  note:        logs may include code, file contents and anything you pasted into your agents."
 [ "$DRY" -eq 0 ] || { say "dry run: nothing uploaded"; exit 0; }
 
 if [ "$YES" -eq 0 ]; then
@@ -82,15 +99,17 @@ api() {  # api <path> <json>: POST with the token, print the body, fail on HTTP 
 }
 json_get() { printf '%s' "$1" | sed -n "s/.*\"$2\":\"\([^\"]*\)\".*/\1/p"; }
 
-START=$(api /api/sessions/start "{\"files\":$FILES,\"bytes\":$BYTES,\"source\":\"claude-code\"}")
-UPLOAD_ID=$(json_get "$START" upload_id)
-UPLOAD_URL=$(json_get "$START" upload_url)
-[ -n "$UPLOAD_ID" ] && [ -n "$UPLOAD_URL" ] || die "unexpected response: $START"
-
-say "uploading..."
-code=$(curl -sS -o "$TMP/put" -w '%{http_code}' -X PUT -H 'Content-Type: application/gzip' \
-  --data-binary "@$TMP/sessions.tar.gz" "$UPLOAD_URL") || die "upload failed"
-[ "$code" -lt 300 ] || die "upload failed ($code): $(cat "$TMP/put")"
-
-api /api/sessions/complete "{\"upload_id\":\"$UPLOAD_ID\"}" >/dev/null
-say "done: $FILES sessions uploaded. See $DIGISHELF_URL/account"
+SENT=0
+while read -r key label files bytes raw total; do
+  start=$(api /api/sessions/start "{\"files\":$files,\"bytes\":$bytes,\"source\":\"$label\"}")
+  upload_id=$(json_get "$start" upload_id)
+  upload_url=$(json_get "$start" upload_url)
+  [ -n "$upload_id" ] && [ -n "$upload_url" ] || die "unexpected response: $start"
+  say "uploading $files $label sessions..."
+  code=$(curl -sS -o "$TMP/put" -w '%{http_code}' -X PUT -H 'Content-Type: application/gzip' \
+    --data-binary "@$TMP/$key.tar.gz" "$upload_url") || die "upload failed"
+  [ "$code" -lt 300 ] || die "upload failed ($code): $(cat "$TMP/put")"
+  api /api/sessions/complete "{\"upload_id\":\"$upload_id\"}" >/dev/null
+  SENT=$((SENT + files))
+done <"$TMP/packed"
+say "done: $SENT sessions uploaded. See $DIGISHELF_URL/agent"

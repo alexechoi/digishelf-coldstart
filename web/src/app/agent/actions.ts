@@ -83,7 +83,11 @@ function objectName(index: number, path: string) {
   return `${String(index).padStart(4, "0")}-${safe}.gz`;
 }
 
-export async function startBrowserUpload(files: { path: string; size: number }[]): Promise<StartUpload> {
+export async function startBrowserUpload(
+  files: { path: string; size: number }[],
+  source: "claude-code" | "codex" = "claude-code",
+): Promise<StartUpload> {
+  if (source !== "claude-code" && source !== "codex") return { error: "Unknown session source." };
   if (!Array.isArray(files) || files.length === 0) return { error: "Choose at least one .jsonl file." };
   if (files.length > MAX_FILES) return { error: `Choose at most ${MAX_FILES} files at a time.` };
   if (files.some((f) => !Number.isFinite(f.size) || f.size < 1 || f.size > MAX_FILE_BYTES)) {
@@ -104,7 +108,7 @@ export async function startBrowserUpload(files: { path: string; size: number }[]
   const { error: insertError } = await admin.from("session_uploads").insert({
     id: uploadId,
     user_id: user.id,
-    source: "claude-code",
+    source,
     format: "files",
     storage_path: prefix,
     file_count: files.length,
