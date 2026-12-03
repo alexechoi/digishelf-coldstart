@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import w from "../agent/willowbay.module.css";
+import w from "../willowbay.module.css";
 import { createUploadCommand, type TokenState } from "./actions";
 
 export function UploadCommand({ origin }: { origin?: string }) {

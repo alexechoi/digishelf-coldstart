@@ -8,7 +8,7 @@ import { UploadCommand } from "../account/upload-command";
 import { BrowserUpload } from "./browser-upload";
 import { LaunchPanel, StatusBadge, type Status } from "./launch";
 import { ProfileForm } from "./profile-form";
-import w from "./willowbay.module.css";
+import w from "../willowbay.module.css";
 
 export const metadata: Metadata = { title: "Your DigiSelf · DigiShelf" };
 

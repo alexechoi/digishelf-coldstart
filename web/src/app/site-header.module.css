@@ -1,0 +1,127 @@
+/* Site header in the Willowbay look (same tokens as app/willowbay.module.css). */
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px clamp(16px, 4vw, 32px);
+  background: linear-gradient(139deg, rgba(252, 252, 242, 0.88), rgba(239, 246, 232, 0.78));
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  border-bottom: 1px solid rgba(52, 94, 78, 0.19);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.86), 0 6px 20px #35574a0f;
+  color: #223b34;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.9rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #223b34;
+}
+
+.mark {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #245c4b;
+  color: #fffdf3;
+  font-size: 1rem;
+  letter-spacing: 0;
+  box-shadow: inset 0 0 0 1px #ffffff38;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.link {
+  height: 36px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  color: #33554a;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.link:hover {
+  background: rgba(36, 92, 75, 0.08);
+}
+
+.active {
+  background: #fcfff7;
+  border-color: rgba(52, 94, 78, 0.35);
+  color: #223b34;
+}
+
+.active:hover {
+  background: #fcfff7;
+}
+
+.account {
+  max-width: 16rem;
+  font-weight: 500;
+  color: #45605a;
+}
+
+.cta {
+  height: 36px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 12px;
+  background: #245c4b;
+  border: 1px solid #245c4b;
+  color: #fffdf3;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cta:hover {
+  background: #194637;
+  border-color: #194637;
+}
+
+.link:focus-visible,
+.cta:focus-visible,
+.brand:focus-visible {
+  outline: 3px solid #337966;
+  outline-offset: 2px;
+}
+
+.pending {
+  color: #45605a;
+}
+
+@media (max-width: 560px) {
+  .account {
+    display: none;
+  }
+}
+
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

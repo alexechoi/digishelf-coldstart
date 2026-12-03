@@ -6,15 +6,18 @@ import { publicOrigin } from "@/lib/origin";
 import { createClient } from "@/lib/supabase/server";
 import { revokeToken } from "./actions";
 import { UploadCommand } from "./upload-command";
+import w from "../willowbay.module.css";
 
 export const metadata: Metadata = { title: "Account · DigiShelf" };
 
 export default function AccountPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-16">
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading your account…</p>}>
-        <Account />
-      </Suspense>
+    <main className={w.page}>
+      <div className={w.inner}>
+        <Suspense fallback={<p className={`${w.muted} ${w.small}`}>Loading your account…</p>}>
+          <Account />
+        </Suspense>
+      </div>
     </main>
   );
 }
@@ -42,71 +45,72 @@ async function Account() {
 
   return (
     <>
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">Signed in as {user.email}</p>
+      <header className={w.headerRow}>
+        <div className={w.stack}>
+          <h1 className={w.title}>Your account</h1>
+          <p className={w.muted}>Signed in as {user.email}</p>
         </div>
         <form action="/auth/signout" method="post">
-          <button className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium dark:border-zinc-700">
+          <button className={w.secondary}>
             Sign out
           </button>
         </form>
       </header>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Upload your Claude Code sessions</h2>
-        <p className="text-sm">
+      <section className={w.card}>
+        <h2 className={w.stepTitle}>Upload your coding-agent sessions</h2>
+        <p className={w.small}>
           To create and launch your agent, go to{" "}
-          <a href="/agent" className="font-medium underline underline-offset-4">
+          <a href="/agent" className={w.link}>
             Your DigiSelf
           </a>
           .
         </p>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Your DigiSelf is built from how you actually work. One command packs your newest Claude Code session logs
-          from <code className="font-mono">~/.claude/projects</code> and uploads them to your private storage.
+        <p className={`${w.muted} ${w.small}`}>
+          Your DigiSelf is built from how you actually work. One command packs your newest Claude Code logs from{" "}
+          <code className={w.inlineCode}>~/.claude/projects</code> and Codex logs from{" "}
+          <code className={w.inlineCode}>~/.codex/sessions</code> and uploads them to your private storage.
         </p>
         <UploadCommand origin={origin} />
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Uploads</h2>
+      <section className={w.card}>
+        <h2 className={w.stepTitle}>Uploads</h2>
         {uploads?.length ? (
-          <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+          <ul className={w.list}>
             {uploads.map((u) => (
-              <li key={u.id} className="flex justify-between gap-4 px-4 py-3 text-sm">
+              <li key={u.id} className={w.listItem}>
                 <span>
-                  {u.file_count} sessions · {fmtMb(u.bytes)} · {u.source}
+                  {u.file_count} {u.file_count === 1 ? "session" : "sessions"} · {fmtMb(u.bytes)} · {u.source}
                 </span>
-                <span className="text-zinc-500">
+                <span className={w.muted}>
                   {u.status} · {fmtDate(u.created_at)}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-zinc-500">No uploads yet.</p>
+          <p className={`${w.muted} ${w.small}`}>No uploads yet.</p>
         )}
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Upload tokens</h2>
+      <section className={w.card}>
+        <h2 className={w.stepTitle}>Upload tokens</h2>
         {tokens?.length ? (
-          <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+          <ul className={w.list}>
             {tokens.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                <span className="font-mono">{t.token_hint}</span>
-                <span className="text-zinc-500">last used {fmtDate(t.last_used_at)}</span>
+              <li key={t.id} className={w.listItem}>
+                <span className={w.mono}>{t.token_hint}</span>
+                <span className={w.muted}>last used {fmtDate(t.last_used_at)}</span>
                 <form action={revokeToken}>
                   <input type="hidden" name="id" value={t.id} />
-                  <button className="text-red-600 underline underline-offset-4 dark:text-red-400">Revoke</button>
+                  <button className={`${w.textButton} ${w.danger}`}>Revoke</button>
                 </form>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-zinc-500">No tokens yet.</p>
+          <p className={`${w.muted} ${w.small}`}>No tokens yet.</p>
         )}
       </section>
     </>

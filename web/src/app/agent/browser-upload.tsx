@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { completeBrowserUpload, startBrowserUpload } from "./actions";
-import w from "./willowbay.module.css";
+import w from "../willowbay.module.css";
 
 type Picked = { file: File; path: string };
 type Phase = { kind: "idle" } | { kind: "uploading"; done: number; total: number } | { kind: "done"; count: number } | { kind: "error"; message: string };
