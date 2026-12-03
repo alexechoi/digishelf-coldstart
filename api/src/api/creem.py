@@ -45,10 +45,12 @@ class PaymentConflict(CreemError):
 
 
 class CreemRequestError(CreemError):
-    def __init__(self, status: int, code: str | None = None):
+    def __init__(self, status: int, code: str | None = None, provider_message: str | None = None):
         self.status = status
         self.code = code
-        super().__init__(f"Creem refused the request (HTTP {status})")
+        self.provider_message = provider_message
+        detail = f"Creem refused the request (HTTP {status}" + (f"; {code}" if code else "") + ")"
+        super().__init__(detail + (f". {provider_message}" if provider_message else ""))
 
 
 def enabled() -> bool:
@@ -90,11 +92,27 @@ class Creem:
             raise CreemUnavailable("Creem is temporarily unreachable") from error
         if response.status_code >= 400 and response.status_code not in accepted:
             try:
-                error = response.json().get("error", {})
-                code = error.get("code") if isinstance(error, dict) else None
+                body = response.json()
+                body = body if isinstance(body, dict) else {}
+                error = body.get("error")
+                nested = error if isinstance(error, dict) else {}
+                code = body.get("code") or nested.get("code") or error
+                if not isinstance(code, str) or not re.fullmatch(r"[a-z][a-z0-9_]{2,100}", code):
+                    code = None
+                message = body.get("message") or nested.get("message")
+                if isinstance(message, list):
+                    message = "; ".join(value for value in message if isinstance(value, str))
+                if isinstance(message, str):
+                    message = " ".join(message.split())
+                    credential = self.http.headers.get("x-api-key", "")
+                    if credential:
+                        message = message.replace(credential, "[redacted credential]")
+                    message = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "[email]", message)[:300]
+                else:
+                    message = None
             except (ValueError, AttributeError):
-                code = None
-            raise CreemRequestError(response.status_code, code)
+                code, message = None, None
+            raise CreemRequestError(response.status_code, code, message)
         try:
             result = response.json()
         except ValueError as error:
@@ -110,7 +128,10 @@ class Creem:
             external += "-saved-card"
         with self._product_lock:
             if external in self._products:
-                return self._products[external]
+                product_id = self._products[external]
+                if save_card:
+                    self._require_saved_card_product(self.get_product(product_id), product_id)
+                return product_id
             name = listing["title"] if listing else f"{PRODUCT_NAME} €{amount_cents // 100}"
             body: dict[str, Any] = {
                 "external_id": external, "name": name,
@@ -125,8 +146,23 @@ class Creem:
             product_id = _reference(made)
             if not product_id or made.get("status") == "archived":
                 raise CreemError("The Creem product is unavailable")
+            if save_card:
+                verified = made if made.get("top_ups_enabled") is True else self.get_product(product_id)
+                self._require_saved_card_product(verified, product_id)
             self._products[external] = product_id
             return product_id
+
+    @staticmethod
+    def _require_saved_card_product(product: dict[str, Any], product_id: str) -> None:
+        # Current Creem test API omits this field even when its hosted checkout
+        # displays the save-card consent notice. The acknowledged configuration
+        # write and owner-bound setup are required; the charge API remains the
+        # authority for store capability and customer consent. Explicit false fails closed.
+        flag = product.get("top_ups_enabled")
+        if (product.get("id") != product_id or (flag is not None and flag is not True)
+                or product.get("billing_type") != "onetime" or product.get("currency") != "EUR"
+                or product.get("status") != "active"):
+            raise CreemError("Creem saved-card capability could not be verified for this product. No setup checkout was created")
 
     def create_checkout(self, request_id: str, amount_cents: int, metadata: dict[str, str],
                         success_url: str | None, product_id: str | None = None) -> dict[str, Any]:

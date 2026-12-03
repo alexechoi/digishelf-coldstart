@@ -43,6 +43,8 @@
 .listing-artwork.is-pending>img { opacity:0; }
 .artwork-skeleton { position:absolute;inset:0;background:linear-gradient(100deg,#e1e3d3 20%,#f5f6ea 45%,#e1e3d3 70%);background-size:220% 100%;animation:la-shimmer 1.5s linear infinite; }
 .listing-artwork.is-unavailable { display:grid;place-items:center;min-height:110px;color:#777b65;font-size:12px;padding:12px;box-sizing:border-box; }
+.artwork-retry { border:1px solid #bac8ad;border-radius:7px;background:#fffdf2;color:#36593e;padding:8px 14px;min-height:40px;font:600 12px system-ui;cursor:pointer; }
+.artwork-retry:focus-visible { outline:2px solid #a56a24;outline-offset:3px; }
 .la-detail-image>.listing-artwork { min-height:380px; }
 .la-full-description>[data-listing-description] { margin:0 0 15px; }
 .purchased-markdown { max-height:420px;overflow:auto; }
@@ -60,3 +62,19 @@
 .la-bid-form label { display:flex;justify-content:space-between;gap:8px; }
 .la-minimum { font-weight:400;color:#757b65;font-size:10px; }
 .la-bid-form .la-account-retry { display:inline;min-height:32px;padding:4px 8px;margin-left:4px;background:none;border:1px solid #c9d2bc;color:#436140;font-size:11px; }
+/* Real participants stay visible even when the detailed bid ledger is closed. */
+.la-character-avatar { position:relative;overflow:hidden;background-image:var(--avatar-art);background-repeat:no-repeat;background-size:800% 200%;background-position:35.714% 0; }
+.la-trader-avatar .la-agent-photo { position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;background:#dce7cf; }
+.la-bidder-presence:empty { display:none; }
+.la-bidder-row { display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;padding:3px 2px 9px;margin:-8px 0 15px;scrollbar-width:thin; }
+.la-bidder { flex:0 0 66px;min-width:0; }
+.la-bidder>button { display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;padding:3px 0;border:0;background:transparent;color:#53634a;font:11px system-ui;cursor:pointer; }
+.la-bidder .la-trader-avatar { width:46px;height:46px;border:2px solid #fffdf2;box-shadow:0 0 0 1px #d4dbc7; }
+.la-bidder.is-leading .la-trader-avatar { box-shadow:0 0 0 2px #50774e; }
+.la-bidder-name { width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3; }
+.la-bidder strong { color:#36593e;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums; }
+.la-bidder small { padding:2px 7px;border-radius:8px;background:#e4edda;color:#44663e;font-size:9px;line-height:1.2; }
+.la-bidder>button:focus-visible { outline:2px solid #a56a24;outline-offset:2px;border-radius:8px; }
+.la-bidders-pending { display:flex;gap:20px;margin:0 0 20px; }
+.la-bidders-pending .la-skeleton { width:46px;height:46px;border-radius:50%; }
+@media(max-width:600px) { .la-bidder-row { gap:9px;margin-bottom:12px; }.la-bidder { flex-basis:62px; }.la-bidder .la-trader-avatar { width:43px;height:43px; } }

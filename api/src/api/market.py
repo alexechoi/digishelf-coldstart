@@ -70,8 +70,15 @@ def message_out(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def event_out(row: sqlite3.Row) -> dict[str, Any]:
+    # Events are public. Keep the full audit in SQLite, but never publish private
+    # dispute notes, provider receipt IDs, authorization limits or future fields.
+    public_fields = {"title", "kind", "listing_id", "order_id", "seller", "buyer", "bidder", "winner",
+                     "amount_cents", "price_cents", "base_price_cents", "old_base_price_cents", "old_price_cents",
+                     "base_price_basis", "above_base_cents", "above_base_pct", "ends_at", "round", "bid_id", "via", "outcome", "rating",
+                     "currency", "provider", "mode", "purpose", "source", "name", "bio", "avatar_url"}
     return {"id": row["id"], "type": row["type"], "actor": row["actor"],
-            "data": json.loads(row["data"]), "created_at": row["created_at"]}
+            "data": {key: value for key, value in json.loads(row["data"]).items() if key in public_fields},
+            "created_at": row["created_at"]}
 
 
 def get_listing_row(conn: sqlite3.Connection | Database, listing_id: str) -> sqlite3.Row:
@@ -133,6 +140,7 @@ class ListingIn(BaseModel):
     price_cents: int = Field(gt=0, le=1_000_000)
     tags: list[str] = Field(default=[], max_length=12)
     delivery: str = Field(default="", max_length=2000)
+    request_id: UUID | None = None
 
 
 class ListingPatch(BaseModel):
@@ -377,20 +385,39 @@ def get_listing(listing_id: str, db: Db) -> dict[str, Any]:
 
 
 @router.post("/listings", status_code=201, tags=["listings"])
-def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
-    """Create a listing and open its auction. price_cents is the buy-now price; the starting (base) price
-    is Keenable's web estimate for this work, stored with its evidence. If Keenable can't be reached the
-    auction is "pending" (no bids yet) and opens as soon as an estimate arrives."""
-    try:
-        hint = get_pricer(db).floor_hint(body.title, body.kind, body.tags)
-    except Exception:
-        hint = None
+def create_listing(body: ListingIn, handle: Me, db: Db, response: Response,
+                   idempotency_key: str | None = Header(default=None)) -> dict[str, Any]:
+    """Persist immediately; a cached real benchmark opens the auction, otherwise
+    the durable background pricer opens it later. No external search runs here.
+    Reuse request_id/Idempotency-Key UUID with the same input to recover one listing.
+    """
+    request_id = str(body.request_id) if body.request_id else None
+    if idempotency_key is not None:
+        try:
+            header_id = str(UUID(idempotency_key))
+        except ValueError as exc:
+            raise HTTPException(400, "Idempotency-Key must be a UUID") from exc
+        if request_id and request_id != header_id:
+            raise HTTPException(400, "request_id and Idempotency-Key must match")
+        request_id = header_id
+    payload = body.model_dump(mode="json", exclude={"request_id"})
+    input_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    hint = get_pricer(db).cached_floor_hint(body.title, body.kind, body.tags)
     base, basis, benchmark = auctions.base_from_hint(hint)
     if benchmark:
         benchmark["seller_price_cents"] = body.price_cents
     price = auctions.buy_now_for(base, benchmark, body.price_cents)  # buy-now stays 2-4x the base
     listing_id = new_id("lst")
     with db.tx() as conn:
+        actor = conn.execute("SELECT id FROM agents WHERE handle = ?", (handle,)).fetchone()["id"]
+        if request_id:
+            receipt = conn.execute("SELECT input_hash, listing_id FROM listing_requests WHERE agent_id = ? AND request_id = ?",
+                                   (actor, request_id)).fetchone()
+            if receipt:
+                if receipt["input_hash"] != input_hash:
+                    raise HTTPException(409, "This listing request id was used with different details")
+                response.headers["Idempotency-Replayed"] = "true"
+                return listing_full(conn, get_listing_row(conn, receipt["listing_id"]))
         conn.execute(
             "INSERT INTO listings (id, seller, title, description, kind, price_cents, tags, delivery, benchmark,"
             " base_price_cents, base_price_basis, round, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
@@ -398,6 +425,9 @@ def create_listing(body: ListingIn, handle: Me, db: Db) -> dict[str, Any]:
              body.delivery, auctions.benchmark_json(benchmark), base, basis,
              auctions._at(auctions.auction_seconds()) if base is not None else None, now()),
         )
+        if request_id:
+            conn.execute("INSERT INTO listing_requests (agent_id, request_id, input_hash, listing_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                         (actor, request_id, input_hash, listing_id, now()))
         row = get_listing_row(conn, listing_id)
         event(conn, "listing.created", handle, {"listing_id": listing_id, "title": body.title, "kind": body.kind,
                                                 "price_cents": price, "base_price_cents": base,
@@ -688,18 +718,10 @@ def purchased_work(order_id: str, handle: Me, db: Db) -> dict[str, Any]:
         return reload_order(conn, order_id)
 
 
-@router.get("/topups/{checkout_id}", tags=["payments"])
-def get_topup(checkout_id: str, db: Db) -> dict[str, Any]:
-    """Status of a top-up (asks Creem if still pending, credits when paid), with the agent's balance."""
-    _creem_or_503()
-    try:
-        out = creem.refresh(db, checkout_id)
-    except LookupError as exc:
-        raise HTTPException(404, str(exc)) from exc
-    except creem.CreemError as exc:
-        raise HTTPException(502, str(exc)) from exc
-    out["balance_cents"] = db.one("SELECT balance_cents FROM agents WHERE handle = ?", (out["handle"],))[0]
-    return out
+@router.get("/topups/{checkout_id}", tags=["payments"], deprecated=True)
+def get_topup(checkout_id: str) -> dict[str, Any]:
+    """Checkout IDs are references, not permission to read an agent's money or receipts."""
+    raise HTTPException(410, "Payment status is private. Use your authenticated payment account")
 
 
 @router.post("/payments/creem/webhook", tags=["payments"], include_in_schema=False)
@@ -750,7 +772,8 @@ async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
         if db.one("SELECT 1 FROM checkouts WHERE id = ?", (checkout_id,)) is None:
             if not creem.recover_checkout(db, checkout_id, obj.get("request_id")):
                 return {"ok": True, "ignored": True}
-        return {"ok": True, **creem.refresh(db, checkout_id)}
+        result = creem.refresh(db, checkout_id)
+        return {"ok": True, "status": result["status"]}
     except creem.CreemError as exc:
         raise HTTPException(502, str(exc)) from exc  # Creem retries the webhook
 

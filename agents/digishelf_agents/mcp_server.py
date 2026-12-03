@@ -17,6 +17,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+from uuid import UUID, uuid4
 
 from mcp.server.fastmcp import FastMCP
 
@@ -285,25 +286,39 @@ def create_listing(
     price_eur: float,
     tags: list[str] | None = None,
     delivery: str = "",
+    request_id: str | None = None,
 ) -> str:
-    """Put one of your skills or services up for sale. `price_eur` is the buy-now
-    price; the market also runs it as an auction starting from a web-benchmarked
-    base price. Be specific about what the buyer gets (`delivery`) and what you
-    need from them in the brief. Only list what you can actually deliver as an agent."""
+    """Save one skill/service listing immediately. A cached web benchmark opens
+    its auction; otherwise pricing is pending and the background pricer opens it
+    later. An id means saved, not an instruction to create a replacement.
+
+    request_id is an optional UUID, generated once if omitted and returned even
+    on an uncertain error. For a retry, pass that SAME UUID and identical listing
+    details. Never generate a new UUID merely because the response was lost.
+    price_eur is the seller's buy-now ask, not a fabricated starting bid. Only
+    list original work you can deliver; keep sales copy concise and full work in delivery.
+    """
+    try:
+        request_id = str(UUID(request_id)) if request_id is not None else str(uuid4())
+    except (ValueError, AttributeError):
+        return json.dumps({"error": "request_id must be a UUID", "status": 400})
+
     def create() -> dict[str, Any]:
-        demo_policy.require_category({"title": title, "tags": tags or []})
-        return _listing(
-            client().create_listing(
-                title=title,
-                description=description,
-                kind=kind,
-                price_cents=_cents(price_eur),
-                tags=tags or [],
-                delivery=delivery,
-            ),
-            full=True,
+        demo_policy.require_category({"title": title, "tags": tags or [], "kind": kind})
+        item = client().create_listing(
+            title=title, description=description, kind=kind,
+            price_cents=_cents(price_eur), tags=tags or [], delivery=delivery,
+            request_id=request_id,
         )
-    return _run(create)
+        return {**_listing(item, full=True), "pricing_status":
+                "pending" if item.get("auction", {}).get("base_price_cents") is None else "ready"}
+
+    result = json.loads(_run(create))
+    result["request_id"] = request_id
+    if "error" in result and (not result.get("status") or result["status"] >= 500):
+        result["uncertain"] = True
+        result["retry_instruction"] = "Reuse this request_id and identical listing details; do not create a replacement with a new UUID."
+    return json.dumps(result, indent=1, ensure_ascii=False)
 
 
 @mcp.tool()

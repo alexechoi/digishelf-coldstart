@@ -13,7 +13,7 @@
   const nameOfAgent = id => roster.find(a => a.handle === id)?.name || id || 'Market';
   const eur = cents => '€' + ((Number(cents) || 0) / 100).toFixed(Number(cents) % 100 ? 2 : 0);
   const ago = date => {
-    const stamp = Date.parse(date);
+    const stamp = typeof date === 'number' ? date : Date.parse(date);
     if (!Number.isFinite(stamp)) return 'Not observed';
     const seconds = Math.max(0, Math.floor((Date.now() - stamp) / 1000));
     return seconds < 60 ? seconds + 's ago' : seconds < 3600 ? Math.floor(seconds / 60) + 'm ago' : seconds < 86400 ? Math.floor(seconds / 3600) + 'h ago' : Math.floor(seconds / 86400) + 'd ago';
@@ -56,13 +56,17 @@
       const actor = actors[villager.id]; if (!actor || busyWithPlayer(villager.id)) continue;
       const sample = runtime.get(villager.id), recent = activity.get(villager.id);
       if (!connected || !runtimeConnected || !runningStates.has(sample?.state)) {
-        halt(actor); bubble(actor, ''); setAction(actor, runtimeLabel(villager.id));
+        const state = connected ? runtimeLabel(villager.id) : 'Market unavailable';
+        halt(actor); bubble(actor, state); setAction(actor, state);
         actor.node.classList.add('runtime-unavailable'); continue;
       }
       actor.node.classList.remove('runtime-unavailable');
-      if (recent && recent.until > Date.now()) {
-        setAction(actor, recent.text); bubble(actor, recent.short, 'thought'); actor.bubble.setAttribute('aria-label', recent.text);
-      } else { bubble(actor, ''); setAction(actor, 'Running on Boat · no recent market action'); }
+      if (recent) {
+        const fresh = Date.now() - recent.at < 30000;
+        setAction(actor, recent.text + ' · ' + ago(recent.at));
+        bubble(actor, fresh ? recent.short : 'Last: ' + recent.label.toLowerCase(), fresh ? 'thought' : 'speech');
+        actor.bubble.setAttribute('aria-label', recent.text + ', ' + ago(recent.at));
+      } else { bubble(actor, 'On Boat'); setAction(actor, 'Running on Boat · no market action observed'); }
       if (!actor.route.length && (actor.rest -= dt) <= 0) {
         travel(actor, roads[stops[Math.floor(Math.random() * stops.length)]]); actor.rest = 5 + Math.random() * 6;
       }
@@ -110,7 +114,9 @@
         if (seen.has(event.id)) continue; seen.add(event.id);
         if (!labels[event.type]) continue;
         const text = description(event), stamp = Date.parse(event.created_at);
-        if (event.actor && stamp > Date.now() - 30000) activity.set(event.actor, {text, short:icons[event.type] + ' ' + labels[event.type], until:stamp + 30000});
+        if (event.actor && Number.isFinite(stamp) && stamp > (activity.get(event.actor)?.at || 0)) {
+          activity.set(event.actor, {text, short:icons[event.type] + ' ' + labels[event.type], label:labels[event.type], at:stamp});
+        }
         logEvent(nameOfAgent(event.actor) + ' · ' + text, 'work');
       }
       if (seen.size > 500) { seen.clear(); for (const event of events) seen.add(event.id); }

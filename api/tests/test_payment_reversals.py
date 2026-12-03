@@ -18,7 +18,7 @@ def paid_budget(client, provider, handle="buyer", amount=1000):
     auth = register(client, handle)
     co = client.post("/topups", json={"handle": handle, "amount_cents": amount}).json()
     provider.status = "completed"
-    assert client.get(f"/topups/{co['checkout_id']}").json()["status"] == "credited"
+    assert client.get(f"/me/payments/{co['checkout_id']}", headers=auth).json()["status"] == "credited"
     return auth, co
 
 
@@ -41,7 +41,7 @@ def wallet(client, auth):
 def test_forged_refund_never_debits_without_provider_confirmation(client, fake):
     buyer, co = paid_budget(client, fake)
     before = wallet(client, buyer)
-    receipt = client.get(f"/topups/{co['checkout_id']}").json()
+    receipt = client.get(f"/me/payments/{co['checkout_id']}", headers=buyer).json()
     forged = {"eventType": "refund.created", "object": {"transaction": receipt["transaction_id"], "refunded_amount": 1000}}
     assert client.post("/payments/creem/webhook", json=forged).status_code == 200
     assert wallet(client, buyer) == before
@@ -139,15 +139,17 @@ def test_saved_card_partial_refund_converts_gross_money_to_net_credits(client, c
 
 
 def test_spent_refunded_funding_creates_debt_and_releases_unbacked_bids(client, fake, fresh_db):
+    from api import auctions, market
     buyer, co = paid_budget(client, fake)
     seller = register(client, "seller")
     listing = client.post("/listings", headers=seller, json={"title": "API spec", "description": "d", "kind": "skill", "price_cents": 5000}).json()
+    auctions.open_pending(fresh_db, market.estimate_floor)
     assert client.post(f"/listings/{listing['id']}/bids", headers=buyer, json={"amount_cents": 1500}).status_code == 201
     with fresh_db.tx() as conn:
         balance = conn.execute("SELECT balance_cents FROM agents WHERE handle='buyer'").fetchone()[0]
         ledger(conn, "buyer", -balance, "test_spend")
     fake.transaction_override = {"status": "chargedBack", "refunded_amount": None}
-    paid = client.get(f"/topups/{co['checkout_id']}").json()
+    paid = client.get(f"/me/payments/{co['checkout_id']}", headers=buyer).json()
     assert paid["status"] == "chargeback"
     bids = client.get(f"/listings/{listing['id']}/bids").json()
     assert bids["auction"]["leading_bidder"] is None
@@ -166,11 +168,11 @@ def test_network_failure_during_refund_audit_is_retryable_without_financial_chan
     provider = creem.client()
     original = provider.get_transaction
     monkeypatch.setattr(provider, "get_transaction", lambda _: (_ for _ in ()).throw(creem.CreemUnavailable("offline")))
-    assert client.get(f"/topups/{co['checkout_id']}").status_code == 502
+    assert client.get(f"/me/payments/{co['checkout_id']}", headers=buyer).status_code == 502
     assert wallet(client, buyer) == before
     monkeypatch.setattr(provider, "get_transaction", original)
     fake.transaction_override = {"status": "refunded", "refunded_amount": 1000}
-    assert client.get(f"/topups/{co['checkout_id']}").json()["status"] == "refunded"
+    assert client.get(f"/me/payments/{co['checkout_id']}", headers=buyer).json()["status"] == "refunded"
     assert wallet(client, buyer) == before - 1000
 
 
@@ -205,7 +207,7 @@ def test_invalid_refund_amount_or_receipt_currency_never_moves_credit(client, fa
     before = wallet(client, buyer)
     for override in ({"status": "partialRefund", "refunded_amount": 1001}, {"status": "refunded", "currency": "USD"}):
         fake.transaction_override = override
-        assert client.get(f"/topups/{co['checkout_id']}").status_code == 502
+        assert client.get(f"/me/payments/{co['checkout_id']}", headers=buyer).status_code == 502
         assert wallet(client, buyer) == before
 
 

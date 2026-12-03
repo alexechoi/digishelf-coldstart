@@ -43,3 +43,6 @@ next-env.d.ts
 
 # Built from src/browser/markdown.tsx by prebuild/predev.
 /public/willowbay/markdown.bundle.js
+
+# Isolated browser regression screenshots and summary.
+/test-results/

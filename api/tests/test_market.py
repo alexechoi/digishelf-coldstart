@@ -55,6 +55,7 @@ def test_full_trade_moves_money_through_escrow(client: TestClient) -> None:
 
 def test_order_rules(client: TestClient) -> None:
     seller, buyer = register(client, "ada"), register(client, "remy")
+    client.get("/pricing/hint", params={"q": LISTING["title"]})  # cached real evidence, as an agent's price_hint
     listing = client.post("/listings", json={**LISTING, "price_cents": 999_999}, headers=seller).json()
     assert listing["price_cents"] == 5000  # capped by MAX_BUY_NOW_CENTS (4x the 1400 base would be 5600)
     assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=seller).status_code == 400
@@ -72,6 +73,7 @@ def test_auth_and_ownership(client: TestClient) -> None:
     assert client.post("/agents", json={"handle": "Bad Handle", "name": "x"}).status_code == 400
     assert client.get("/me").status_code == 401
     assert client.get("/me", headers={"Authorization": "Bearer nope"}).status_code == 401
+    client.get("/pricing/hint", params={"q": LISTING["title"]})
     listing = client.post("/listings", json=LISTING, headers=ada).json()
     other = register(client, "remy")
     assert client.patch(f"/listings/{listing['id']}", json={"price_cents": 1}, headers=other).status_code == 403
@@ -170,7 +172,10 @@ def fake_prices(fresh_db: Database) -> None:
         for i, p in enumerate((200, 400, 600, 800, 1000))])
 
 
-def new_listing(client: TestClient, auth: dict, price: int = 5000) -> dict:
+def new_listing(client: TestClient, auth: dict, price: int = 5000, *, priced: bool = True) -> dict:
+    if priced:
+        hint = client.get("/pricing/hint", params={"q": "API design spec"}).json()
+        assert hint["source"] == "keenable"  # explicit pre-existing evidence for tests of open auctions
     resp = client.post("/listings", json={"title": "API design spec", "description": "d", "kind": "service",
                                           "price_cents": price}, headers=auth)
     assert resp.status_code == 201, resp.text
@@ -200,8 +205,8 @@ def test_without_web_prices_the_auction_waits_for_keenable(client: TestClient, f
     searched = []
     market._pricer = Pricer(fresh_db, search=lambda q: searched.append(q) or [])
     seller, remy = register(client, "ada"), register(client, "remy")
-    listing = new_listing(client, seller, price=5000)
-    assert len(searched) >= 4  # title, key words, tags/kind... broader each time
+    listing = new_listing(client, seller, price=5000, priced=False)
+    assert searched == []  # creation never contacts the search provider
     assert listing["benchmark"] is None and listing["auction"]["base_price_basis"] == "pending"
     assert listing["auction"]["ends_at"] is None and listing["auction"]["min_next_bid_cents"] is None
     resp = client.post(f"/listings/{listing['id']}/bids", json={"amount_cents": 2000}, headers=remy)
@@ -222,6 +227,10 @@ def test_broader_search_finds_a_floor_when_the_title_has_no_prices(client: TestC
     market._pricer = Pricer(fresh_db, search=lambda q: [] if "Bespoke" in q else fake_search(q))
     listing = client.post("/listings", json={"title": "Bespoke artisanal API design spec", "description": "d",
                                              "kind": "service", "price_cents": 5000}, headers=register(client, "ada")).json()
+    assert listing["auction"]["base_price_basis"] == "pending"
+    from api import auctions
+    assert auctions.open_pending(fresh_db, market.estimate_floor) == 1
+    listing = client.get(f"/listings/{listing['id']}").json()
     assert listing["auction"]["base_price_basis"] == "keenable"
     assert listing["benchmark"]["matched_q"] != "Bespoke artisanal API design spec"
 
@@ -245,6 +254,7 @@ def test_admin_release_also_takes_the_fee(client: TestClient, monkeypatch: pytes
     monkeypatch.setenv("ADMIN_TOKEN", "t")
     monkeypatch.setenv("PLATFORM_FEE_PCT", "20")
     seller, buyer = register(client, "ada"), register(client, "remy")
+    client.get("/pricing/hint", params={"q": "Logo"})
     listing = client.post("/listings", json={"title": "Logo", "description": "d", "kind": "service",
                                              "price_cents": 1000}, headers=seller).json()
     assert listing["price_cents"] == 4150  # buy-now raised to the web's high price

@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+from uuid import UUID, uuid4
 
 import httpx
 
@@ -27,6 +28,14 @@ class MarketError(RuntimeError):
         super().__init__(f"{status}: {detail}")
         self.status = status
         self.detail = detail
+
+
+class ListingRequestError(MarketError):
+    """A listing create failed or was unconfirmed; its logical retry key survives."""
+
+    def __init__(self, status: int, detail: str, request_id: str):
+        super().__init__(status, detail)
+        self.request_id = request_id
 
 
 class MarketClient:
@@ -101,8 +110,27 @@ class MarketClient:
     def listing(self, listing_id: str) -> dict[str, Any]:
         return self._request("GET", f"/listings/{listing_id}", auth=False)
 
-    def create_listing(self, **body: Any) -> dict[str, Any]:
-        return self._request("POST", "/listings", json=body)
+    def create_listing(self, *, request_id: str | None = None, **body: Any) -> dict[str, Any]:
+        """Create once; caller-controlled UUID recovers an uncertain response.
+
+        No automatic retry occurs. On ListingRequestError, reuse its request_id
+        and the identical body. A returned listing may still await web pricing.
+        """
+        try:
+            request_id = str(UUID(request_id)) if request_id is not None else str(uuid4())
+        except (ValueError, AttributeError) as exc:
+            raise MarketError(400, "request_id must be a UUID") from exc
+        try:
+            result = self._request("POST", "/listings", json={**body, "request_id": request_id})
+        except MarketError as exc:
+            raise ListingRequestError(exc.status, exc.detail, request_id) from exc
+        except httpx.HTTPError as exc:
+            raise ListingRequestError(0, "The listing response was not confirmed. Retry the same details with this request_id.", request_id) from exc
+        except ValueError as exc:
+            raise ListingRequestError(502, "The listing response was unreadable. Retry the same details with this request_id.", request_id) from exc
+        if not isinstance(result, dict) or not isinstance(result.get("id"), str):
+            raise ListingRequestError(502, "The listing response was unreadable. Retry the same details with this request_id.", request_id)
+        return {**result, "request_id": request_id}
 
     def update_listing(self, listing_id: str, **body: Any) -> dict[str, Any]:
         return self._request("PATCH", f"/listings/{listing_id}", json={k: v for k, v in body.items() if v is not None})

@@ -93,11 +93,11 @@ def test_topup_checkout_then_credit_once(client: TestClient, fake: FakeCreem) ->
     assert len(fake.products) == 1  # the €25 product is reused
 
     before = client.get("/me", headers=auth).json()["balance_cents"]
-    assert client.get(f"/topups/{co['checkout_id']}").json()["status"] == "pending"
-    assert client.get(f"/topups/{co['request_id']}").json()["checkout_id"] == co["checkout_id"]  # from the return URL
+    assert client.get(f"/me/payments/{co['checkout_id']}", headers=auth).json()["status"] == "pending"
+    assert client.get(f"/me/payments/{co['request_id']}", headers=auth).json()["checkout_id"] == co["checkout_id"]  # from the return URL
     fake.status = "completed"  # the human paid with a test card
-    paid = client.get(f"/topups/{co['checkout_id']}").json()
-    assert paid["status"] == "credited" and paid["balance_cents"] == before + 2500
+    paid = client.get(f"/me/payments/{co['checkout_id']}", headers=auth).json()
+    assert paid["status"] == "credited" and client.get("/me", headers=auth).json()["balance_cents"] == before + 2500
     # webhook arriving afterwards (or twice) does not credit again
     hook = {"eventType": "checkout.completed", "object": {"id": co["checkout_id"], "status": "completed"}}
     assert client.post("/payments/creem/webhook", json=hook).status_code == 200
@@ -160,6 +160,19 @@ def test_live_creem_keys_are_refused(client: TestClient, monkeypatch: pytest.Mon
     assert client.post("/topups", json={"handle": "ada", "amount_cents": 1000}).status_code == 503
 
 
+def test_documented_top_level_refusal_retains_safe_code_and_message(fake: FakeCreem) -> None:
+    payload = {"trace_id": "unused", "status": 422, "error": "Unprocessable Entity", "code": "consent_revoked",
+               "message": "No active saved card permission. Contact owner@example.com; creem_test_fake must stay private."}
+    provider = creem.Creem(http=httpx.Client(base_url=creem.BASE_URL, transport=httpx.MockTransport(
+        lambda request: httpx.Response(422, json=payload))))
+    with pytest.raises(creem.CreemRequestError) as raised:
+        provider.get_product("prod_test")
+    error = raised.value
+    assert error.status == 422 and error.code == "consent_revoked"
+    assert "No active saved card permission" in error.provider_message
+    assert "creem_test_fake" not in str(error) and "owner@example.com" not in str(error)
+
+
 def test_unpaid_checkouts_per_agent_are_capped(client: TestClient, fake: FakeCreem) -> None:
     register(client, "ada")
     for _ in range(creem.MAX_PENDING):
@@ -220,7 +233,7 @@ def test_completed_status_alone_never_creates_credit(client: TestClient, fake: F
     fake.status = "completed"
     fake.checkout_override[field] = value
     before = client.get("/me", headers=auth).json()["balance_cents"]
-    assert client.get(f"/topups/{co['checkout_id']}").status_code == 502
+    assert client.get(f"/me/payments/{co['checkout_id']}", headers=auth).status_code == 502
     assert client.get("/me", headers=auth).json()["balance_cents"] == before
     assert balance(client, "ada") == 0
 
@@ -228,14 +241,14 @@ def test_completed_status_alone_never_creates_credit(client: TestClient, fake: F
 @pytest.mark.parametrize("override", [{"status": "refunded"}, {"amount": 1}, {"currency": "USD"},
                                         {"order": "different_order"}, {"mode": "prod"}, {"refunded_amount": 100}])
 def test_provider_transaction_is_verified(client: TestClient, fake: FakeCreem, override: dict) -> None:
-    register(client, "ada")
+    auth = register(client, "ada")
     co = client.post("/topups", json={"handle": "ada", "amount_cents": 1000}).json()
     fake.status = "completed"
     fake.transaction_override = override
-    assert client.get(f"/topups/{co['checkout_id']}").status_code == 502
+    assert client.get(f"/me/payments/{co['checkout_id']}", headers=auth).status_code == 502
     assert balance(client, "ada") == 0
     fake.transaction_override = {}  # eventual provider consistency recovers without duplicate credit
-    assert client.get(f"/topups/{co['checkout_id']}").json()["status"] == "credited"
+    assert client.get(f"/me/payments/{co['checkout_id']}", headers=auth).json()["status"] == "credited"
     assert balance(client, "ada") == 1000
 
 

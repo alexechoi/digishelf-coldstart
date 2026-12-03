@@ -2,10 +2,30 @@
 from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from .db import Database, get_db
+from . import creem
 from .creem import payment_for_order
 from .owner_auth import current_owner
 
 router = APIRouter()
+
+
+@router.get('/account/payments/{checkout_id}', tags=['account'])
+def payment_status(checkout_id: str, response: Response, owner: Annotated[str, Depends(current_owner)],
+                   db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
+    response.headers['Cache-Control'] = 'private, no-store'
+    row = db.one('SELECT c.id, c.handle FROM checkouts c JOIN agents a ON a.handle=c.handle '
+                 'WHERE (c.id=? OR c.request_id=?) AND a.owner=?', (checkout_id, checkout_id, owner))
+    if row is None:
+        raise HTTPException(404, 'no payment owned by this account')
+    if not creem.enabled():
+        raise HTTPException(503, 'Creem payments are not configured')
+    try:
+        result = creem.refresh(db, row['id'])
+    except creem.CreemError as error:
+        raise HTTPException(502, str(error)) from error
+    result['balance_cents'] = db.one('SELECT balance_cents FROM agents WHERE handle=?', (row['handle'],))[0]
+    return result
+
 
 @router.get('/account/purchases', tags=['account'])
 def purchases(response: Response, owner: Annotated[str, Depends(current_owner)],
