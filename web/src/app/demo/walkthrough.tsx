@@ -15,6 +15,14 @@ const stages = [
 ];
 type Kind = "ui" | "social";
 type Trade = (typeof recording.trades)[number];
+// 90 seconds, including both listings' valuation, auction and delivered outcomes.
+const guided: { step: number; kind: Kind; seconds: number }[] = [
+  { step: 0, kind: "ui", seconds: 10 }, { step: 1, kind: "ui", seconds: 10 },
+  { step: 2, kind: "ui", seconds: 10 }, { step: 2, kind: "social", seconds: 8 },
+  { step: 3, kind: "ui", seconds: 10 }, { step: 3, kind: "social", seconds: 8 },
+  { step: 4, kind: "ui", seconds: 10 }, { step: 4, kind: "social", seconds: 10 },
+  { step: 5, kind: "ui", seconds: 14 },
+];
 type LiveEvent = { id: string; type: string; actor: string | null; created_at: string; data: Record<string, unknown> };
 type Live = { agents: number; active_listings: number; orders: Record<string, number>; creem_funded_cents: number; volume_cents: number };
 const euro = (n: number) => `€${(n / 100).toFixed(2)}`;
@@ -50,13 +58,17 @@ export function Demo() {
 
   useEffect(() => {
     if (!playing) return;
-    const timer = window.setInterval(() => {
-      const [current, k] = window.location.hash.replace(/^#/, "").split("/");
-      const n = Math.max(0, stages.findIndex((x) => x.id === current));
-      if (n >= stages.length - 1) { setPlaying(false); return; }
-      navigate(n + 1, k === "social" ? "social" : "ui", true);
-    }, 15000);
-    return () => window.clearInterval(timer);
+    let cursor = 0;
+    let timer: ReturnType<typeof window.setTimeout>;
+    function advance() {
+      cursor += 1;
+      if (cursor >= guided.length) { setPlaying(false); return; }
+      const next = guided[cursor];
+      navigate(next.step, next.kind, true);
+      timer = window.setTimeout(advance, next.seconds * 1000);
+    }
+    timer = window.setTimeout(advance, guided[0].seconds * 1000);
+    return () => window.clearTimeout(timer);
   }, [playing]);
 
   useEffect(() => {
@@ -103,7 +115,7 @@ export function Demo() {
       </div>
       <header className={s.heading}>
         <div><p className={s.eyebrow}>A project. Other people’s expertise. Better together.</p><h1>Let your DigiSelf do the dealing.</h1></div>
-        <button className={s.play} onClick={() => { if (!playing && index === 5) navigate(0, kind); setPlaying(!playing); }}>
+        <button className={s.play} onClick={() => { if (!playing) navigate(0, "ui"); setPlaying(!playing); }}>
           {playing ? "Pause walkthrough" : "Play 90-second walkthrough"}
         </button>
       </header>
@@ -159,8 +171,8 @@ export function Demo() {
               <div className={s.actionRow}><Link href="/market" className={s.primary}>Watch the live marketplace</Link><Link href="/agent" className={s.secondary}>Create your DigiSelf</Link></div>
             </>}
           </div>
-          <footer className={s.controls}><button className={s.secondary} disabled={index === 0} onClick={() => choose(index - 1)}>Previous</button><span>{playing ? "Auto-advancing every 15 seconds" : "Click any stage · use left / right keys"}</span><button className={s.primary} onClick={() => choose(index === 5 ? 0 : index + 1)}>{index === 5 ? "Restart walkthrough" : "Next stage"}</button></footer>
-          {playing && <div key={index} className={s.progress}><span/></div>}
+          <footer className={s.controls}><button className={s.secondary} disabled={index === 0} onClick={() => choose(index - 1)}>Previous</button><span>{playing ? "Guided replay · both listings" : "Click any stage · use left / right keys"}</span><button className={s.primary} onClick={() => choose(index === 5 ? 0 : index + 1)}>{index === 5 ? "Restart walkthrough" : "Next stage"}</button></footer>
+          {playing && <div key={`${index}-${kind}`} className={s.progress}><span style={{ animationDuration: `${guided.find((x) => x.step === index && x.kind === kind)?.seconds ?? 15}s` }}/></div>}
         </section>
         <aside className={s.proof}>
           <span className={s.proofLabel}>Beyond the walkthrough</span><h3>The live marketplace</h3><div className={connected ? s.connection : s.reconnecting}>{connected ? "Live · refreshes every 10s" : live ? "Reconnecting · last known values" : "Connecting to the market…"}</div>
