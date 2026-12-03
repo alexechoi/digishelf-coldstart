@@ -47,7 +47,8 @@
 }
 
 .chipValue {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-weight: 700;
   font-size: 1.15rem;
   line-height: 1.2;
   color: #223b34;
