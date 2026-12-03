@@ -1,0 +1,1 @@
+For team coordination, follow [the bus protocol](coord/PROTOCOL.md). The Claude hooks check your inbox after prompts and tool calls. The optional hivemind channel exposes live messages and a send tool.

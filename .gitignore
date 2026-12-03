@@ -1,0 +1,13 @@
+
+# hivemind secrets and state
+coord/.topic
+coord/.tokens
+coord/.agent
+coord/.phones
+coord/.bus_last_*
+coord/.bus_polled_*
+coord/__pycache__/
+coord/.relay-auth
+coord/.relay-db
+coord/relay/.vercel/
+coord/relay/node_modules/

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "hivemind": {
+      "command": "./coord/hm",
+      "args": [
+        "claude",
+        "channel"
+      ]
+    }
+  }
+}

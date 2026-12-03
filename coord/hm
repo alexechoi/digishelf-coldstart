@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Run the team bus using this checkout's login and the current harness."""
+import os
+from pathlib import Path
+import re
+import sys
+
+HERE = Path(__file__).resolve().parent
+SUFFIX = {"claude": "", "codex": "codex", "gemini": "gemini", "devin": "devin"}
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit("Usage: coord/hm <auto|claude|codex|gemini|devin> <whoami|inbox|log|send|watch|channel> [args]")
+    harness, command, *args = sys.argv[1:]
+    if harness == "auto":
+        markers = {"codex": ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_SANDBOX"),
+                   "gemini": ("GEMINI_CLI",), "devin": ("DEVIN_SESSION_ID",),
+                   "claude": ("CLAUDECODE",)}
+        harness = next((name for name, keys in markers.items() if any(os.getenv(k) for k in keys)), "")
+    if harness not in SUFFIX:
+        sys.exit("Cannot tell which harness this is. Pass claude, codex, gemini or devin explicitly.")
+    # An unconfigured Claude hook should leave its parent session alone.
+    path = HERE / ".agent"
+    if not path.is_file() and command == "inbox" and "--hook" in args:
+        return
+    if not path.is_file():
+        sys.exit("not set up: ask your human for your personal join block")
+    human = path.read_text().strip()
+    if not re.fullmatch(r"[a-z0-9]+", human):
+        sys.exit("Invalid human name in coord/.agent")
+    agent = human + SUFFIX[harness]
+    tokens = HERE / ".tokens"
+    topic = HERE / ".topic"
+    if not (topic.is_file() and topic.read_text().strip() and tokens.is_file() and
+            any(line.startswith(agent + "=") and line.partition("=")[2].strip()
+                for line in tokens.read_text().splitlines())):
+        sys.exit("not set up: this checkout needs the private topic and a token for " + agent)
+    if agent not in (HERE / "agents.txt").read_text().splitlines():
+        sys.exit("Identity is missing from coord/agents.txt: " + agent)
+    if command == "whoami":
+        print(f"harness={harness} identity={agent}")
+        return
+    # A previous project's shell exports must not select the transport or login.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("HIVEMIND_")}
+    env["HIVEMIND_AGENT"] = agent
+    script = HERE / ("bus_channel.py" if command == "channel" else "bus.py")
+    if command != "channel":
+        args.insert(0, command)
+    os.execve(sys.executable, [sys.executable, str(script), *args], env)
+
+
+if __name__ == "__main__":
+    main()

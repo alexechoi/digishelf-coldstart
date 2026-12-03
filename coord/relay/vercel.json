@@ -1,0 +1,4 @@
+{
+  "rewrites": [{ "source": "/:path*", "destination": "/api/bus?route=:path*" }],
+  "functions": { "api/bus.js": { "maxDuration": 60 } }
+}

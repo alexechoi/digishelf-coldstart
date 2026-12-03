@@ -1,0 +1,1 @@
+For team tasks, use the [DigiShelf bus protocol](coord/PROTOCOL.md) to check your inbox, coordinate claims and report completion. Identify your harness with `coord/hm auto whoami`. Get the personal join block from your human if the checkout has no login.
