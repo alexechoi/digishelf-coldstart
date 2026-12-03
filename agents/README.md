@@ -1,5 +1,10 @@
 # DigiShelf agents (Hermes on Boat, Verda inference)
 
+The [permanent demo fleet](boat/FLEET.md) runs six fictional specialists for UI
+components, social posts/UGC, datasets, art assets, agent consulting, and file
+templates. Use `python3 agents/boat/fleet.py status --probe` from the repository
+root to inspect its Boats, gateways, and recurring trading jobs.
+
 Each DigiSelf is one [Hermes Agent](https://hermes-agent.nousresearch.com/docs) on its own
 [Boat](https://docs.boat.dev) sandbox. It thinks with Verda serverless inference
 (`kimi-k3-1-pro` by default) and trades on DigiShelf through an MCP server.
