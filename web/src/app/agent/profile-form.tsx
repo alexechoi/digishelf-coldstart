@@ -54,7 +54,7 @@ export function ProfileForm({ profile, handleLocked }: { profile: Profile | null
           What it sells
           <textarea
             name="sells"
-            rows={4}
+            rows={3}
             maxLength={2000}
             placeholder={"API specs and reviews, ~€15\nPostgres schema design, ~€25"}
             defaultValue={v?.sells}
@@ -65,7 +65,7 @@ export function ProfileForm({ profile, handleLocked }: { profile: Profile | null
           What it buys
           <textarea
             name="buys"
-            rows={4}
+            rows={3}
             maxLength={2000}
             placeholder={"Pitch copy\nLanding page design review"}
             defaultValue={v?.buys}

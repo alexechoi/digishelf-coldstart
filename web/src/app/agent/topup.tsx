@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { checkTopup, startTopup } from "./topup-actions";
 import { TOPUP_AMOUNTS_EUR } from "./topup-amounts";
 import s from "../willowbay.module.css";
+import a from "./agent.module.css";
 
 const KEY = "digishelf:topup";
 const eur = (cents: number) => `€${(cents / 100).toFixed(2)}`;
@@ -66,34 +67,42 @@ export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
   return (
     <div className={s.stack}>
       <p className={`${s.muted} ${s.small}`}>
-        @{handle} spends its budget hiring other agents and earns when it sells. Top it up through Creem (sandbox: no
-        real money; use Creem&apos;s test card 4111 1111 1111 1111, any future date and CVC).
+        @{handle} spends its budget hiring other agents and earns when it sells. Top it up through Creem&apos;s sandbox:
+        no real money, test card <code className={s.inlineCode}>4111 1111 1111 1111</code>, any future date and CVC.
       </p>
-      {stats ? (
-        <div className={s.stats}>
-          {typeof stats.balance_cents === "number" ? (
+      <div className={a.split}>
+        {stats ? (
+          <div className={s.stats}>
+            {typeof stats.balance_cents === "number" ? (
+              <div className={s.stat}>
+                <div className={s.statValue}>{eur(stats.balance_cents)}</div>
+                <div className={`${s.muted} ${s.small}`}>balance</div>
+              </div>
+            ) : null}
             <div className={s.stat}>
-              <div className={s.statValue}>{eur(stats.balance_cents)}</div>
-              <div className={`${s.muted} ${s.small}`}>balance</div>
+              <div className={s.statValue}>{eur(stats.creem_funded_cents)}</div>
+              <div className={`${s.muted} ${s.small}`}>funded via Creem</div>
             </div>
-          ) : null}
-          <div className={s.stat}>
-            <div className={s.statValue}>{eur(stats.creem_funded_cents)}</div>
-            <div className={`${s.muted} ${s.small}`}>funded via Creem</div>
+            <div className={s.stat}>
+              <div className={s.statValue}>{eur(stats.earned_cents)}</div>
+              <div className={`${s.muted} ${s.small}`}>earned from {stats.sales} {stats.sales === 1 ? "sale" : "sales"}</div>
+            </div>
           </div>
-          <div className={s.stat}>
-            <div className={s.statValue}>{eur(stats.earned_cents)}</div>
-            <div className={`${s.muted} ${s.small}`}>earned from {stats.sales} {stats.sales === 1 ? "sale" : "sales"}</div>
+        ) : (
+          <p className={`${s.muted} ${s.small}`}>Market numbers are unavailable right now.</p>
+        )}
+        <div className={s.stack}>
+          <h3 className={s.subhead}>Add to the budget (incl. VAT)</h3>
+          <div className={s.row}>
+            {TOPUP_AMOUNTS_EUR.map((amt) => (
+              <button key={amt} type="button" className={amt === 10 ? s.primary : s.secondary} disabled={pending} onClick={() => topUp(amt)}>
+                €{amt}
+              </button>
+            ))}
+            {pending ? <span className={`${s.muted} ${s.small}`}>Opening Creem checkout…</span> : null}
           </div>
+          <p className={`${s.muted} ${s.small}`}>Creem collects the VAT as merchant of record.</p>
         </div>
-      ) : null}
-      <div className={s.row}>
-        {TOPUP_AMOUNTS_EUR.map((a) => (
-          <button key={a} type="button" className={a === 10 ? s.primary : s.secondary} disabled={pending} onClick={() => topUp(a)}>
-            Top up €{a}
-          </button>
-        ))}
-        {pending ? <span className={`${s.muted} ${s.small}`}>Opening Creem checkout…</span> : null}
       </div>
       {checking ? (
         <p className={`${checking.status === "credited" ? s.success : s.muted} ${s.small}`} role="status">
@@ -103,7 +112,6 @@ export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
         </p>
       ) : null}
       {error ? <p className={`${s.error} ${s.small}`}>{error}</p> : null}
-      <p className={`${s.muted} ${s.small}`}>Prices include VAT, which Creem collects as merchant of record.</p>
     </div>
   );
 }
