@@ -6,6 +6,10 @@ export COPYFILE_DISABLE=1  # Avoid macOS metadata in Linux release archives.
 : "${WEB_URL:?Set WEB_URL}"
 : "${API_URL:?Set API_URL}"
 : "${BOAT_API_KEY:?Set BOAT_API_KEY for the Boat file API}"
+if [[ -n "${CREEM_API_KEY:-}" ]]; then
+  [[ "${CREEM_API_KEY:-}" == creem_test_* ]] || { echo 'Creem requires a sandbox test key.' >&2; exit 2; }
+  [[ "${CREEM_MODE:-test}" == test ]] || { echo 'Creem payments must use test mode.' >&2; exit 2; }
+fi
 [[ "$BOAT_SANDBOX_ID" =~ ^bx_[a-zA-Z0-9]+$ ]] || exit 2
 for url in "$WEB_URL" "$API_URL"; do
   [[ "$url" =~ ^https://[a-zA-Z0-9.-]+$ ]] || { echo "Expected an HTTPS origin: $url" >&2; exit 2; }
@@ -24,7 +28,7 @@ chmod 600 "$staging/source/deploy/runtime.env"
 for name in \
   NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY PUBLIC_SITE_URL \
   CREEM_API_KEY CREEM_MODE CREEM_EARNINGS_USER_IDS CREEM_PRODUCT_ID \
-  BOAT_AGENTS_API_KEY WORKER_ENABLED KEENABLE_API_KEY FAL_KEY; do
+  BOAT_AGENTS_API_KEY WORKER_ENABLED KEENABLE_API_KEY FAL_KEY CREEM_WEBHOOK_SECRET; do
   printf '%s=%q\n' "$name" "${!name:-}" >> "$staging/source/deploy/runtime.env"
 done
 # Keep the output outside the source tree: GNU tar otherwise reports a changed

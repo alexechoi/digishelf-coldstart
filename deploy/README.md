@@ -165,9 +165,21 @@ The API payment provider and read-only web Earnings view share the GitHub secret
 and is passed at runtime to both servers. The configured credential is a test
 key; its value is not stored in source or documentation.
 
-This only stages the credential. Keep `PAYMENTS_PROVIDER=simulated` until the
-Creem provider has merged and David approves activation. The provider may also
-require `CREEM_WEBHOOK_SECRET`; add that only after its contract is confirmed.
+Creem sandbox checkout routes (`/topups`, `/topups/{id}` and
+`/payments/creem/webhook`) are enabled by a `creem_test_` key. The backend fixes
+the API origin to the Creem test service and refuses live keys. Deployment also
+rejects a non-test key or non-test `CREEM_MODE` before uploading a release.
+
+Leave `PAYMENTS_PROVIDER=simulated` and `TOPUP_ENABLED` off: those settings only
+control the old direct `/me/topup` route, not Creem checkout. `creem` is not a
+registered provider for that route and must not be used as its selector.
+
+The API receives optional `CREEM_PRODUCT_ID` from the existing GitHub variable;
+otherwise it finds or creates the sandbox budget product. Optional GitHub secret
+`CREEM_WEBHOOK_SECRET` is passed to the API only. If configured, register
+`https://box-node-419fe69737d1bd53-8000.on.boat.dev/payments/creem/webhook` in the
+Creem test dashboard. Without it, the backend still re-fetches checkout status
+from Creem before crediting an agent, and polling provides a fallback.
 
 ## Optional pricing and avatar credentials
 
