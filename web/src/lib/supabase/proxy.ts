@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./env";
 
-const PROTECTED_PREFIXES = ["/account"];
+const PROTECTED_PREFIXES = ["/account", "/agent"];
 
 /** Refreshes the Supabase session cookie on every navigation and guards protected pages. */
 export async function updateSession(request: NextRequest) {
@@ -38,7 +38,7 @@ export async function updateSession(request: NextRequest) {
   }
   if (signedIn && pathname === "/login") {
     const url = request.nextUrl.clone();
-    url.pathname = "/account";
+    url.pathname = "/agent";
     url.search = "";
     return NextResponse.redirect(url);
   }

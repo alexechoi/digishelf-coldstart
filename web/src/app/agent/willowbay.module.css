@@ -1,0 +1,320 @@
+/* Willowbay look for /agent, from Cordelia's DigiList prototype (light only).
+   Scoped to this page as a CSS module so the shared globals.css stays untouched. */
+
+.page {
+  flex: 1;
+  background: #dce5eb;
+  color: #223b34;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 1rem;
+  line-height: 1.48;
+}
+
+.inner {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 48px 20px 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+
+.display {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.title {
+  composes: display;
+  font-size: 2rem;
+  line-height: 1.15;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.muted {
+  color: #45605a;
+}
+
+.small {
+  font-size: 0.875rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(18px, 3.2vw, 27px);
+  border-radius: 26px;
+  border: 1px solid rgba(52, 94, 78, 0.19);
+  background: linear-gradient(139deg, rgba(252, 252, 242, 0.91), rgba(239, 246, 232, 0.72));
+  box-shadow: inset 0 0 0 1px #ffffff38, 0 9px 28px #35574a14;
+}
+
+.stepTitle {
+  composes: display;
+  font-size: 1.3rem;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stepNumber {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  background: #fcfff7;
+  color: #33554a;
+  border: 1px solid rgba(52, 94, 78, 0.35);
+}
+
+.stepDone {
+  background: #245c4b;
+  border-color: #245c4b;
+  color: #fffdf3;
+}
+
+.subhead {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.grid2 {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .grid2 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: #45605a;
+}
+
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #5d7e6a80;
+  background: #fafff5;
+  color: #223b34;
+  font: inherit;
+  font-weight: 400;
+}
+
+textarea.input {
+  resize: vertical;
+}
+
+.input::placeholder {
+  color: #7d948c;
+}
+
+.inputLocked {
+  opacity: 0.65;
+}
+
+.handleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.at {
+  color: #45605a;
+  font-weight: 600;
+}
+
+.btn {
+  height: 44px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.primary {
+  composes: btn;
+  background: #245c4b;
+  border: 1px solid #245c4b;
+  color: #fffdf3;
+}
+
+.primary:hover:not(:disabled) {
+  background: #194637;
+  border-color: #194637;
+}
+
+.secondary {
+  composes: btn;
+  background: #fcfff7;
+  border: 1px solid rgba(52, 94, 78, 0.35);
+  color: #223b34;
+}
+
+.secondary:hover:not(:disabled) {
+  background: #f1f8ea;
+}
+
+.input:focus-visible,
+.btn:focus-visible,
+.link:focus-visible {
+  outline: 3px solid #337966;
+  outline-offset: 2px;
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 16px;
+  text-align: center;
+  font-size: 0.875rem;
+  border: 2px dashed #56806c;
+  border-radius: 16px;
+  background: #f8fff8a0;
+}
+
+.dropzoneActive {
+  background: #eef8ee;
+  border-color: #245c4b;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: #e6efdf;
+  color: #33554a;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.badgeWorking {
+  background: #f2e7bd;
+  color: #5c4a14;
+}
+
+.badgeDone {
+  background: #d9e8d2;
+}
+
+.badgeFailed {
+  background: #f3dcd3;
+  color: #7a2e1f;
+}
+
+.code {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 94, 78, 0.35);
+  background: #fcfff7;
+  color: #223b34;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.codeMuted {
+  color: #45605a;
+}
+
+.placeholder {
+  color: #9a6b12;
+  font-weight: 600;
+}
+
+.inlineCode {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(52, 94, 78, 0.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+}
+
+.link {
+  color: #245c4b;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.success {
+  color: #245c4b;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.error {
+  color: #a33a22;
+  font-size: 0.875rem;
+}
+
+.progress {
+  width: 100%;
+  accent-color: #245c4b;
+}

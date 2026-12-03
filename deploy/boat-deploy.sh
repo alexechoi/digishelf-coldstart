@@ -21,7 +21,7 @@ printf 'RELEASE=%s\nWEB_URL=%s\nAPI_URL=%s\n' "$release" "$WEB_URL" "$API_URL" >
 # Shell-escape optional configuration because start.sh sources this file.
 # This file lives outside both Docker build contexts; the secret is runtime-only.
 chmod 600 "$staging/source/deploy/runtime.env"
-for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY PUBLIC_SITE_URL; do
+for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY PUBLIC_SITE_URL CREEM_API_KEY CREEM_MODE CREEM_EARNINGS_USER_IDS CREEM_PRODUCT_ID; do
   printf '%s=%q\n' "$name" "${!name:-}" >> "$staging/source/deploy/runtime.env"
 done
 # Keep the output outside the source tree: GNU tar otherwise reports a changed

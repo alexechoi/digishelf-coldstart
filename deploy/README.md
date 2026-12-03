@@ -84,6 +84,30 @@ Changing a public Supabase variable requires another deployment because Next.js
 inlines it during the build. After changing GitHub configuration, run the workflow
 on `main` or push a change to `main`.
 
+## Earnings runtime configuration
+
+The web server's read-only Earnings view uses the following GitHub settings:
+
+| Setting | GitHub type | Default |
+| --- | --- | --- |
+| `CREEM_API_KEY` | Existing secret | Unset if not configured |
+| `CREEM_MODE` | Variable | `test` |
+| `CREEM_EARNINGS_USER_IDS` | Variable | Empty: no viewers allowed |
+| `CREEM_PRODUCT_ID` | Optional variable | Empty: store-wide results |
+
+These are web runtime settings, with no public Next.js variables or image build
+arguments. The key uses the mode-600 runtime file outside Docker build contexts;
+the application deployment key `BOAT_API_KEY` remains absent from that file and
+both containers. This independent change does not add worker credentials or
+enable a payment provider.
+
+Keep `CREEM_MODE=test` for the supplied test key. The Earnings app validates the
+signed-in Supabase user and checks its UUID against `CREEM_EARNINGS_USER_IDS`
+before calling Creem. Until explicitly approved UUIDs are entered, access is
+denied for all users. Do not select or derive a viewer list automatically.
+`CREEM_PRODUCT_ID` narrows the view when the store includes other products.
+After updating these GitHub settings, redeploy `main`; no code change is needed.
+
 ## Market API data and settings
 
 The API keeps its SQLite database in the `api-data` Docker volume (`/data`), so
