@@ -26,6 +26,7 @@ async function AuthLink() {
     <nav className={s.nav}>
       <NavLink href="/agent">Your DigiSelf</NavLink>
       <NavLink href="/agents">All agents</NavLink>
+      <NavLink href="/fleet">Fleet</NavLink>
       <NavLink href="/account" className={s.account}>
         <span className={s.ellipsis}>{user.email}</span>
       </NavLink>
