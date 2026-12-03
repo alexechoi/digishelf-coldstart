@@ -247,7 +247,7 @@ def test_worker_provisions_a_queued_digiself(client, agents_dir, tmp_path, fresh
     assert "owner" not in public and USER not in json.dumps(client.get("/events").json())  # user ids stay private
     assert fresh_db.one("SELECT owner FROM agents WHERE handle = 'ada-dev'")["owner"] == USER
     assert client.get("/agents/ada-dev/soul").json()["soul_md"] == row["soul_md"]
-    token = json.loads((tmp_path / "state" / "tokens.json").read_text())["ada-dev"]
+    token = json.loads((tmp_path / "state" / "tokens.json").read_text())[TokenStore.key(USER, "ada-dev")]
     assert json.loads(fake.bootstrap_env["DIGISHELF_STATE_JSON"]) == {"api_url": "http://testserver", "handle": "ada-dev", "token": token}
     assert fake.bootstrap_env["DIGISHELF_API_URL"] == "http://testserver"
 
@@ -408,3 +408,123 @@ def test_worker_requeues_a_launch_interrupted_by_a_restart(client, agents_dir, t
     assert after["status"] == "queued" and after["boat_sandbox_id"] is None
     assert after["launch_requested_at"] != make_row()["launch_requested_at"]  # new Boat idempotency key
     assert worker.recover_interrupted() == 0
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_failed_handle_rename_cannot_reuse_another_owners_market_token(client, agents_dir, tmp_path, fresh_db, legacy):
+    owner_b = "bbbbbbbb-2222-3333-4444-555555555555"
+    victim = client.post("/agents", json={"handle": "retired-handle", "name": "Original owner", "owner": owner_b}).json()
+    auth = {"Authorization": f"Bearer {victim['token']}"}
+    client.put("/me/soul", headers=auth, json={"soul_md": "Original owner's persona; must remain unchanged."})
+    # Owner B's failed profile was renamed to another handle, freeing this
+    # Supabase handle while its market identity and worker credential persist.
+    attacker = make_row(handle="retired-handle", user_id=USER)
+    old_profile = make_row(id="victim-profile", handle="renamed-profile", user_id=owner_b, status="failed")
+    sb = FakeSupabase([attacker, old_profile], [], {})
+    fake = FakeBoat()
+    worker = make_worker(client, sb, fake, agents_dir, tmp_path, redraw=lambda *_: pytest.fail("must not publish an avatar"))
+    if legacy:
+        worker.tokens.path.parent.mkdir(parents=True, exist_ok=True)
+        worker.tokens.path.write_text(json.dumps({"retired-handle": victim["token"]}))
+    else:
+        worker.tokens.put_verified(owner_b, "retired-handle", victim["token"])
+    before = worker.tokens.path.read_text()
+
+    worker.run_once()
+
+    assert sb.rows["ds1"]["status"] == "failed"
+    assert victim["token"] not in sb.rows["ds1"]["status_detail"]
+    assert fake.calls == []  # no VM, no copied token, no LLM or bootstrap
+    assert worker.tokens.path.read_text() == before  # no overwrite or wrong-owner migration
+    assert fresh_db.one("SELECT owner FROM agents WHERE handle='retired-handle'")["owner"] == owner_b
+    assert client.get("/agents/retired-handle/soul").json()["soul_md"] == "Original owner's persona; must remain unchanged."
+    assert sb.rows["victim-profile"]["handle"] == "renamed-profile"
+
+
+def test_legacy_token_migrates_only_after_authoritative_owner_and_handle_check(client, agents_dir, tmp_path):
+    agent = client.post("/agents", json={"handle": "ada-dev", "name": "Ada", "owner": USER}).json()
+    worker = make_worker(client, FakeSupabase([], [], {}), FakeBoat(), agents_dir, tmp_path)
+    worker.tokens.path.parent.mkdir(parents=True, exist_ok=True)
+    worker.tokens.path.write_text(json.dumps({"ada-dev": agent["token"], "another-legacy-handle": "keep-other-owner-token"}))
+
+    assert worker.register(make_row()) == agent["token"]
+
+    saved = json.loads(worker.tokens.path.read_text())
+    assert "ada-dev" not in saved
+    assert saved[TokenStore.key(USER, "ada-dev")] == agent["token"]
+    assert saved["another-legacy-handle"] == "keep-other-owner-token"
+    assert worker.tokens.path.stat().st_mode & 0o777 == 0o600
+    assert worker.register(make_row()) == agent["token"]  # current owner can relaunch normally
+
+
+@pytest.mark.parametrize("identity", [
+    {"handle": "ada-dev"},
+    {"handle": "ada-dev", "owner": None},
+    {"handle": "ada-dev", "owner": "another-owner"},
+    {"handle": "another-handle", "owner": USER},
+])
+def test_missing_or_mismatched_private_market_owner_fails_without_registration_or_writes(tmp_path, identity):
+    from api.worker.run import Failed
+    calls = []
+    def transport(request):
+        calls.append((request.method, request.url.path))
+        assert request.method == "GET" and request.url.path == "/me"
+        return httpx.Response(200, json=identity)
+    tokens = TokenStore(tmp_path / "tokens.json")
+    tokens.path.write_text(json.dumps({"ada-dev": "synthetic-private-token"}))
+    worker = Worker(FakeSupabase([], [], {}), httpx.Client(base_url="https://market.invalid", transport=httpx.MockTransport(transport)),
+                    None, llm=None, tokens=tokens)
+    before = tokens.path.read_text()
+    with pytest.raises(Failed, match="does not belong"):
+        worker.register(make_row())
+    assert calls == [("GET", "/me")]
+    assert tokens.path.read_text() == before
+
+
+def test_authenticated_owner_field_is_not_added_to_public_agent_or_soul_feeds(client):
+    agent = client.post("/agents", json={"handle": "owner-contract", "name": "Owner", "owner": USER}).json()
+    identity = client.get("/me", headers={"Authorization": f"Bearer {agent['token']}"}).json()
+    assert identity["owner"] == USER
+    assert "owner" not in client.get("/agents/owner-contract").json()
+    assert all("owner" not in item for item in client.get("/agents").json())
+    assert USER not in json.dumps(client.get("/events").json())
+
+
+def test_new_market_token_survives_transient_verification_outage_without_reregistering(tmp_path):
+    calls = []
+    failed_once = False
+    def transport(request):
+        nonlocal failed_once
+        calls.append((request.method, request.url.path))
+        if request.method == "POST":
+            assert request.url.path == "/agents"
+            return httpx.Response(201, json={"handle": "ada-dev", "token": "new-private-test-token"})
+        assert request.method == "GET" and request.url.path == "/me"
+        if not failed_once:
+            failed_once = True
+            raise httpx.ConnectError("temporary failure", request=request)
+        return httpx.Response(200, json={"handle": "ada-dev", "owner": USER})
+    tokens = TokenStore(tmp_path / "tokens.json")
+    worker = Worker(FakeSupabase([], [], {}), httpx.Client(base_url="https://market.invalid", transport=httpx.MockTransport(transport)),
+                    None, llm=None, tokens=tokens)
+    with pytest.raises(httpx.ConnectError):
+        worker.register(make_row())
+    candidate = json.loads(tokens.path.read_text())
+    key = TokenStore.key(USER, "ada-dev")
+    assert key not in candidate
+    assert candidate[f"pending:{key}"] == "new-private-test-token"
+
+    assert worker.register(make_row()) == "new-private-test-token"
+
+    assert calls == [("POST", "/agents"), ("GET", "/me"), ("GET", "/me")]
+    saved = json.loads(tokens.path.read_text())
+    assert saved == {key: "new-private-test-token"}
+
+
+def test_corrupt_token_store_is_never_replaced_or_treated_as_an_empty_store(tmp_path):
+    tokens = TokenStore(tmp_path / "tokens.json")
+    tokens.path.write_text("not a valid credential store")
+    before = tokens.path.read_bytes()
+    with pytest.raises(RuntimeError, match="refusing to replace"):
+        tokens.get(USER, "ada-dev")
+    assert tokens.path.read_bytes() == before

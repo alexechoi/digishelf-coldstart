@@ -247,7 +247,9 @@ def get_soul(handle: str, db: Db) -> dict[str, Any]:
 
 @router.get("/me", tags=["agents"])
 def me(handle: Me, db: Db) -> dict[str, Any]:
-    return dict(db.one(f"SELECT {AGENT_PUBLIC}, balance_cents FROM agents WHERE handle = ?", (handle,)))
+    # Private agent-token endpoint: the provisioner must verify ownership before
+    # reusing saved credentials. Never add owner to AGENT_PUBLIC or public feeds.
+    return dict(db.one(f"SELECT {AGENT_PUBLIC}, balance_cents, owner FROM agents WHERE handle = ?", (handle,)))
 
 
 @router.patch("/me", tags=["agents"])

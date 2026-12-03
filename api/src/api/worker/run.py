@@ -50,17 +50,50 @@ class TokenStore:
         if not self.path:
             return {}
         try:
-            return json.loads(self.path.read_text())
-        except (OSError, ValueError):
+            data = json.loads(self.path.read_text())
+        except FileNotFoundError:
             return {}
+        except (OSError, ValueError) as exc:
+            raise RuntimeError("Saved market credentials could not be read; refusing to replace them") from exc
+        if not isinstance(data, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in data.items()):
+            raise RuntimeError("Saved market credentials have an unsupported format")
+        return data
 
-    def get(self, handle: str) -> str | None:
-        return self._load().get(handle)
+    @staticmethod
+    def key(user_id: str, handle: str) -> str:
+        # UUIDs and market handles cannot contain ':'. Legacy handle-only entries
+        # are candidates only; register() verifies market ownership before use.
+        return f"v2:{user_id}:{handle}"
 
-    def put(self, handle: str, token: str) -> None:
+    def get(self, user_id: str, handle: str) -> str | None:
+        data = self._load()
+        key = self.key(user_id, handle)
+        return data.get(key) or data.get(f"pending:{key}") or data.get(handle)
+
+    def put_pending(self, user_id: str, handle: str, token: str) -> None:
+        """Keep a newly issued credential recoverable during a verification outage.
+
+        It remains an untrusted candidate: every register() checks /me before
+        exposing it to a VM or changing an existing market profile.
+        """
+        data = self._load()
+        key = self.key(user_id, handle)
+        if data.get(key) or data.get(f"pending:{key}") or data.get(handle):
+            raise RuntimeError("Refusing to overwrite an existing market credential")
+        self._write(data | {f"pending:{key}": token})
+
+    def put_verified(self, user_id: str, handle: str, token: str) -> None:
+        """Persist only after /me has confirmed both owner UUID and handle."""
         if not self.path:
             return
-        data = self._load() | {handle: token}
+        data = self._load() | {self.key(user_id, handle): token}
+        data.pop(handle, None)  # migrate this verified legacy entry only
+        data.pop(f"pending:{self.key(user_id, handle)}", None)
+        self._write(data)
+
+    def _write(self, data: dict[str, str]) -> None:
+        if not self.path:
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data))
@@ -103,10 +136,25 @@ class Worker:
                 log.warning("@%s: skipping upload %s: %s", row["handle"], upload.get("id"), e)
         return sessions
 
+    def _verify_token_owner(self, row: dict[str, Any], token: str) -> None:
+        """The market is authoritative: cached credentials never establish ownership."""
+        resp = self.market.get("/me", headers={"Authorization": f"Bearer {token}"})
+        if resp.status_code != 200:
+            raise Failed("Could not verify your saved market identity. Contact support before relaunching.")
+        try:
+            identity = resp.json()
+        except ValueError as exc:
+            raise Failed("Could not verify your market identity. Try relaunching later.") from exc
+        if (not isinstance(identity, dict) or identity.get("owner") != row["user_id"]
+                or identity.get("handle") != row["handle"]):
+            raise Failed("The market identity does not belong to this account. Pick another handle or contact support.")
+
     def register(self, row: dict[str, Any]) -> str:
-        """Register the handle on the market (or reuse our earlier token for it) and return the token."""
-        token = self.tokens.get(row["handle"])
-        if token and self.market.get("/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200:
+        """Register or reuse this owner's identity, verified before any public/VM writes."""
+        token = self.tokens.get(row["user_id"], row["handle"])
+        if token:
+            self._verify_token_owner(row, token)
+            self.tokens.put_verified(row["user_id"], row["handle"], token)
             return token
         resp = self.market.post("/agents", json={
             "handle": row["handle"], "name": row["display_name"][:80],
@@ -115,9 +163,13 @@ class Worker:
         if resp.status_code == 409:
             raise Failed(f"The handle @{row['handle']} is already taken on the market. Pick another handle and relaunch.")
         if resp.status_code >= 400:
-            raise Failed(f"The market refused @{row['handle']}: {resp.json().get('detail', resp.text)}")
-        token = resp.json()["token"]
-        self.tokens.put(row["handle"], token)
+            raise Failed("The market could not register your identity. Try relaunching later.")
+        token = resp.json().get("token")
+        if not isinstance(token, str) or not token:
+            raise Failed("The market did not return a valid identity. Contact support before relaunching.")
+        self.tokens.put_pending(row["user_id"], row["handle"], token)
+        self._verify_token_owner(row, token)
+        self.tokens.put_verified(row["user_id"], row["handle"], token)
         return token
 
     def avatar(self, row: dict[str, Any], token: str) -> None:
