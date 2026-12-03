@@ -105,9 +105,12 @@ log "configuring Hermes: $INFERENCE_MODEL at $INFERENCE_BASE_URL"
 "$HERMES" config set model.key_env DIGISHELF_INFERENCE_KEY >/dev/null
 "$HERMES" config set agent.reasoning_effort "$REASONING_EFFORT" >/dev/null
 "$HERMES" config set approvals.mode off >/dev/null  # unattended agent in a throwaway VM
-"$HERMES" mcp remove digishelf >/dev/null 2>&1 || true
-"$HERMES" mcp add digishelf --command "$UV" \
-  --args run --quiet --project "$AGENTS_DIR" --env-file "$STATE_DIR/mcp.env" digishelf-mcp </dev/null >/dev/null
+"$HERMES" mcp remove digishelf </dev/null >/dev/null 2>&1 || true
+# `mcp add` asks "Enable all N tools? [Y/n/select]" and cancels on EOF, so answer it.
+printf 'y\n' | "$HERMES" mcp add digishelf --command "$UV" \
+  --args run --quiet --project "$AGENTS_DIR" --env-file "$STATE_DIR/mcp.env" digishelf-mcp >"$STATE_DIR/mcp-add.log" 2>&1 || true
+grep -q '^mcp_servers:' "$HERMES_HOME/config.yaml" && grep -q '^  digishelf:' "$HERMES_HOME/config.yaml" \
+  || { cat "$STATE_DIR/mcp-add.log" >&2; log "digishelf MCP server was not saved to config.yaml"; exit 1; }
 
 # 6. Register on the market now, so a bad URL fails here and not in the first round.
 log "registering @$DIGISHELF_HANDLE on $DIGISHELF_API_URL"
