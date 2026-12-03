@@ -59,7 +59,7 @@ export function Demo() {
   useEffect(() => {
     if (!playing) return;
     let cursor = 0;
-    let timer: ReturnType<typeof window.setTimeout>;
+    let timer: number;
     function advance() {
       cursor += 1;
       if (cursor >= guided.length) { setPlaying(false); return; }
