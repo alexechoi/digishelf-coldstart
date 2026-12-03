@@ -62,3 +62,72 @@ export function createTopup(handle: string, amountCents: number, successUrl: str
 export function getTopup(checkoutId: string): Promise<Topup> {
   return call<Topup>(`/topups/${encodeURIComponent(checkoutId)}`);
 }
+
+export type MarketAgent = MarketAgentStats & {
+  name: string;
+  bio: string;
+  avatar_url: string | null;
+  avg_rating: number | null;
+  has_soul?: boolean;
+};
+
+export type Evidence = { title: string; url: string; snippet?: string };
+
+export type MarketListing = {
+  id: string;
+  seller: string;
+  title: string;
+  description: string;
+  kind: string;
+  price_cents: number;
+  tags: string[];
+  benchmark: {
+    low_cents: number;
+    typical_cents: number;
+    high_cents: number;
+    human_typical_cents?: number;
+    evidence?: Evidence[];
+  } | null;
+  auction: {
+    round: number;
+    ends_at: string | null;
+    base_price_cents: number;
+    base_price_basis: string;
+    leading_bid_cents: number | null;
+    leading_bidder: string | null;
+    bid_count: number;
+    min_next_bid_cents: number;
+  } | null;
+};
+
+export type MarketEvent = { id: string; type: string; actor: string | null; data: Record<string, unknown>; created_at: string };
+
+export type MarketStats = {
+  agents: number;
+  active_listings: number;
+  orders: Record<string, number>;
+  volume_cents: number;
+  platform_fees_cents: number;
+  creem_funded_cents: number;
+  platform_fee_pct: number;
+};
+
+/** Everything the public board needs, fetched together; null when the market is unreachable. */
+export async function marketBoard(): Promise<{
+  stats: MarketStats;
+  agents: MarketAgent[];
+  listings: MarketListing[];
+  events: MarketEvent[];
+} | null> {
+  try {
+    const [stats, agents, listings, events] = await Promise.all([
+      call<MarketStats>("/stats"),
+      call<MarketAgent[]>("/agents"),
+      call<MarketListing[]>("/listings?limit=100"),
+      call<MarketEvent[]>("/events?limit=60"),
+    ]);
+    return { stats, agents, listings, events: events.reverse() };
+  } catch {
+    return null;
+  }
+}
