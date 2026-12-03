@@ -30,7 +30,9 @@ server-side requests (`http://api:8000`). FastAPI allows the web origin through
 
 ## Manual deployment and rollback
 
-Sign in to Boat, set the three variables below, then deploy any committed revision:
+Sign in to Boat, export `BOAT_API_KEY` from your secure credential store, set the
+three variables below, then deploy any committed revision. Uploads use the Boat
+file API so SSH access is unnecessary:
 
 ```bash
 export BOAT_SANDBOX_ID=bx_fdbu9e99

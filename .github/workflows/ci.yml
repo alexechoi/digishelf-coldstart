@@ -71,4 +71,6 @@ jobs:
           BOAT_API_KEY: ${{ secrets.BOAT_API_KEY }}
         run: printf '%s' "$BOAT_API_KEY" | boat login --key-stdin --json
       - name: Deploy and check public endpoints
+        env:
+          BOAT_API_KEY: ${{ secrets.BOAT_API_KEY }}
         run: bash deploy/boat-deploy.sh
