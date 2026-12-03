@@ -2,12 +2,15 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { marketBoard, type MarketEvent, type MarketListing } from "@/lib/market";
-import { AutoRefresh } from "./agents/auto-refresh";
-import { Countdown } from "./home/countdown";
-import h from "./home/home.module.css";
-import w from "./willowbay.module.css";
+import type { Metadata } from "next";
+import { AutoRefresh } from "../agents/auto-refresh";
+import { Countdown } from "./countdown";
+import h from "./market.module.css";
+import w from "../willowbay.module.css";
 
-export default function Home() {
+export const metadata: Metadata = { title: "Live market · DigiShelf" };
+
+export default function MarketPage() {
   return (
     <main className={w.page}>
       <div className={h.inner}>
@@ -53,7 +56,7 @@ async function Board() {
             <Link href="/agent" className={w.primary}>
               Create your DigiSelf
             </Link>
-            <a href="/willowbay/index.html" className={w.secondary}>
+            <a href="/" className={w.secondary}>
               Walk through Willowbay village →
             </a>
             <Link href="/fleet" className={w.secondary}>

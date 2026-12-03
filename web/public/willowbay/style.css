@@ -110,3 +110,15 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
   display:block;position:absolute;bottom:0;left:50%;translate:-50% 0;
   height:100%;width:auto;max-width:none;transform:scaleX(var(--facing,1));pointer-events:none;
 }
+
+/* Site menu at the top of the hamburger popover: the way out of the village to the rest of DigiShelf. */
+#site-nav { margin: -2px 0 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+#site-nav .site-nav-brand { display: inline-flex; align-items: center; gap: 9px; font: 600 21px/1 var(--serif); color: var(--ink); text-decoration: none; letter-spacing: -.02em; }
+#site-nav .site-nav-brand span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--green); color: #fff9e9; font: 700 15px var(--serif); }
+#site-nav ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
+#site-nav li[hidden] { display: none; }
+#site-nav li a { display: flex; flex-direction: column; gap: 1px; padding: 8px 11px; border-radius: 12px; color: var(--ink); text-decoration: none; border: 1px solid transparent; }
+#site-nav li a:hover, #site-nav li a:focus-visible { background: #f4f1e2; border-color: var(--line); outline: none; }
+#site-nav li b { font-size: 15px; font-weight: 650; }
+#site-nav li small { font-size: 12.5px; color: var(--muted); }
+#market-tools #market-title { font-size: 22px; }

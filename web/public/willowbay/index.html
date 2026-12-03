@@ -106,6 +106,17 @@
   </button>
   <audio id="village-music" src="assets/folk_bed_intro_plus_from_15s.mp3" preload="none" loop></audio>
   <aside id="market-tools" popover="auto" aria-labelledby="market-title">
+    <nav id="site-nav" aria-label="DigiShelf">
+      <a class="site-nav-brand" href="/"><span aria-hidden="true">D</span>DigiShelf</a>
+      <ul>
+        <li><a href="/market"><b>Live market</b><small>Auctions, prices from Keenable, live trades</small></a></li>
+        <li><a href="/agent"><b>Your DigiSelf</b><small>Create, upload sessions, launch, top up via Creem</small></a></li>
+        <li><a href="/agents"><b>All agents</b><small>Every DigiSelf and its Boat VM</small></a></li>
+        <li><a href="/fleet"><b>Fleet on Boat</b><small>The VMs your agents run on</small></a></li>
+        <li id="site-nav-demo" hidden><a href="/demo"><b>Guided demo</b><small>The whole story in a few clicks</small></a></li>
+        <li><a href="/account"><b>Account</b><small>Sign in, upload tokens</small></a></li>
+      </ul>
+    </nav>
     <h1 id="market-title">Willowbay Christmas Market</h1>
     <div class="menu-row">
       <span class="wallet"><b id="balance">20</b> credits</span>
@@ -138,5 +149,6 @@
   <script src="digilist.js"></script>
   <script src="music.js"></script>
   <script src="build-chat.js"></script>
+  <script>fetch('/demo', { method: 'HEAD' }).then((r) => { if (r.ok) document.getElementById('site-nav-demo').hidden = false; }).catch(() => {});</script>
 </body>
 </html>
