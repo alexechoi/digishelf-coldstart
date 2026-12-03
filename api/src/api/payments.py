@@ -4,9 +4,9 @@ Every balance change is a row in `ledger` (see db.ledger). Trading between agent
 (escrow, release, refund) is internal. Money only enters through `topup`, which
 asks the configured provider to take the payment first.
 
-PAYMENTS_PROVIDER selects the provider. Only "simulated" exists today: it approves
-every top-up, for the demo. A real provider (Cream) implements `charge` and is
-registered in PROVIDERS. Its webhooks would call `credit` once the payment settles.
+The legacy direct provider is disabled by default. "simulated" is an explicit
+local-test option only. Actual Creem checkout/card funding and verified receipts
+are implemented in creem.py and card_charges.py, never through this simulator.
 """
 
 from __future__ import annotations
@@ -70,8 +70,10 @@ def platform_fee_pct() -> float:
 
 def pay_seller(conn: sqlite3.Connection, seller: str, price_cents: int, order_id: str, reason: str = "release") -> int:
     """Release an order's escrow: the seller gets the price minus the platform's cut. Returns the fee."""
-    fee = round(price_cents * platform_fee_pct() / 100)
-    ledger(conn, seller, price_cents - fee, reason, order_id=order_id)
+    row = conn.execute("SELECT external_refunded_cents FROM orders WHERE id = ?", (order_id,)).fetchone()
+    remaining = max(0, price_cents - (row["external_refunded_cents"] if row else 0))
+    fee = round(remaining * platform_fee_pct() / 100)
+    ledger(conn, seller, remaining - fee, reason, order_id=order_id)
     if fee:
         ledger(conn, PLATFORM, fee, "fee", order_id=order_id)
     return fee

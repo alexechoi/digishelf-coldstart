@@ -8,16 +8,18 @@ services:
     ports:
       - "8000:8000"
     environment:
+      APP_RELEASE: ${RELEASE:?Set RELEASE}
       CORS_ORIGINS: ${WEB_URL:?Set WEB_URL}
       DATABASE_PATH: /data/digishelf.db
       SEED_DEMO: "false"
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
-      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-simulated}
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-disabled}
       SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
       BOAT_AGENTS_API_KEY: ${BOAT_AGENTS_API_KEY:-}
       CREEM_API_KEY: ${CREEM_API_KEY:-}
       CREEM_MODE: ${CREEM_MODE:-test}
+      CREEM_CARD_CHARGES_ENABLED: ${CREEM_CARD_CHARGES_ENABLED:-false}
       CREEM_PRODUCT_ID: ${CREEM_PRODUCT_ID:-}
       CREEM_WEBHOOK_SECRET: ${CREEM_WEBHOOK_SECRET:-}
       KEENABLE_API_KEY: ${KEENABLE_API_KEY:-}
@@ -34,7 +36,7 @@ services:
         bind:
           create_host_path: false
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=5)"]
       interval: 10s
       timeout: 6s
       retries: 12
@@ -56,6 +58,7 @@ services:
     ports:
       - "3000:3000"
     environment:
+      APP_RELEASE: ${RELEASE:?Set RELEASE}
       API_URL: http://api:8000
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
@@ -71,7 +74,7 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 6s
       retries: 12

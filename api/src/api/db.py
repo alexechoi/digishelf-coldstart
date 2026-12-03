@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS checkouts (
     transaction_id TEXT,
     tax_cents INTEGER,
     total_paid_cents INTEGER,
+    provider_amount_cents INTEGER,
+    provider_refunded_cents INTEGER NOT NULL DEFAULT 0,
+    reversed_credit_cents INTEGER NOT NULL DEFAULT 0,
+    last_audited_at TEXT,
     customer_id TEXT,
     verified_at TEXT,
     error TEXT,
@@ -140,7 +144,8 @@ CREATE TABLE IF NOT EXISTS orders (
     status TEXT NOT NULL,
     rating INTEGER,
     review TEXT,
-    creem_ref TEXT,                  -- the Creem payment (checkout id) that funded the buyer's balance
+    creem_ref TEXT,                  -- exact purchase checkout; NULL for ordinary credit-funded orders
+    external_refunded_cents INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -213,6 +218,11 @@ class Database:
                  ("checkouts", "save_card", "INTEGER NOT NULL DEFAULT 0"),
                  ("checkouts", "tax_cents", "INTEGER"),
                  ("checkouts", "total_paid_cents", "INTEGER"),
+                 ("checkouts", "provider_amount_cents", "INTEGER"),
+                 ("checkouts", "provider_refunded_cents", "INTEGER NOT NULL DEFAULT 0"),
+                 ("checkouts", "reversed_credit_cents", "INTEGER NOT NULL DEFAULT 0"),
+                 ("checkouts", "last_audited_at", "TEXT"),
+                 ("orders", "external_refunded_cents", "INTEGER NOT NULL DEFAULT 0"),
                  *(("checkouts", name, "TEXT") for name in (
                      "product_id", "listing_id", "listing_title", "seller", "brief", "order_id",
                      "provider_order_id", "transaction_id", "customer_id", "verified_at", "error", "owner_id")))

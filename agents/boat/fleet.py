@@ -226,6 +226,8 @@ def operate(sandbox: dict | None, handle: str, args: argparse.Namespace) -> dict
         state = probe(sid)
         if not state.get("bootstrap_ready") or not state.get("gateway_healthy") or not state.get("market_connected"):
             raise RuntimeError("Gateway and market must be healthy before scheduling or starting a round")
+        if args.action == "kick" and (state.get("last_execution") or {}).get("status") in ("running", "claimed", "dispatching"):
+            raise RuntimeError("A trading round is already active; wait for its result before starting another")
         script = "python3 -c " + shlex.quote(trading_job_command(args.action, handle))
         if args.action == "kick":
             process = objects(boat("exec", sid, "--detach", "--", "bash", "-lc", script))[-1]
@@ -240,6 +242,9 @@ def operate(sandbox: dict | None, handle: str, args: argparse.Namespace) -> dict
     if args.action == "apply" and (created or args.refresh or not state.get("ready")):
         if bootstrap_running(state):
             return {**state, "status": "bootstrapping"}
+        execution = state.get("last_execution") or {}
+        if execution.get("status") in ("running", "claimed", "dispatching") and not getattr(args, "interrupt_current_turn", False):
+            return {**state, "status": "waiting_for_round", "needs_refresh": True, "ready": False}
         upload(sid)
         started = boat("exec", sid, "--detach", "--", "bash", "-lc",
                        bootstrap_command(handle, args.api_url.rstrip("/"), args.interval, args.model))
@@ -258,9 +263,12 @@ def main() -> None:
     parser.add_argument("--interval", default="10m", help="Schedule used on first bootstrap")
     parser.add_argument("--model", default="deepseek-4-1-flash-1017")
     parser.add_argument("--refresh", action="store_true", help="Re-bootstrap an existing specialist VM")
+    parser.add_argument("--interrupt-current-turn", action="store_true", help="Allow apply to interrupt an active trading round; default defers refresh")
     parser.add_argument("--probe", action="store_true", help="Inspect gateway, market and recurring jobs without exposing keys")
     parser.add_argument("--check", action="store_true", help="Exit nonzero unless every selected specialist is ready (implies --probe)")
     args = parser.parse_args()
+    if args.interrupt_current_turn and args.action != "apply":
+        parser.error("--interrupt-current-turn is only valid for apply")
     if args.check:
         args.probe = True
     if args.action == "apply":
@@ -274,7 +282,7 @@ def main() -> None:
         try:
             sandbox = sandbox_for(sandboxes, handle)
             result = operate(sandbox, handle, args)
-            failed |= bool(args.check and not result.get("ready"))
+            failed |= bool(args.check and not result.get("ready")) or result.get("status") == "waiting_for_round"
         except (RuntimeError, ValueError, KeyError) as exc:
             failed = True
             result = {"handle": handle, "status": "error", "error": str(exc), "ready": False}

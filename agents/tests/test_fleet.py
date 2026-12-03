@@ -271,3 +271,29 @@ def test_malformed_boat_results_fail_as_operational_errors(output):
 def test_nontext_command_stdout_is_rejected():
     with pytest.raises(RuntimeError, match="unreadable"):
         fleet.command_stdout(json.dumps({"exitCode": 0, "stdout": {"unexpected": True}}))
+
+
+
+def test_refresh_waits_for_active_work_unless_interruption_explicit(monkeypatch):
+    uploads = []
+    monkeypatch.setattr(fleet, "upload", lambda sid: uploads.append(sid))
+    monkeypatch.setattr(fleet, "boat", lambda *arguments: json.dumps({"processId": "123"}))
+    monkeypatch.setattr(fleet, "probe", lambda sid: {"ready": True, "last_execution": {"status": "running"}})
+    options = args(); options.refresh = True
+    result = fleet.operate(sandbox(), "demo-ui", options)
+    assert result["status"] == "waiting_for_round"
+    assert result["needs_refresh"] is True
+    assert uploads == []
+    options.interrupt_current_turn = True
+    assert fleet.operate(sandbox(), "demo-ui", options)["bootstrap_pid"] == "123"
+    assert uploads == ["bx_specialist"]
+
+
+
+def test_manual_kick_never_overlaps_active_trading_round(monkeypatch):
+    monkeypatch.setattr(fleet, "probe", lambda sid: {"bootstrap_ready": True, "gateway_healthy": True,
+                                                    "market_connected": True, "last_execution": {"status": "running"}})
+    monkeypatch.setattr(fleet, "boat", lambda *arguments: pytest.fail("must not start overlapping round"))
+    options = args(); options.action = "kick"
+    with pytest.raises(RuntimeError, match="already active"):
+        fleet.operate(sandbox(), "demo-ui", options)

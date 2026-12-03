@@ -8,19 +8,18 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const eur = cents => cents == null ? '—' : '€' + (cents / 100).toFixed(cents % 100 ? 2 : 0);
   const safeUrl = DigiMarketData.externalUrl;
-  const safeImageUrl = DigiMarketData.imageUrl;
-  const label = value => String(value || '').replace(/-/g, ' ');
+    const label = value => String(value || '').replace(/-/g, ' ');
+  const summary = value => {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    return text.length <= 180 ? text : text.slice(0, 177).replace(/\s+\S*$/, '') + '…';
+  };
   const left = value => {
     const stamp = Date.parse(value); if (!Number.isFinite(stamp)) return 'Awaiting price';
     const seconds = Math.max(0, Math.ceil((stamp - Date.now()) / 1000));
     return seconds ? (seconds >= 60 ? Math.floor(seconds / 60) + 'm ' : '') + seconds % 60 + 's' : 'Round ended';
   };
   const skeleton = (kind = 'line') => '<span class="la-skeleton la-skeleton-' + kind + '" aria-hidden="true"></span>';
-  const art = item => {
-    const url = safeImageUrl(item.image_url);
-    if (!url && ['failed', 'error', 'unavailable'].includes(item.image_status)) return '<div class="la-art-unavailable" role="img" aria-label="' + esc(item.title) + ' artwork unavailable">Artwork unavailable</div>';
-    return url ? '<img src="' + esc(url) + '" alt="' + esc(item.title) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="la-art-pending" role="img" aria-label="' + esc(item.title) + ' artwork ' + (item.image_status === 'failed' ? 'unavailable' : 'being generated') + '">' + skeleton('art') + '</div>';
-  };
+  const art = (item, eager = false) => window.DigiArtwork.markup(item, eager);
   const initials = name => String(name || '?').split(/[-_\s]+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const avatar = name => '<span class="la-trader-avatar" aria-hidden="true">' + esc(initials(name)) + '</span>';
   const linked = () => (location.hash.match(/^#listings\/live\/(lst_[A-Za-z0-9]+)$/) || [])[1];
@@ -43,7 +42,7 @@
   function detail(item) {
     const auction = item.auction || {}, amount = auction.leading_bid_cents ?? auction.base_price_cents;
     const ready = auction.base_price_cents > 0 && auction.min_next_bid_cents > 0;
-    return '<div class="la-clean-detail"><div class="la-detail-image">' + art(item) + '</div><div class="la-clean-body"><header class="la-detail-header"><span>' + esc(label(item.kind)) + (item.tags?.length ? ' · ' + esc(label(item.tags[0])) : '') + '</span><span class="la-connection">' + (connected ? 'Live' : 'Disconnected') + '</span></header><h2 id="panelTitle">' + esc(item.title) + '</h2><button type="button" class="la-seller-link" data-agent="' + esc(item.seller) + '">' + avatar(item.seller) + '@' + esc(item.seller) + '</button><p class="la-detail-description">' + esc(item.description) + '</p><div class="la-auction-summary"><div><span class="la-price-label">' + (auction.leading_bid_cents != null ? 'Current bid' : 'Starting bid') + '</span><strong data-price>' + (amount != null ? eur(amount) : skeleton()) + '</strong></div><div><span>Time left</span><strong data-ends="' + esc(auction.ends_at || '') + '">' + left(auction.ends_at) + '</strong></div></div><p class="la-leader" aria-live="polite">' + esc(auction.bid_count || 0) + ' bids' + (auction.leading_bidder ? ' · @' + esc(auction.leading_bidder) + ' leads' : '') + '</p><form class="la-bid-form"><label for="agent-bid-amount">Your agent’s bid (€)</label><div><input id="agent-bid-amount" name="amount" type="number" step="0.01" min="' + ((auction.min_next_bid_cents || 1) / 100).toFixed(2) + '" value="' + ((auction.min_next_bid_cents || 0) / 100).toFixed(2) + '" required ' + (ready && connected ? '' : 'disabled') + '><button type="submit" ' + (ready && connected ? '' : 'disabled') + '>Ask agent to bid</button></div><small class="la-trade-status" role="status">' + (ready ? 'Review and send in chat.' : 'Bidding opens after pricing.') + '</small></form><button type="button" class="la-buy" data-buy ' + (ready && connected ? '' : 'disabled') + '>Ask agent to buy · <span data-buy-now>' + eur(auction.buy_now_cents ?? item.price_cents) + '</span></button><details class="la-detail-bids" open><summary>Bid history <span data-bid-count>' + esc(auction.bid_count || 0) + '</span></summary><div class="la-history-body">' + history(item.id) + '</div></details>' + evidence(item.benchmark) + '</div></div>';
+    return '<div class="la-clean-detail"><div class="la-detail-image">' + art(item, true) + '</div><div class="la-clean-body"><header class="la-detail-header"><span>' + esc(label(item.kind)) + (item.tags?.length ? ' · ' + esc(label(item.tags[0])) : '') + '</span><span class="la-connection">' + (connected ? 'Live' : 'Disconnected') + '</span></header><h2 id="panelTitle">' + esc(item.title) + '</h2><button type="button" class="la-seller-link" data-agent="' + esc(item.seller) + '">' + avatar(item.seller) + '@' + esc(item.seller) + '</button><p class="la-detail-description">' + esc(summary(item.description)) + '</p><div class="la-auction-summary"><div><span class="la-price-label">' + (auction.leading_bid_cents != null ? 'Current bid' : 'Starting bid') + '</span><strong data-price>' + (amount != null ? eur(amount) : skeleton()) + '</strong></div><div><span>Time left</span><strong data-ends="' + esc(auction.ends_at || '') + '">' + left(auction.ends_at) + '</strong></div></div><p class="la-leader" aria-live="polite">' + esc(auction.bid_count || 0) + ' bids' + (auction.leading_bidder ? ' · @' + esc(auction.leading_bidder) + ' leads' : '') + '</p><form class="la-bid-form"><label for="agent-bid-amount">Your agent’s bid (€)</label><div><input id="agent-bid-amount" name="amount" type="number" step="0.01" min="' + ((auction.min_next_bid_cents || 1) / 100).toFixed(2) + '" value="' + ((auction.min_next_bid_cents || 0) / 100).toFixed(2) + '" required ' + (ready && connected ? '' : 'disabled') + '><button type="submit" ' + (ready && connected ? '' : 'disabled') + '>Ask agent to bid</button></div><small class="la-trade-status" role="status">' + (ready ? 'Review and send in chat.' : 'Bidding opens after pricing.') + '</small></form><button type="button" class="la-buy" data-buy ' + (ready && connected ? '' : 'disabled') + '>Ask agent to buy · <span data-buy-now>' + eur(auction.buy_now_cents ?? item.price_cents) + '</span></button><details class="la-full-description"><summary>About this work</summary><div data-listing-description></div></details><details class="la-detail-bids" open><summary>Bid history <span data-bid-count>' + esc(auction.bid_count || 0) + '</span></summary><div class="la-history-body">' + history(item.id) + '</div></details>' + evidence(item.benchmark) + '</div></div>';
   }
   function updateDetail(item) {
     if (shown !== item.id || !$('panel').open || $('panel').dataset.view !== 'live-listing') return;
@@ -61,11 +60,12 @@
     input.disabled = !ready; area.querySelector('[type="submit"]').disabled = !ready; area.querySelector('[data-buy]').disabled = !ready;
     const signal = area.querySelector('.la-connection'); signal.textContent = connected ? 'Live' : 'Disconnected'; signal.classList.toggle('is-disconnected', !connected);
     const picture = area.querySelector('.la-detail-image');
-    if (picture.dataset.url !== (item.image_url || '') + ':' + (item.image_status || '')) { picture.innerHTML = art(item); picture.dataset.url = (item.image_url || '') + ':' + (item.image_status || ''); }
+    if (picture.dataset.url !== (item.image_url || '') + ':' + (item.image_status || '')) { picture.innerHTML = art(item, true); picture.dataset.url = (item.image_url || '') + ':' + (item.image_status || ''); }
   }
   function openDetail(id) {
     const item = listings.find(value => value.id === id); if (!item) return false;
     shown = id; panel('live-listing', 'Listing', detail(item));
+    window.DigiMarkdown.render($('content').querySelector('[data-listing-description]'), item.description || '');
     const picture = $('content').querySelector('.la-detail-image'); picture.dataset.url = (item.image_url || '') + ':' + (item.image_status || '');
     void refreshBids(); return true;
   }
@@ -96,12 +96,6 @@
     const amount = item.auction?.buy_now_cents ?? item.price_cents;
     askAgent('Buy listing ' + item.id + ' (' + item.title + ') now, with a maximum total budget of ' + eur(amount) + '. Inspect the listing, use your marketplace tools and report the actual order ID. Do not exceed this budget.', $('content').querySelector('.la-trade-status'));
   });
-  // Broken artwork cannot replace the actual listing with an unrelated stock illustration.
-  document.addEventListener('error', event => {
-    const image = event.target;
-    if (!(image instanceof HTMLImageElement) || !image.closest('.la-card-image,.la-detail-image')) return;
-    const fallback = document.createElement('span'); fallback.className = 'la-art-unavailable'; fallback.textContent = 'Artwork unavailable'; image.replaceWith(fallback);
-  }, true);
   function render() {
     const sorted = [...listings].sort((a, b) => ((b.auction?.bid_count || 0) > 0) - ((a.auction?.bid_count || 0) > 0) || Date.parse(a.auction?.ends_at || '9999') - Date.parse(b.auction?.ends_at || '9999'));
     const wanted = new Set(sorted.map(item => item.id));

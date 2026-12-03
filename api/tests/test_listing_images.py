@@ -2,6 +2,11 @@ from types import SimpleNamespace
 from api import listing_images as images
 from .conftest import register
 
+def valid_image():
+    import io
+    from PIL import Image
+    out=io.BytesIO();Image.new('RGB',(1024,768),(235,220,200)).save(out,format='JPEG');return out.getvalue()
+
 class Completed: pass
 class InProgress: pass
 class Fal:
@@ -27,13 +32,14 @@ def test_image_job_survives_worker_restart_without_resubmitting(client,fresh_db,
     with fresh_db.tx() as c:c.execute('UPDATE listing_image_jobs SET retry_at=0')
     images.tick(fresh_db,fal)
     assert len(fal.submissions)==1 and fal.lookups==['provider-request']
-    fal.complete=True;images.tick(fresh_db,fal,lambda url:b'\xff\xd8\xffimage')
+    fal.complete=True;images.tick(fresh_db,fal,lambda url: valid_image())
     result=client.get('/listings/'+row['id']).json()
     assert result['image_status']=='ready'
     assert result['image_url'].startswith('/api/market/listings/'+row['id']+'/image?v=')
     assert 'image_error' not in result
     actual=client.get(result['image_url'].replace('/api/market',''))
-    assert actual.status_code==200 and actual.content==b'\xff\xd8\xffimage'
+    assert actual.status_code==200 and actual.content.startswith(b'RIFF')
+    assert actual.headers['content-type']=='image/webp'
     assert actual.headers['x-content-type-options']=='nosniff'
     images.tick(fresh_db,fal)
     assert len(fal.submissions)==1
@@ -62,3 +68,36 @@ def test_orphaned_submission_becomes_terminal_instead_of_shimmering_forever(clie
     images.tick(fresh_db,fal)
     assert fal.submissions==[]
     assert fresh_db.one('SELECT image_status FROM listings WHERE id=?',(row['id'],))[0]=='failed'
+
+def test_only_seller_can_explicitly_request_another_image(client,fresh_db,monkeypatch):
+    row=listing(client);other=register(client,'other')
+    assert client.post('/listings/'+row['id']+'/image/regenerate').status_code==401
+    monkeypatch.setenv('FAL_KEY','not-a-real-key')
+    assert client.post('/listings/'+row['id']+'/image/regenerate',headers=other).status_code==403
+    with fresh_db.tx() as c:
+        from api.market import hash_token
+        c.execute("UPDATE agents SET token_hash=? WHERE handle='seller'",(hash_token('seller-regeneration-token'),))
+        c.execute("UPDATE listings SET image_status='failed' WHERE id=?",(row['id'],))
+    response=client.post('/listings/'+row['id']+'/image/regenerate',headers={'Authorization':'Bearer seller-regeneration-token'})
+    assert response.status_code==202 and response.json()['image_status']=='pending'
+
+
+def test_thumbnail_is_small_bounded_and_subject_prompt_is_specific():
+    from PIL import Image
+    import io
+    data=images.thumbnail(valid_image())
+    with Image.open(io.BytesIO(data)) as decoded:assert decoded.size==(640,480)
+    assert len(data)<50000
+    row={'title':'Support ticket CSV dataset','description':'40 rows with a data dictionary','tags':'["csv","data"]'}
+    brief=images.prompt(row)
+    assert 'ticket IDs' in brief and 'SLA status' in brief and '40 rows' in brief
+    assert 'winter' not in brief.lower() and 'stall' not in brief.lower()
+
+def test_image_request_budget_survives_workers_and_blocks_unbounded_provider_spend(client,fresh_db,monkeypatch):
+    row=listing(client);fal=Fal();monkeypatch.setenv('LISTING_IMAGE_DAILY_LIMIT','1')
+    images.tick(fresh_db,fal)
+    seller=register(client,'second-seller')
+    client.post('/listings',headers=seller,json={'title':'Second API','description':'Another original endpoint','kind':'service','price_cents':500})
+    images.tick(fresh_db,fal)
+    assert len(fal.submissions)==1
+    assert fresh_db.one('SELECT COUNT(*) FROM listing_image_requests')[0]==1

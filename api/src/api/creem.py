@@ -15,6 +15,7 @@ import os
 import re
 import sqlite3
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
@@ -28,9 +29,14 @@ PRODUCT_NAME = "DigiSelf budget"
 UNIT_CENTS = 100
 MAX_PENDING = 5
 BASE_URL = "https://test-api.creem.io/v1"
+REVERSED_STATUSES = {"refunded", "partialRefund", "partially_refunded", "chargedBack", "chargeback"}
 
 
 class CreemError(RuntimeError):
+    pass
+
+
+class CreemUnavailable(CreemError):
     pass
 
 
@@ -81,7 +87,7 @@ class Creem:
         try:
             response = self.http.request(method, path, **kwargs)
         except httpx.HTTPError as error:
-            raise CreemError("Creem is temporarily unreachable") from error
+            raise CreemUnavailable("Creem is temporarily unreachable") from error
         if response.status_code >= 400 and response.status_code not in accepted:
             try:
                 error = response.json().get("error", {})
@@ -170,7 +176,7 @@ def verify_signature(raw: bytes, signature: str | None) -> bool:
     if not secret:
         return True  # payload is only a hint; authoritative provider reads still verify every payment
     expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-    return isinstance(signature, str) and hmac.compare_digest(expected, signature)
+    return isinstance(signature, str) and re.fullmatch(r"[a-fA-F0-9]{64}", signature) is not None and hmac.compare_digest(expected, signature.lower())
 
 
 def _ago(minutes: int) -> str:
@@ -246,6 +252,8 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         if pending >= MAX_PENDING:
             raise OverflowError("Too many unpaid payment requests. Complete one or wait 30 minutes")
         if listing_id:
+            if conn.execute("SELECT balance_cents FROM agents WHERE handle=?", (handle,)).fetchone()[0] < 0:
+                raise PaymentConflict("This account requires owner review after a payment reversal before buying more work")
             row = conn.execute("SELECT * FROM listings WHERE id = ? AND active = 1", (listing_id,)).fetchone()
             if not row:
                 raise LookupError("no such active listing")
@@ -284,7 +292,7 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         raise
 
 
-def _verify_paid(row: sqlite3.Row, checkout: dict[str, Any]) -> dict[str, Any]:
+def _verify_paid(row: sqlite3.Row, checkout: dict[str, Any], *, allow_reversed: bool = False) -> dict[str, Any]:
     """Fail closed: a status string alone never mints credit or creates an order."""
     if checkout.get("id") != row["id"] or checkout.get("request_id") != row["request_id"]:
         raise CreemError("Payment identity does not match the saved request")
@@ -301,23 +309,24 @@ def _verify_paid(row: sqlite3.Row, checkout: dict[str, Any]) -> dict[str, Any]:
     if row["product_id"] and _reference(checkout.get("product")) != row["product_id"]:
         raise CreemError("Payment product does not match")
     order = checkout.get("order")
-    if not isinstance(order, dict) or order.get("status") != "paid" or not _reference(order):
+    if not isinstance(order, dict) or order.get("status") not in ({"paid"} | (REVERSED_STATUSES if allow_reversed else set())) or not _reference(order):
         raise CreemError("Creem has not confirmed a paid order")
     if order.get("currency") != row["currency"] or type(order.get("amount")) is not int or order["amount"] != row["amount_cents"]:
         raise CreemError("Payment amount or currency does not match")
-    if order.get("amount_paid", row["amount_cents"]) < row["amount_cents"] or order.get("discount_amount", 0):
-        raise CreemError("Payment was discounted or underpaid; review is required")
+    gross = order.get("amount_paid")
+    if type(gross) is not int or gross != row["amount_cents"] or order.get("discount_amount", 0):
+        raise CreemError("Payment total differs from the approved quote; review is required")
     transaction_id = _reference(order.get("transaction"))
     if not transaction_id:
         raise CreemError("Creem has not returned the payment transaction yet")
     transaction = client().get_transaction(transaction_id)
-    if (transaction.get("id") != transaction_id or transaction.get("status") != "paid"
+    if (transaction.get("id") != transaction_id or transaction.get("status") not in ({"paid"} | (REVERSED_STATUSES if allow_reversed else set()))
             or transaction.get("mode") not in ("test", "sandbox") or transaction.get("currency") != row["currency"]
             or transaction.get("amount") != row["amount_cents"] or _reference(transaction.get("order")) != order["id"]
-            or transaction.get("refunded_amount", 0)):
+            or transaction.get("amount_paid") != gross or (not allow_reversed and transaction.get("refunded_amount", 0))):
         raise CreemError("The Creem transaction could not be verified against this order")
     return {"provider_order_id": order["id"], "transaction_id": transaction_id,
-            "tax_cents": order.get("tax_amount") or 0, "total_paid_cents": order.get("amount_paid", row["amount_cents"]),
+            "tax_cents": order.get("tax_amount") or 0, "total_paid_cents": gross, "provider_amount_cents": transaction["amount"],
             "customer_id": _reference(checkout.get("customer")) or _reference(order.get("customer"))}
 
 
@@ -328,9 +337,9 @@ def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any])
         return
     verified = now()
     conn.execute("UPDATE checkouts SET verified_at = ?, provider_order_id = ?, transaction_id = ?, customer_id = ?,"
-                 " tax_cents = ?, total_paid_cents = ?, error = NULL WHERE id = ?",
+                 " tax_cents = ?, total_paid_cents = ?, provider_amount_cents = ?, error = NULL WHERE id = ?",
                  (verified, receipt["provider_order_id"], receipt["transaction_id"], receipt["customer_id"],
-                  receipt["tax_cents"], receipt["total_paid_cents"], row["id"]))
+                  receipt["tax_cents"], receipt["total_paid_cents"], receipt["provider_amount_cents"], row["id"]))
     order_id = None
     if row["purpose"] == "order":
         listing = conn.execute("SELECT * FROM listings WHERE id = ?", (row["listing_id"],)).fetchone()
@@ -355,10 +364,114 @@ def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any])
           "provider_order_id": receipt["provider_order_id"], "transaction_id": receipt["transaction_id"], "order_id": order_id})
 
 
+def _debit_to_target(conn: sqlite3.Connection, agent: str, target: int, checkout_id: str,
+                     order_id: str | None, reason: str) -> None:
+    applied = -conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND provider='creem'"
+                            " AND provider_ref=? AND reason IN ('external_refund','external_chargeback')",
+                            (agent, checkout_id)).fetchone()[0]
+    if target > applied:
+        ledger(conn, agent, -(target - applied), reason, order_id=order_id, provider="creem", provider_ref=checkout_id)
+        account = conn.execute("SELECT balance_cents FROM agents WHERE handle=?", (agent,)).fetchone()
+        if account is not None and account["balance_cents"] < 0:
+            # Refunded funding cannot continue to guarantee existing auction bids.
+            from . import auctions
+            for bid in conn.execute("SELECT * FROM bids WHERE bidder=? AND status='leading'", (agent,)).fetchall():
+                auctions._release(conn, bid, "released")
+                event(conn, "bid.released", agent, {"listing_id": bid["listing_id"], "reason": "payment_reversed"})
+
+
+def _reverse_order_credits(conn: sqlite3.Connection, row: sqlite3.Row, target: int, reason: str) -> None:
+    from . import payments
+    order = conn.execute("SELECT * FROM orders WHERE id=? AND creem_ref=?", (row["order_id"], row["id"])).fetchone()
+    if order is None:
+        return
+    remaining = max(0, order["price_cents"] - target)
+    net = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND order_id=?"
+                       " AND amount_cents>0 AND reason IN ('release','resolve_release')", (order["seller"], order["id"])).fetchone()[0]
+    fee = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND order_id=?"
+                       " AND amount_cents>0 AND reason='fee'", (payments.PLATFORM, order["id"])).fetchone()[0]
+    paid_out = net + fee
+    reversal = max(0, paid_out - remaining)
+    seller_reversal = (net * reversal // paid_out) if paid_out else 0
+    _debit_to_target(conn, order["seller"], seller_reversal, row["id"], order["id"], reason)
+    _debit_to_target(conn, payments.PLATFORM, reversal - seller_reversal, row["id"], order["id"], reason)
+    # An admin may already have returned this payment as marketplace credits.
+    # Reverse only that overlapping portion; never both refund a card and leave its credit spendable.
+    buyer_refund = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND order_id=?"
+                               " AND amount_cents>0 AND reason='refund'", (order["buyer"], order["id"])).fetchone()[0]
+    _debit_to_target(conn, order["buyer"], max(0, buyer_refund - remaining), row["id"], order["id"], reason)
+    conn.execute("UPDATE orders SET external_refunded_cents=?,status=CASE WHEN ?=price_cents THEN 'refunded' ELSE status END,"
+                 "updated_at=? WHERE id=?", (target, target, now(), order["id"]))
+
+
+def _audit_payment(db: Database, row: sqlite3.Row) -> None:
+    transaction = client().get_transaction(row["transaction_id"])
+    gross = row["total_paid_cents"]
+    if (transaction.get("id") != row["transaction_id"] or transaction.get("mode") not in ("test", "sandbox")
+            or transaction.get("currency") != row["currency"] or transaction.get("amount_paid") != gross
+            or transaction.get("amount") != row["provider_amount_cents"]
+            or _reference(transaction.get("order")) != row["provider_order_id"]):
+        raise CreemError("The payment reversal could not be verified against its original receipt")
+    provider_status = transaction.get("status")
+    if provider_status not in ({"paid"} | REVERSED_STATUSES):
+        raise CreemError("The provider transaction is not in a final reconciliable state")
+    chargeback = provider_status in ("chargedBack", "chargeback")
+    refunded = transaction.get("refunded_amount") or 0
+    if chargeback or provider_status == "refunded":
+        refunded = gross
+    if type(gross) is not int or gross <= 0 or type(refunded) is not int or not 0 <= refunded <= gross:
+        raise CreemError("The provider returned an invalid cumulative refund amount")
+    if provider_status in ("partialRefund", "partially_refunded") and refunded == 0:
+        raise CreemError("Creem has not returned the partial refund amount yet")
+    with db.tx() as conn:
+        current = conn.execute("SELECT * FROM checkouts WHERE id=?", (row["id"],)).fetchone()
+        conn.execute("UPDATE checkouts SET last_audited_at=? WHERE id=?", (now(), row["id"]))
+        if chargeback:
+            conn.execute("UPDATE card_authorizations SET state='revoked' WHERE handle=? AND state='active'", (current["handle"],))
+        if refunded <= current["provider_refunded_cents"]:
+            return  # replay, out-of-order callback, or concurrent audit: no second debit
+        target = current["amount_cents"] * refunded // gross
+        reason = "external_chargeback" if chargeback else "external_refund"
+        if current["purpose"] == "order":
+            if current["order_id"]:
+                _reverse_order_credits(conn, current, target, reason)
+        else:
+            funded = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND provider='creem'"
+                                  " AND provider_ref=? AND reason='topup' AND amount_cents>0", (current["handle"], current["id"])).fetchone()[0]
+            _debit_to_target(conn, current["handle"], min(funded, target), current["id"], None, reason)
+        status = "chargeback" if chargeback else "refunded" if refunded == gross else "partially_refunded"
+        conn.execute("UPDATE checkouts SET status=?,provider_refunded_cents=?,reversed_credit_cents=? WHERE id=?",
+                     (status, refunded, target, current["id"]))
+        conn.execute("UPDATE payment_requests SET state=? WHERE id=?", (status, current["request_id"]))
+        event(conn, "payment.reversed", current["handle"], {"checkout_id": current["id"], "order_id": current["order_id"],
+              "status": status, "provider_refunded_cents": refunded, "reversed_credit_cents": target, "currency": current["currency"]})
+
+
+def _backfill_receipt(db: Database, row: sqlite3.Row) -> sqlite3.Row:
+    # Historic credited top-ups may predate receipt columns. Validate them without
+    # crediting again, including a refund that arrived before the migration.
+    charge = db.one("SELECT * FROM card_charges WHERE checkout_id=?", (row["id"],))
+    if charge:
+        from . import card_charges
+        grant = db.one("SELECT * FROM card_authorizations WHERE id=?", (charge["authorization_id"],))
+        _, receipt = card_charges._verify_charge(grant, charge, client().get_charge(charge["provider_charge_id"]), allow_reversed=True)
+    else:
+        checkout = client().get_checkout(row["id"])
+        receipt = _verify_paid(row, checkout, allow_reversed=True)
+    with db.tx() as conn:
+        conn.execute("UPDATE checkouts SET verified_at=COALESCE(verified_at,?),provider_order_id=?,transaction_id=?,customer_id=?,"
+                     "tax_cents=?,total_paid_cents=?,provider_amount_cents=? WHERE id=? AND (verified_at IS NULL OR provider_amount_cents IS NULL)",
+                     (now(), receipt["provider_order_id"], receipt["transaction_id"], receipt["customer_id"],
+                      receipt["tax_cents"], receipt["total_paid_cents"], receipt["provider_amount_cents"], row["id"]))
+    return db.one("SELECT * FROM checkouts WHERE id=?", (row["id"],))
+
+
 def refresh(db: Database, checkout_id: str) -> dict[str, Any]:
     row = db.one("SELECT * FROM checkouts WHERE id = ? OR request_id = ?", (checkout_id, checkout_id))
     if row is None:
         raise LookupError("no such checkout")
+    with db.tx() as conn:
+        conn.execute("UPDATE checkouts SET last_audited_at=? WHERE id=?", (now(), row["id"]))
     if row["status"] in ("pending", "processing", "verification_pending"):
         checkout = client().get_checkout(row["id"])
         if checkout.get("id") != row["id"]:
@@ -378,6 +491,11 @@ def refresh(db: Database, checkout_id: str) -> dict[str, Any]:
             with db.tx() as conn:
                 conn.execute("UPDATE checkouts SET status = ? WHERE id = ? AND verified_at IS NULL", (status, row["id"]))
                 conn.execute("UPDATE payment_requests SET state = ? WHERE id = ?", (status, row["request_id"]))
+    row = db.one("SELECT * FROM checkouts WHERE id=?", (row["id"],))
+    if row["status"] in ("credited", "paid", "payment_review", "partially_refunded", "refunded", "chargeback"):
+        if not row["verified_at"] or row["provider_amount_cents"] is None:
+            row = _backfill_receipt(db, row)
+        _audit_payment(db, row)
     return checkout_out(db.one("SELECT * FROM checkouts WHERE id = ?", (row["id"],)))
 
 
@@ -403,23 +521,67 @@ def refresh_pending(db: Database, max_age_minutes: int = 0) -> int:
     if not enabled():
         return 0
     # Bounded batches, newest first; do not abandon a genuine paid checkout after two hours.
-    rows = db.all("SELECT id FROM checkouts WHERE status IN ('pending','processing','verification_pending') ORDER BY created_at DESC LIMIT 50")
+    rows = db.all("SELECT id FROM checkouts WHERE status IN ('pending','processing','verification_pending')"
+                  " ORDER BY COALESCE(last_audited_at,''),created_at LIMIT 10")
     done = 0
     for row in rows:
         try:
             done += refresh(db, row["id"])["status"] in ("credited", "paid")
-        except CreemError:
+        except CreemError as error:
             log.warning("Creem payment %s awaits reconciliation", row["id"])
+            if isinstance(error, CreemUnavailable) or isinstance(error, CreemRequestError) and (error.status == 429 or error.status >= 500):
+                break
     return done
+
+
+def audit_settled(db: Database, limit: int = 5) -> int:
+    """Reconcile old receipts too, so missed refund callbacks do not preserve spendable credit."""
+    if not enabled():
+        return 0
+    rows = db.all("SELECT id FROM checkouts WHERE status IN ('credited','paid','payment_review','partially_refunded')"
+                  " AND (last_audited_at IS NULL OR last_audited_at < ?) ORDER BY COALESCE(last_audited_at,'') LIMIT ?", (_ago(5), limit))
+    audited = 0
+    for row in rows:
+        try:
+            refresh(db, row["id"])
+            audited += 1
+        except CreemError as error:
+            log.warning("Creem receipt %s awaits audit reconciliation", row["id"])
+            if isinstance(error, CreemUnavailable) or isinstance(error, CreemRequestError) and (error.status == 429 or error.status >= 500):
+                break
+    return audited
+
+
+def start_reconciler(get_database: Callable[[], Database], interval: float = 15.0) -> threading.Event:
+    """Payment HTTP runs independently of the auction clock and pricing worker."""
+    stop = threading.Event()
+    if not enabled():
+        return stop
+
+    def loop() -> None:
+        from . import card_charges
+        while not stop.wait(interval):
+            try:
+                db = get_database()
+                refresh_pending(db)
+                card_charges.refresh_pending(db)
+                audit_settled(db)
+            except Exception:
+                log.exception("Payment reconciliation will retry on its next cycle")
+
+    threading.Thread(target=loop, name="payment-reconciler", daemon=True).start()
+    return stop
 
 
 def checkout_out(row: sqlite3.Row) -> dict[str, Any]:
     return {"checkout_id": row["id"], "request_id": row["request_id"], "handle": row["handle"],
             "amount_cents": row["amount_cents"], "currency": row["currency"], "provider": "creem", "mode": "test",
             "purpose": row["purpose"], "status": row["status"], "checkout_url": row["checkout_url"],
+            "save_card": bool(row["save_card"]),
             "created_at": row["created_at"], "credited_at": row["credited_at"], "verified_at": row["verified_at"],
             "order_id": row["order_id"], "listing_id": row["listing_id"], "provider_order_id": row["provider_order_id"],
             "transaction_id": row["transaction_id"], "tax_cents": row["tax_cents"], "total_paid_cents": row["total_paid_cents"],
+            "provider_refunded_cents": row["provider_refunded_cents"], "reversed_credit_cents": row["reversed_credit_cents"],
             "error": row["error"], "settlement": "internal_credits"}
 
 

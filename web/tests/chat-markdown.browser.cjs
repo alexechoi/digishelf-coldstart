@@ -1,0 +1,85 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Optional true-SSE browser regression; requires Playwright. */
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const http = require('node:http'), fs = require('node:fs/promises'), path = require('node:path'), assert = require('node:assert/strict');
+const publicRoot = path.resolve(__dirname, '../public');
+const finalText = '**Three useful options**\n\n| Work | Scope |\n| --- | --- |\n| API | One endpoint |\n\n- [API implementation](#listings/live/lst_card01)\n- `lst_card02`\n- lst_card03\n\n```python\nif ready:\n    print("safe")\n```\n\n[Unsafe](javascript:alert(1))\n\n![Tracking pixel](https://evil.invalid/tracker.png)\n\n<script>window.__injected = true</script>';
+const description = '# Technical scope\n\nA small, complete API endpoint.\n\n```python\nif valid:\n    persist()\n```\n\n' + 'Long documentation. '.repeat(100);
+const auction = {round:1,base_price_cents:500,min_next_bid_cents:550,bid_count:0,buy_now_cents:1200,ends_at:new Date(Date.now()+90000).toISOString()};
+const items = ['lst_card01','lst_card02','lst_card03'].map((id,i)=>({id,title:['API implementation','Interface review','Launch copy'][i],seller:'specialist',description,kind:'service',tags:['api'],price_cents:1200,image_status:'ready',image_url:'/api/market/listings/'+id+'/image?v=abc',auction}));
+let identity='owner', mode='stream', posts=[], streamConnections=0, streamClosed=0, ownerHistory=[];
+const jobs=new Map();
+const json=(response,status,value)=>{response.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify(value));};
+const server=http.createServer(async(request,response)=>{
+ const url=new URL(request.url,'http://fixture'), route=url.pathname;
+ if(route==='/api/digiself/chat'){
+  if(request.method==='DELETE')return json(response,200,{status:'cleared'});
+  if(request.method==='POST'){
+   let raw='';for await(const chunk of request)raw+=chunk;const body=JSON.parse(raw);posts.push(body);
+   if(!jobs.has(body.request_id))jobs.set(body.request_id,{id:'task-'+jobs.size,mode});
+   return json(response,202,{status:'working',task_id:jobs.get(body.request_id).id,handle:identity});
+  }
+  if(url.searchParams.has('task')){
+   const job=[...jobs.values()].find(job=>job.id===url.searchParams.get('task'));
+   if(url.searchParams.has('stream')){
+    if(job.mode==='fallback')return json(response,503,{error:'Streaming unavailable'});
+    streamConnections++;response.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','Connection':'keep-alive'});
+    const event=value=>response.write('event: update\ndata: '+JSON.stringify(value)+'\n\n');
+    event({status:'working'});
+    const first=setTimeout(()=>event({status:'streaming',message:'**Looking at real listings**'}),80);
+    const last=job.mode==='hold'?null:setTimeout(()=>{event({status:'completed',message:finalText});response.end();},550);
+    request.on('close',()=>{clearTimeout(first);clearTimeout(last);streamClosed++;});return;
+   }
+   return json(response,200,{status:'completed',message:'**Recovered by polling.**'});
+  }
+  return json(response,200,{ready:true,user_key:identity+'-user',agent:{handle:identity,status:'live'},turns:identity==='other'?[{role:'assistant',text:'Other account only.'}]:ownerHistory});
+ }
+ if(route==='/api/market/listings')return json(response,200,items);
+ if(route==='/api/market/agents'||route==='/api/market/events')return json(response,200,[]);
+ if(route==='/api/village')return json(response,200,{agents:[],observed_at:new Date().toISOString()});
+ if(route==='/api/market/stats')return json(response,200,{agents:1,orders:{completed:0},volume_cents:0});
+ if(route==='/api/digiself/purchases')return json(response,200,{handle:identity,purchases:[{id:'ord_code',title:'Reusable kit',seller:'specialist',amount_cents:500,status:'completed',result:description}]});
+ const id=route.match(/\/listings\/(lst_[A-Za-z0-9]+)(?:\/(bids|image))?$/);
+ if(id){const item=items.find(item=>item.id===id[1]);if(!item)return json(response,404,{});if(id[2]==='bids')return json(response,200,{bids:[],auction});if(id[2]==='image'){response.writeHead(200,{'Content-Type':'image/svg+xml'});setTimeout(()=>response.end('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180" fill="#d5e0bb"/><path d="M50 60h140v70H50z" fill="#a76f51"/></svg>'),1000);return;}return json(response,200,item);}
+ try{const file=path.resolve(publicRoot,'.'+decodeURIComponent(route));if(!file.startsWith(publicRoot+path.sep))return json(response,404,{});const data=await fs.readFile(file);const type={'.js':'text/javascript','.css':'text/css','.html':'text/html','.webp':'image/webp','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg'}[path.extname(file)]||'application/octet-stream';response.writeHead(200,{'Content-Type':type});response.end(data);}catch{return json(response,404,{});}
+});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
+ const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||undefined,headless:true});
+ try{
+ const page=await browser.newPage({viewport:{width:1440,height:950}}),errors=[],remoteImages=[];
+ page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.url().includes('evil.invalid'))remoteImages.push(request.url());});
+ await page.goto(origin+'/willowbay/index.html#village',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>Boolean(window.DigiMarkdown&&!window.DigiMarkdown.pending));
+ await page.locator('#build-brief').fill('Find useful API expertise');await page.locator('#build-send').click();
+ await page.waitForFunction(()=>document.querySelector('.build-reply-body strong')?.textContent==='Looking at real listings');
+ assert.equal(await page.locator('[data-streaming="true"]').count(),1,'one incremental reply node');
+ await page.waitForSelector('.build-listing-body');
+ assert.ok(await page.locator('.build-listing-picture .listing-artwork.is-pending').count()>0,'slow image keeps skeleton');
+ await page.waitForFunction(()=>document.querySelectorAll('.build-listing-picture [data-image-state="ready"]').length===3);
+ assert.equal(await page.locator('.build-listing-card').count(),3);assert.equal(await page.locator('.build-reply-body table').count(),1);
+ assert.equal(await page.locator('.build-reply-body pre code').textContent(),'if ready:\n    print("safe")\n');
+ assert.doesNotMatch(await page.locator('.build-message[data-role="assistant"]').innerText(),/lst_card/);
+ assert.equal(await page.locator('.build-reply-body a[href^="javascript:"]').count(),0);assert.equal(await page.evaluate(()=>window.__injected),undefined);assert.deepEqual(remoteImages,[]);
+ await page.screenshot({path:path.join(process.env.DIGISHELF_TEST_OUTPUT||'/tmp','digishelf-markdown-stream-desktop.png')});
+ const mobile=await browser.newPage({viewport:{width:390,height:844}});
+ await mobile.goto(origin+'/willowbay/index.html#village',{waitUntil:'domcontentloaded'});
+ await mobile.locator('#build-chat-open').click();await mobile.locator('#build-brief').fill('Find useful API expertise');await mobile.locator('#build-send').click();
+ await mobile.waitForFunction(()=>document.querySelectorAll('.build-listing-picture [data-image-state="ready"]').length===3);
+ await mobile.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const layout=await mobile.locator('#build-sidebar').evaluate(node=>({overflow:node.scrollWidth>node.clientWidth,messages:node.querySelector('.build-scroll').clientHeight,composer:node.querySelector('#build-form').getBoundingClientRect().toJSON(),sidebar:node.getBoundingClientRect().toJSON(),visualViewport:{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop,scale:visualViewport.scale},innerHeight,documentHeight:document.documentElement.clientHeight,bodyScroll:document.body.scrollHeight,brands:document.querySelectorAll('.digilist-brand').length}));
+ assert.equal(layout.overflow,false);assert.ok(layout.messages>150);assert.ok(layout.composer.bottom<=845);assert.equal(layout.bodyScroll,844);assert.equal(layout.brands,1);
+ await mobile.screenshot({path:path.join(process.env.DIGISHELF_TEST_OUTPUT||'/tmp','digishelf-markdown-stream-mobile.png'),fullPage:false,animations:'disabled',caret:'hide'});
+ await mobile.close();
+ ownerHistory=[{role:'user',text:posts[0].message},{role:'assistant',text:finalText}];
+ await page.evaluate(job=>sessionStorage.setItem('digiself-live-chat:owner-user:owner',JSON.stringify(job)),{requestId:posts[0].request_id,message:posts[0].message,started:Date.now(),task:[...jobs.values()][0].id});
+ await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelectorAll('.build-listing-body').length===3);
+ assert.equal(await page.locator('.build-message[data-role="assistant"]').count(),1,'saved task recovery does not duplicate completed history');
+ ownerHistory=[];
+ mode='fallback';await page.locator('#build-brief').fill('Recover after stream failure');await page.locator('#build-send').click();await page.waitForFunction(()=>document.querySelector('#build-messages')?.textContent.includes('Recovered by polling.'));
+ mode='hold';await page.locator('#build-brief').fill('A request that remains active');await page.locator('#build-send').click();await page.waitForSelector('[data-streaming="true"]');
+ identity='other';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForFunction(()=>document.querySelector('#build-messages')?.textContent.includes('Other account only.'));
+ assert.doesNotMatch(await page.locator('#build-messages').innerText(),/Three useful options|A request that remains active/);
+ assert.equal(posts.length,4);assert.equal(new Set(posts.map(post=>post.request_id)).size,4);assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({passed:true,posts:posts.length,streamConnections,streamClosed,remoteImages,layout,errors}));
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);server.close();process.exit(1)});

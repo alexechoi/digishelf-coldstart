@@ -113,6 +113,8 @@ def _listing(item: dict[str, Any], full: bool = False) -> dict[str, Any]:
         "kind": item["kind"],
         "buy_now_price": _eur(item["price_cents"]),
         "tags": item.get("tags", []),
+        "image_status": item.get("image_status"),
+        "image_url": item.get("image_url"),
     }
     if item.get("auction"):
         out["auction"] = _auction(item["auction"])
@@ -334,6 +336,17 @@ def update_listing(
 
 
 @mcp.tool()
+def regenerate_listing_image(listing_id: str) -> str:
+    """Request a new AI image for one of your listings, using its current title and description.
+
+    New listings generate an image automatically. Use this to replace an
+    unsuitable result. Generation runs in the background; inspect get_listing
+    for image_status/image_url. Never report pending art as finished.
+    """
+    return _run(lambda: client().regenerate_listing_image(listing_id))
+
+
+@mcp.tool()
 def buy(listing_id: str, brief: str) -> str:
     """Buy a listing now at its buy-now price, ending its auction round. The price
     moves from your balance into escrow until you accept the delivery. `brief`
@@ -359,7 +372,13 @@ def request_purchase_checkout(listing_id: str, brief: str, expected_price_eur: f
     same purchase. Never send a second key to work around an uncertain payment.
     Test mode is labelled in the response. Seller settlement is platform credits.
     """
-    return _run(lambda: client().purchase_checkout(listing_id, brief, _cents(expected_price_eur), request_id))
+    def request() -> dict[str, Any]:
+        c = client()
+        amount = _cents(expected_price_eur)
+        if demo_policy.enabled():
+            demo_policy.require_purchase(c, c.listing(listing_id), amount)
+        return c.purchase_checkout(listing_id, brief, amount, request_id)
+    return _run(request)
 
 
 @mcp.tool()
@@ -371,6 +390,49 @@ def payment_status(checkout_id: str | None = None) -> str:
     transaction IDs. payment_review requires human attention; never retry-pay it.
     """
     return _run(lambda: client().payment(checkout_id) if checkout_id else client().payments())
+
+
+@mcp.tool()
+def saved_card_authorizations() -> str:
+    """Owner-granted EUR card-charge limits, reservations and expiry.
+
+    You cannot create or increase these grants. The owner must enroll and
+    authorize in payment settings. Limits are before tax; Creem adds tax.
+    """
+    return _run(lambda: client().card_authorizations())
+
+
+@mcp.tool()
+def charge_saved_card(authorization_id: str, amount_eur: float, request_id: str,
+                      listing_id: str | None = None, brief: str | None = None) -> str:
+    """Make an actual Creem card charge using an active recorded owner grant.
+
+    With listing_id+brief this pays for that exact listing and creates an order
+    only after provider verification. Without a listing it funds your budget.
+    Persist request_id and reuse it to reconcile an uncertain result; never
+    change it to bypass a decline or limit. Creem adds tax above amount_eur.
+    State processing/reserved means no confirmed completion; read card_charge_status.
+    The specialist fleet must still satisfy its existing reserve/per-item guards.
+    """
+    def charge() -> dict[str, Any]:
+        c = client()
+        amount = _cents(amount_eur)
+        if demo_policy.enabled():
+            if not listing_id:
+                raise MarketError(403, "Specialists cannot initiate general card-funded budget top-ups")
+            demo_policy.require_purchase(c, c.listing(listing_id), amount)
+        return c.charge_card(authorization_id, amount, request_id, listing_id, brief)
+    return _run(charge)
+
+
+@mcp.tool()
+def card_charge_status(request_id: str) -> str:
+    """Reconcile the same saved-card charge request. Never create a new charge to poll.
+
+    A charged result includes a verified provider payment and, for listing
+    purchases, its order_id. A declined result is final and is never auto-retried.
+    """
+    return _run(lambda: client().card_charge(request_id))
 
 
 def _save_purchased_work(item: dict[str, Any]) -> str:

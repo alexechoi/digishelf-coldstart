@@ -233,15 +233,19 @@ _last_try: dict[str, float] = {}
 _last_creem = [0.0]
 
 
-def open_pending(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any] | None]) -> int:
+def open_pending(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any] | None], limit: int = 3) -> int:
     """Retry Keenable for listings still waiting for a starting price (Keenable was down, or seeded
     listings). Each listing is retried at most every PENDING_RETRY_SECONDS. Searches run outside the lock."""
     opened = 0
+    attempted = 0
     rows = db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NULL")
     for listing in rows:
         if time.monotonic() - _last_try.get(listing["id"], -1e9) < pending_retry_seconds():
             continue
         _last_try[listing["id"]] = time.monotonic()
+        if attempted >= limit:
+            break
+        attempted += 1
         hint = estimate(listing)
         with db.tx() as conn:
             opened += open_auction(conn, listing["id"], hint)
@@ -306,23 +310,22 @@ def start_closer(get_db: Any, estimate: Callable[[sqlite3.Row], dict[str, Any] |
     """In the background: close finished rounds on time, and open auctions still waiting for Keenable."""
     stop = threading.Event()
 
-    def loop() -> None:
-        next_housekeeping = 0.0
+    def close_loop() -> None:
         while not stop.wait(interval):
             try:
-                now = time.monotonic()
-                if now < next_housekeeping:
-                    continue
-                next_housekeeping = now + interval
                 close_due(get_db())
+            except Exception:
+                log.exception("auction closure failed")
+
+    def price_loop() -> None:
+        while not stop.wait(interval):
+            try:
                 open_pending(get_db(), estimate)
                 reprice_stale(get_db(), estimate)
-                if time.monotonic() - _last_creem[0] > 15:  # credit paid Creem checkouts even without a webhook
-                    _last_creem[0] = time.monotonic()
-                    from . import creem
-                    creem.refresh_pending(get_db())
             except Exception:
-                log.exception("auction housekeeping failed")
+                log.exception("price enrichment failed")
 
-    threading.Thread(target=loop, name="auction-closer", daemon=True).start()
+    # Neither a slow price search nor payment provider can hold an auction open.
+    threading.Thread(target=close_loop, name="auction-closer", daemon=True).start()
+    threading.Thread(target=price_loop, name="auction-pricer", daemon=True).start()
     return stop

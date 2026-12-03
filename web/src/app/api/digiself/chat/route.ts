@@ -28,6 +28,41 @@ export async function GET(request: Request) {
     const task = new URL(request.url).searchParams.get("task");
     if (task) {
       if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it first.", 409);
+      if (new URL(request.url).searchParams.get("stream") === "1") {
+        const encoder = new TextEncoder();
+        let cancelled = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const started = Date.now();
+        const stream = new ReadableStream({
+          start(controller) {
+            let previous = "";
+            const close = () => { if (!cancelled) { cancelled = true; clearTimeout(timer); controller.close(); } };
+            const push = (value: unknown) => {
+              if (cancelled) return;
+              const data = JSON.stringify(value);
+              if (data !== previous) { controller.enqueue(encoder.encode(`event: update\ndata: ${data}\n\n`)); previous = data; }
+            };
+            const poll = async () => {
+              if (cancelled) return;
+              try {
+                const result = await readChatJob(owner, task);
+                push(result);
+                if (result.status === "completed" || result.status === "failed") { close(); return; }
+              } catch (error) {
+                if (error instanceof ChatError && error.status < 500) { push({ status: "failed", error: error.message }); close(); return; }
+                push({ status: "reconnecting" });
+              }
+              if (Date.now() - started > 12 * 60 * 1000) { close(); return; }
+              if (!cancelled) timer = setTimeout(poll, 1200);
+            };
+            request.signal.addEventListener("abort", close, { once: true });
+            controller.enqueue(encoder.encode(": connected\n\n"));
+            void poll();
+          },
+          cancel() { cancelled = true; clearTimeout(timer); },
+        });
+        return new Response(stream, { headers: { ...headers, "Content-Type": "text/event-stream", "Connection": "keep-alive", "X-Accel-Buffering": "no", "Cache-Control": "private, no-store, no-transform" } });
+      }
       return json(await readChatJob(owner, task));
     }
     let turns = [];

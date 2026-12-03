@@ -27,7 +27,7 @@ printf 'RELEASE=%s\nWEB_URL=%s\nAPI_URL=%s\n' "$release" "$WEB_URL" "$API_URL" >
 chmod 600 "$staging/source/deploy/runtime.env"
 for name in \
   NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY PUBLIC_SITE_URL \
-  CREEM_API_KEY CREEM_MODE CREEM_EARNINGS_USER_IDS CREEM_PRODUCT_ID \
+  CREEM_API_KEY CREEM_MODE CREEM_CARD_CHARGES_ENABLED CREEM_EARNINGS_USER_IDS CREEM_PRODUCT_ID \
   BOAT_AGENTS_API_KEY WORKER_ENABLED KEENABLE_API_KEY FAL_KEY CREEM_WEBHOOK_SECRET; do
   printf '%s=%q\n' "$name" "${!name:-}" >> "$staging/source/deploy/runtime.env"
 done
@@ -39,7 +39,7 @@ remote_archive="/tmp/digishelf-$release-$(date +%s)-$RANDOM.tgz"
 python3 deploy/upload.py "$staging/release.tgz" "$remote_archive"
 boat exec "$BOAT_SANDBOX_ID" --timeout 0 "mkdir -p $release_dir && tar -xzf $remote_archive -C $release_dir && rm $remote_archive && cd $release_dir && bash deploy/start.sh"
 curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$WEB_URL/" -o /dev/null
-curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$API_URL/health"
+curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$API_URL/ready"
 echo
 echo "Deployed $release"
 echo "Web: $WEB_URL"

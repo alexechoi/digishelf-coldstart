@@ -51,7 +51,7 @@ await page.locator('#purchased-link').click();
 await page.waitForSelector('.purchased-card h2');
 await page.locator('.purchased-result summary').click();
 assert.equal(await page.evaluate(()=>window.__injected),undefined,'purchased content never executes');
-assert.match(await page.locator('.purchased-result pre').innerText(),/Actual purchased work/);
+assert.match(await page.locator('.purchased-markdown').innerText(),/Actual purchased work/);
 await page.screenshot({path:path.join(output, 'digishelf-night-library-desktop.png'),fullPage:true});
 await page.setViewportSize({width:390,height:844});
 await page.screenshot({path:path.join(output, 'digishelf-night-library-mobile.png'),fullPage:true});

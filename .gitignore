@@ -14,3 +14,6 @@ coord/relay/node_modules/
 
 # concord local agent state
 .concord/cloud-agents/
+
+# Python deployment test caches
+deploy/__pycache__/

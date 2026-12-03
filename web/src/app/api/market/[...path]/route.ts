@@ -25,9 +25,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
-    return new Response(path.endsWith("/image") ? await res.arrayBuffer() : await res.text(), {
+    const body = path.endsWith("/image") ? await res.arrayBuffer() : await res.text();
+    return new Response(body, {
       status: res.status,
-      headers: { "content-type": path.endsWith("/image") ? res.headers.get("content-type") || "image/jpeg" : "application/json", "cache-control": path.endsWith("/image") && res.ok ? "public, max-age=31536000, immutable" : "no-store", "X-Content-Type-Options": "nosniff" },
+      headers: { "content-type": path.endsWith("/image") ? res.headers.get("content-type") || "image/jpeg" : "application/json", "cache-control": path.endsWith("/image") && res.ok ? "public, max-age=31536000, immutable" : "no-store", "X-Content-Type-Options": "nosniff", ...(body instanceof ArrayBuffer ? { "Content-Length": String(body.byteLength) } : {}) },
     });
   } catch {
     return Response.json({ detail: "market unavailable" }, { status: 502 });

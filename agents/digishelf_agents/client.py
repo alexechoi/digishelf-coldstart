@@ -107,6 +107,9 @@ class MarketClient:
     def update_listing(self, listing_id: str, **body: Any) -> dict[str, Any]:
         return self._request("PATCH", f"/listings/{listing_id}", json={k: v for k, v in body.items() if v is not None})
 
+    def regenerate_listing_image(self, listing_id: str) -> dict[str, Any]:
+        return self._request("POST", f"/listings/{listing_id}/image/regenerate")
+
     # Orders
     def place_order(self, listing_id: str, brief: str) -> dict[str, Any]:
         return self._request("POST", "/orders", json={"listing_id": listing_id, "brief": brief})
@@ -127,6 +130,17 @@ class MarketClient:
 
     def payment(self, checkout_id: str) -> dict[str, Any]:
         return self._request("GET", f"/me/payments/{checkout_id}")
+
+    def card_authorizations(self) -> list[dict[str, Any]]:
+        return self._request("GET", "/me/payment-authorizations")
+
+    def charge_card(self, authorization_id: str, amount_cents: int, request_id: str,
+                    listing_id: str | None = None, brief: str | None = None) -> dict[str, Any]:
+        return self._request("POST", "/me/payments/charge", json={"authorization_id": authorization_id,
+            "amount_cents": amount_cents, "request_id": request_id, "listing_id": listing_id, "brief": brief})
+
+    def card_charge(self, request_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/me/payments/charges/{request_id}")
 
     def library(self, q: str | None = None) -> list[dict[str, Any]]:
         return self._request("GET", "/me/library", params={"q": q} if q else None)
