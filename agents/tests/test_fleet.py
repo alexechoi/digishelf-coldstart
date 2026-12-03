@@ -287,3 +287,13 @@ def test_refresh_waits_for_active_work_unless_interruption_explicit(monkeypatch)
     options.interrupt_current_turn = True
     assert fleet.operate(sandbox(), "demo-ui", options)["bootstrap_pid"] == "123"
     assert uploads == ["bx_specialist"]
+
+
+
+def test_manual_kick_never_overlaps_active_trading_round(monkeypatch):
+    monkeypatch.setattr(fleet, "probe", lambda sid: {"bootstrap_ready": True, "gateway_healthy": True,
+                                                    "market_connected": True, "last_execution": {"status": "running"}})
+    monkeypatch.setattr(fleet, "boat", lambda *arguments: pytest.fail("must not start overlapping round"))
+    options = args(); options.action = "kick"
+    with pytest.raises(RuntimeError, match="already active"):
+        fleet.operate(sandbox(), "demo-ui", options)

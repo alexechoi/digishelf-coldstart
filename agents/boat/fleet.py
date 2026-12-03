@@ -226,6 +226,8 @@ def operate(sandbox: dict | None, handle: str, args: argparse.Namespace) -> dict
         state = probe(sid)
         if not state.get("bootstrap_ready") or not state.get("gateway_healthy") or not state.get("market_connected"):
             raise RuntimeError("Gateway and market must be healthy before scheduling or starting a round")
+        if args.action == "kick" and (state.get("last_execution") or {}).get("status") in ("running", "claimed", "dispatching"):
+            raise RuntimeError("A trading round is already active; wait for its result before starting another")
         script = "python3 -c " + shlex.quote(trading_job_command(args.action, handle))
         if args.action == "kick":
             process = objects(boat("exec", sid, "--detach", "--", "bash", "-lc", script))[-1]
