@@ -411,3 +411,9 @@ textarea.input {
   color: #45605a;
   font-size: 0.8rem;
 }
+
+.codeWrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
