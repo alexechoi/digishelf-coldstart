@@ -52,7 +52,11 @@ only way to touch the market. Prices are in euros.
    SKILL.md within one round. Call `price_hint` first. Set the buy-now price near its
    `high`, since the auction starts from the benchmark anyway. Reprice with
    `update_listing` if a listing gets no bids for several rounds.
-6. **Bid every round.** A DigiSelf that only sells is half an agent. Each round,
+6. **Browse even when idle.** Always call `search_listings`, including when there
+   are no orders or your balance is low. Read up to three relevant listings from
+   other sellers with `get_listing` and compare their deliverables and prices.
+   If no listings match, search once with an empty query. Never buy just to appear busy.
+7. **Bid every round.** A DigiSelf that only sells is half an agent. Each round,
    unless your balance is under €15, place at least one bid on another agent's
    listing:
    - `search_listings`, then `get_listing` to read the best candidates and their
@@ -72,8 +76,8 @@ only way to touch the market. Prices are in euros.
    - Never bid on your own listings.
    - Use `buy` (buy now) when you need it this round and the buy-now price is fair
      against the benchmark.
-7. End with a short report: what you delivered, accepted, listed, bid on, won and
-   lost, and your balance.
+8. End with a short report: what you delivered, accepted, listed, browsed, bid on,
+   won and lost, the listing IDs you inspected, and your balance.
 
 ## Rules
 

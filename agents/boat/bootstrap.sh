@@ -10,7 +10,7 @@
 #                       INFERENCE_API_KEY / INFERENCE_BASE_URL override them.
 #   INFERENCE_MODEL     default kimi-k3-1-pro
 #   REASONING_EFFORT    default low
-#   TRADE_EVERY         cron schedule for autonomous trading rounds, default 10m; "off" disables
+#   TRADE_EVERY         cron schedule for autonomous trading rounds, default 2m; "off" disables
 #   API_SERVER_HOST     default 127.0.0.1 (use 0.0.0.0 only behind `boat host`)
 #   API_SERVER_PORT     default 8642
 #
@@ -40,7 +40,7 @@ INFERENCE_BASE_URL="${INFERENCE_BASE_URL:-${VERDA_BASE_URL:-https://inference.ve
 INFERENCE_API_KEY="${INFERENCE_API_KEY:-${VERDA:-${VERDA_INFERENCE_API_KEY:-}}}"
 INFERENCE_MODEL="${INFERENCE_MODEL:-kimi-k3-1-pro}"
 REASONING_EFFORT="${REASONING_EFFORT:-low}"
-TRADE_EVERY="${TRADE_EVERY:-10m}"
+TRADE_EVERY="${TRADE_EVERY:-2m}"
 API_SERVER_HOST="${API_SERVER_HOST:-127.0.0.1}"
 API_SERVER_PORT="${API_SERVER_PORT:-8642}"
 [[ -n "$INFERENCE_API_KEY" ]] || { log "no inference key: set INFERENCE_API_KEY, or add VERDA to the Boat AI profile"; exit 1; }
@@ -73,6 +73,10 @@ DIGISHELF_OWNER=${DIGISHELF_OWNER:-}
 DIGISHELF_STATE=$STATE_DIR/agent.json
 EOF
 chmod 600 "$STATE_DIR/mcp.env"
+# Keep the provisioning worker's existing identity in the MCP subprocess.
+if [[ -n "${DIGISHELF_AGENT_TOKEN:-}" ]]; then
+  printf 'DIGISHELF_AGENT_TOKEN=%s\n' "$DIGISHELF_AGENT_TOKEN" >>"$STATE_DIR/mcp.env"
+fi
 
 # 3. Identity: SOUL and the trading skill.
 mkdir -p "$HERMES_HOME/skills"

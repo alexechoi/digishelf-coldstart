@@ -24,15 +24,16 @@ function paint(a){
  if(a.id==='you'&&a.moving)keepPlayerInView(a.pos);
  a.figure.style.backgroundPositionX=((a.moving?Math.floor(a.gait)%4:1)*100/3)+'%';
 }
-function makeActor(id){
+function makeActor(id,skin=id){
  const player=id==='you',node=document.createElement('button');
  node.className='person'+(player?' player':'');node.dataset.person=id;
- node.innerHTML='<span class="figure"></span><img class="thinking-pose" alt="" draggable="false" src="assets/'+id+'-thinking.webp"><span class="label">'+nameOf(id)+'</span><span class="bubble" hidden></span>';
+ node.innerHTML='<span class="figure"></span><img class="thinking-pose" alt="" draggable="false" src="assets/'+skin+'-thinking.webp"><span class="label"></span><span class="bubble" hidden></span>';
+ node.querySelector('.label').textContent=nameOf(id);
  if(!player){node.setAttribute('aria-label','Walk to '+nameOf(id)+' and talk');node.onclick=e=>{e.stopPropagation();approach(id);};}
  if(player){node.setAttribute('aria-label','Open your DigiSelf');node.onclick=e=>{e.stopPropagation();openDigiSelf();};}
  $('actors').append(node);
  const a={id,node,figure:node.querySelector('.figure'),bubble:node.querySelector('.bubble'),pos:[...roads[starts[id]]],route:[],moving:false,facing:1,gait:0,rest:0,action:'Walking the village'};
- a.figure.style.setProperty('--walk-art','url(assets/'+id+'-walk.webp)');
+ a.figure.style.setProperty('--walk-art','url(assets/'+skin+'-walk.webp)');
  actors[id]=a;paint(a);
 }
 function setAction(a,text){a.action=text;if(a.id!=='you')a.node.title=nameOf(a.id)+' · '+text;}
