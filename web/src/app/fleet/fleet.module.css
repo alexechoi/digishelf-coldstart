@@ -178,30 +178,10 @@
   color: var(--err);
 }
 
-.demoBanner {
-  padding: 10px 14px;
-  border: 1px dashed var(--ocean);
-  background: var(--ocean-50);
-  color: var(--ocean-700);
-}
-
 .link {
   color: var(--ocean);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.demoTag {
-  display: inline-block;
-  padding: 0 5px;
-  border: 1px dashed var(--ocean);
-  font-family: var(--mono);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--ocean);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  vertical-align: 1px;
 }
 
 /* State pills and dots. */
@@ -346,10 +326,6 @@
 
 .vmName {
   font-weight: 600;
-}
-
-.synthetic td {
-  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(38, 63, 169, 0.035) 6px 12px);
 }
 
 .flash td {

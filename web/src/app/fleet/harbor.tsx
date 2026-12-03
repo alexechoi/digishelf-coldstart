@@ -523,7 +523,6 @@ export function Harbor({ vms, now }: { vms: FleetVM[]; now: number }) {
       const order = [...boats.current.values()].sort((a, b) => a.d - b.d);
       const newHits: Hit[] = [];
       const labels: { b: Boat; v: FleetVM; x: number; y: number }[] = [];
-      const many = list.length > 24;
       for (const b of order) {
         const v = byKey.get(b.key);
         if (!v) continue;
@@ -540,7 +539,7 @@ export function Harbor({ vms, now }: { vms: FleetVM[]; now: number }) {
           rigT: clock - b.changedAt + hash(b.key, 9) * 3,
         });
         newHits.push({ key: b.key, x0: r.x0 * geo.P, y0: r.y0 * geo.P, x1: r.x1 * geo.P, y1: r.y1 * geo.P });
-        if (isSel || isHov || !(v.synthetic && many)) labels.push({ b, v, x: Math.round(b.x) * geo.P, y: r.y0 * geo.P });
+        labels.push({ b, v, x: Math.round(b.x) * geo.P, y: r.y0 * geo.P });
       }
       hits.current = newHits;
 
@@ -568,12 +567,12 @@ export function Harbor({ vms, now }: { vms: FleetVM[]; now: number }) {
       ctx.textBaseline = "middle";
       ctx.textAlign = "center";
       const rank = (l: (typeof labels)[number]) =>
-        selectedRef.current === l.b.key ? 0 : hoverRef.current === l.b.key ? 1 : l.v.synthetic ? 3 + (l.b.phase === "docked" ? 1 : 0) : 2;
+        selectedRef.current === l.b.key ? 0 : hoverRef.current === l.b.key ? 1 : 2;
       labels.sort((a, b) => rank(a) - rank(b) || b.b.d - a.b.d);
       const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
       for (const l of labels) {
         const { b, v } = l;
-        const text = v.synthetic ? `demo · ${v.name.replace(/^demo-/, "")}` : labelOf(v);
+        const text = labelOf(v);
         const tw = Math.ceil(ctx.measureText(text).width) + 10;
         const x = Math.max(tw / 2 + 4, Math.min(W - tw / 2 - 4, l.x));
         let ly = -1;
@@ -597,13 +596,13 @@ export function Harbor({ vms, now }: { vms: FleetVM[]; now: number }) {
         }
         const isSel = selectedRef.current === b.key;
         ctx.fillStyle =
-          b.phase === "failed" ? "rgba(180,35,24,0.92)" : b.phase === "docked" ? "rgba(77,77,77,0.85)" : isSel ? "#263fa9" : v.synthetic ? "rgba(254,254,254,0.78)" : "rgba(15,22,52,0.82)";
+          b.phase === "failed" ? "rgba(180,35,24,0.92)" : b.phase === "docked" ? "rgba(77,77,77,0.85)" : isSel ? "#263fa9" : "rgba(15,22,52,0.82)";
         ctx.fillRect(Math.round(x - tw / 2), ly - 8, tw, 16);
         if (isSel) {
           ctx.strokeStyle = "#fefefe";
           ctx.strokeRect(Math.round(x - tw / 2) + 0.5, ly - 7.5, tw - 1, 15);
         }
-        ctx.fillStyle = v.synthetic && b.phase !== "failed" && b.phase !== "docked" && !isSel ? "#162358" : "#fefefe";
+        ctx.fillStyle = "#fefefe";
         ctx.fillText(text, x, ly + 0.5);
       }
     };
