@@ -10,6 +10,10 @@ from api.owner_auth import current_owner
 OWNER = "11111111-1111-4111-8111-111111111111"
 OTHER = "22222222-2222-4222-8222-222222222222"
 
+
+def test_production_app_mounts_owner_bidding_routes(client):
+    assert client.get('/account/bid-settings?handle=buyer').status_code == 401
+
 @pytest.fixture
 def owner_client(fresh_db):
     app = FastAPI(); app.include_router(market.router); app.include_router(owner_bids.router)
