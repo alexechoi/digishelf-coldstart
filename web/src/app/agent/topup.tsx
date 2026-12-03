@@ -101,8 +101,8 @@ export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
               value:
                 typeof stats.balance_cents === "number"
                   ? eur(stats.balance_cents)
-                  : "—",
-              note: `${eur(stats.creem_funded_cents)} added`,
+                  : "Unavailable",
+              note: `${eur(stats.creem_funded_cents)} topped up`,
               icon: <Wallet size={16} strokeWidth={1.5} aria-hidden="true" />,
             },
             {
