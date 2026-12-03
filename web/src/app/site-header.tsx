@@ -18,9 +18,14 @@ export function SiteHeader() {
 async function AuthLink() {
   const user = await getUser();
   return user ? (
-    <Link href="/account" className="font-medium underline-offset-4 hover:underline">
-      {user.email}
-    </Link>
+    <nav className="flex items-center gap-4">
+      <Link href="/agent" className="font-medium underline-offset-4 hover:underline">
+        Your DigiSelf
+      </Link>
+      <Link href="/account" className="text-zinc-600 underline-offset-4 hover:underline dark:text-zinc-400">
+        {user.email}
+      </Link>
+    </nav>
   ) : (
     <Link href="/login" className="font-medium underline-offset-4 hover:underline">
       Sign in

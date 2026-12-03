@@ -8,7 +8,7 @@ export type AuthState = { error?: string; email?: string };
 function safeNext(value: FormDataEntryValue | null): string {
   const next = typeof value === "string" ? value : "";
   // Only same-site paths: blocks open redirects such as //evil.example.
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/account";
+  return next.startsWith("/") && !next.startsWith("//") ? next : "/agent";
 }
 
 function readCredentials(formData: FormData) {

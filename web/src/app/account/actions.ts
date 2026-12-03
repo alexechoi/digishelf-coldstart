@@ -23,6 +23,7 @@ export async function createUploadCommand(): Promise<TokenState> {
   if (error) return { error: "Could not create a token. Try again." };
 
   revalidatePath("/account");
+  revalidatePath("/agent");
   const origin = publicOrigin(await headers());
   return { command: `curl -fsSL ${origin}/upload.sh | sh -s -- ${token}` };
 }
