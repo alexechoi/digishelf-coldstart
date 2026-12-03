@@ -285,3 +285,10 @@ dialog::backdrop { background: #3e271e67; }
   #market-menu { right: max(10px, env(safe-area-inset-right)); }
   #market-tools { top: 67px; }
 }
+
+/* Authenticated, real DigiSelf chat: status is visibly distinct from agent replies. */
+#build-sidebar { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.build-chat-status { padding: 9px 18px; border-bottom: 1px solid var(--line); background: #f5e8d8; color: #705444; font-size: 13px; line-height: 1.45; }
+.build-chat-status a { color: #87472d; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.build-message[data-role="status"] { border-left: 2px solid #bd9877; padding-left: 11px; color: #775f4d; font-size: 13px; font-style: italic; }
+#build-brief:disabled { opacity: .7; }

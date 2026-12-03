@@ -1,0 +1,87 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ts = require('typescript');
+const path = require('node:path');
+const calls = [];
+let response = { processId: 12345 };
+const moduleBox = { exports: {} };
+const context = vm.createContext({ module: moduleBox, exports: moduleBox.exports, Buffer, URL, AbortSignal, Date, process: { env: { BOAT_AGENTS_API_KEY: 'test-key-not-a-real-credential' } },
+  require(name) { if (name === 'server-only') return {}; return require(name); },
+  async fetch(url, init) { calls.push({url, init}); return { ok:true, json:async()=>response }; },
+});
+const file = path.join(__dirname,'../src/lib/digiself-chat.ts');
+vm.runInContext(ts.transpileModule(fs.readFileSync(file,'utf8'), { compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 } }).outputText, context);
+const chat = moduleBox.exports;
+const owner = { userId:'user-a', sandboxId:'bx_owner', handle:'owner' };
+
+test('input is bounded and cannot select another sandbox, command, system prompt or history', () => {
+  assert.equal(chat.readChatInput({message:'  hello  '}).message,'hello');
+  for(const body of [null, [], {message:''}, {message:'x'.repeat(1601)}, {message:'hello',sandbox_id:'bx_elsewhere'}, {message:'hello',messages:[{role:'system',content:'bad'}]}, {message:'hello',request_id:'../path'}]) assert.throws(()=>chat.readChatInput(body));
+});
+test('task receipts bind user and VM and reject tampering', () => {
+  const token=chat.signJob(owner,'12345');
+  assert.equal(chat.verifyJob(owner,token),'12345');
+  assert.throws(()=>chat.verifyJob({...owner,userId:'other'},token));
+  assert.throws(()=>chat.verifyJob({...owner,sandboxId:'bx_other'},token));
+  assert.throws(()=>chat.verifyJob(owner,token+'x'));
+  assert.throws(()=>chat.verifyJob(owner,'../12345'));
+});
+test('only the authorized VM receives a static command; message is JSON stdin; numeric Boat IDs work', async () => {
+  const input={message:'say "hello"; $(touch /tmp/never)\n`not-a-command`',requestId:'00000000-0000-4000-8000-000000000001'};
+  const result=await chat.startChat(owner,input);
+  assert.equal(result.status,'working');
+  const c=calls.at(-1), body=JSON.parse(c.init.body);
+  assert.ok(c.url.endsWith('/sandboxes/bx_owner/commands'));
+  assert.equal(body.detached,true);
+  assert.equal(JSON.parse(body.stdin).message,input.message);
+  assert.ok(!body.command.includes('touch /tmp/never'));
+  assert.ok(!body.command.includes('test-key-not-a-real-credential'));
+  assert.equal(chat.verifyJob(owner,result.task_id),'12345');
+  await assert.rejects(chat.startChat(owner,input),{status:429});
+});
+test('polled result is projected, not raw Boat logs or keys', async () => {
+  response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Actual reply',secret:'must-not-cross'}),stderr:'private log'};
+  const result=await chat.readChatJob(owner,chat.signJob(owner,'12345'));
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),{status:'completed',message:'Actual reply'});
+  response={status:'running'};
+  assert.equal((await chat.readChatJob(owner,chat.signJob(owner,'12345'))).status,'working');
+  response={status:'exited',exitCode:1,stderr:'private key'};
+  assert.ok(!(await chat.readChatJob(owner,chat.signJob(owner,'12345'))).error.includes('private key'));
+});
+test('private history can contain only user and assistant text', async () => {
+  response={exitCode:0,stdout:JSON.stringify({turns:[{role:'user',text:'Hi'},{role:'system',text:'secret'},{role:'assistant',text:'Hello'}]})};
+  const result=await chat.readChatHistory(owner);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),[{role:'user',text:'Hi'},{role:'assistant',text:'Hello'}]);
+});
+
+test('route verifies auth, uses own RLS row, rejects CSRF and client identity selection', async () => {
+  let user=null, agent=null, eqValue=null;
+  const query={ select(){return query;},eq(key,value){assert.equal(key,'user_id');eqValue=value;return query;},async maybeSingle(){return {data:agent,error:null};} };
+  const routeModule={exports:{}};
+  const routeFile=path.join(__dirname,'../src/app/api/digiself/chat/route.ts');
+  const routeContext=vm.createContext({ module:routeModule,exports:routeModule.exports,Request,Response,URL,process:{env:{}},
+    require(name){
+      if(name==='next/server')return {NextResponse:{json:(body,opts)=>new Response(JSON.stringify(body),{...opts,headers:{'content-type':'application/json',...opts?.headers}})}};
+      if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}})},from(table){assert.equal(table,'digiselves');return query;}})};
+      if(name==='@/lib/origin')return {publicOrigin:()=> 'https://digishelf.test'};
+      if(name==='@/lib/digiself-chat')return chat;
+      throw Error(name);
+    },
+  });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(routeFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,routeContext);
+  const route=routeModule.exports;
+  assert.equal((await route.GET(new Request('https://digishelf.test/api/digiself/chat'))).status,401);
+  const post=(body,origin='https://digishelf.test')=>route.POST(new Request('https://digishelf.test/api/digiself/chat',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)}));
+  assert.equal((await post({message:'hello'},'https://evil.test')).status,403);
+  assert.equal((await post({message:'hello'})).status,401);
+  user={id:'own-user'};agent={handle:'own-agent',display_name:'Own',status:'draft',boat_sandbox_id:null};
+  const ready=await route.GET(new Request('https://digishelf.test/api/digiself/chat'));
+  assert.equal(eqValue,'own-user');assert.equal((await ready.json()).ready,false);
+  assert.equal((await post({message:'hello'})).status,409);
+  agent={...agent,status:'live',boat_sandbox_id:'bx_private'};
+  assert.equal((await post({message:'hello',sandbox_id:'bx_other'})).status,400);
+  const wrongTicket=chat.signJob({userId:'other-user',sandboxId:'bx_private',handle:'own-agent'},'12345');
+  assert.equal((await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+wrongTicket))).status,404);
+});
