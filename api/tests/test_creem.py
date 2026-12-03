@@ -160,6 +160,19 @@ def test_live_creem_keys_are_refused(client: TestClient, monkeypatch: pytest.Mon
     assert client.post("/topups", json={"handle": "ada", "amount_cents": 1000}).status_code == 503
 
 
+def test_documented_top_level_refusal_retains_safe_code_and_message(fake: FakeCreem) -> None:
+    payload = {"trace_id": "unused", "status": 422, "error": "Unprocessable Entity", "code": "consent_revoked",
+               "message": "No active saved card permission. Contact owner@example.com; creem_test_fake must stay private."}
+    provider = creem.Creem(http=httpx.Client(base_url=creem.BASE_URL, transport=httpx.MockTransport(
+        lambda request: httpx.Response(422, json=payload))))
+    with pytest.raises(creem.CreemRequestError) as raised:
+        provider.get_product("prod_test")
+    error = raised.value
+    assert error.status == 422 and error.code == "consent_revoked"
+    assert "No active saved card permission" in error.provider_message
+    assert "creem_test_fake" not in str(error) and "owner@example.com" not in str(error)
+
+
 def test_unpaid_checkouts_per_agent_are_capped(client: TestClient, fake: FakeCreem) -> None:
     register(client, "ada")
     for _ in range(creem.MAX_PENDING):

@@ -54,9 +54,7 @@ def authorize(db: Database, owner: str, handle: str, checkout_id: str,
     if row["status"] != "credited" or not row["verified_at"] or not row["customer_id"]:
         raise ValueError("The payment setup checkout has not been verified as paid")
     product = creem.client().get_product(row["product_id"])
-    if (product.get("id") != row["product_id"] or product.get("top_ups_enabled") is not True
-            or product.get("billing_type") != "onetime" or product.get("currency") != "EUR"):
-        raise ValueError("This Creem product is not enabled for one-time EUR saved-card top-ups")
+    creem.Creem._require_saved_card_product(product, row["product_id"])
     with db.tx() as conn:
         conn.execute("UPDATE card_authorizations SET state = 'expired' WHERE handle = ? AND state = 'active' AND expires_at <= ?", (handle, now()))
         previous = conn.execute("SELECT * FROM card_authorizations WHERE handle = ? AND state = 'active'", (handle,)).fetchone()

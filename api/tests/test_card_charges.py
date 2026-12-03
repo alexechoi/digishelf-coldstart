@@ -217,3 +217,71 @@ def test_expired_authorization_cannot_start_a_charge(client, card_provider, fres
     assert client.post("/me/payments/charge", headers=buyer, json=body).status_code == 400
     assert card_provider.charge_posts == 0
     assert client.get("/account/payment-settings", params={"handle": "buyer"}).json()["authorizations"][0]["state"] == "expired"
+
+
+def test_explicitly_disabled_provider_capability_stops_before_payable_setup(client, card_provider, fresh_db):
+    register_owned(client)
+    def without_capability(request):
+        response = card_provider(request)
+        if request.url.path.removeprefix('/v1') == '/products':
+            body = response.json()
+            body['top_ups_enabled'] = False
+            return httpx.Response(response.status_code, json=body)
+        return response
+    creem.set_client(creem.Creem(http=httpx.Client(base_url=creem.BASE_URL, transport=httpx.MockTransport(without_capability))))
+    result = client.post('/account/payment-setup', json={'handle':'buyer','amount_cents':100,'request_id':'unverified-capability-001'})
+    assert result.status_code == 503
+    assert 'could not be verified' in result.json()['detail']
+    assert card_provider.checkout_posts == 0 and card_provider.charge_posts == 0
+    assert fresh_db.one('SELECT COUNT(*) FROM payment_requests')[0] == 0
+
+
+def test_cached_product_is_rechecked_before_another_setup_checkout(client, card_provider):
+    register_owned(client)
+    first = client.post('/account/payment-setup', json={'handle':'buyer','amount_cents':100,'request_id':'cached-capability-001'})
+    assert first.status_code == 201
+    assert card_provider.checkout_posts == 1
+    card_provider.products[0]['top_ups_enabled'] = False
+    second = client.post('/account/payment-setup', json={'handle':'buyer','amount_cents':100,'request_id':'cached-capability-002'})
+    assert second.status_code == 503 and 'could not be verified' in second.json()['detail']
+    assert card_provider.checkout_posts == 1 and card_provider.charge_posts == 0
+
+
+def test_omitted_product_flag_does_not_infer_store_charge_capability(client, card_provider):
+    buyer = register_owned(client)
+    def omitted_flag(request):
+        response = card_provider(request)
+        if request.url.path.removeprefix('/v1') == '/products':
+            body = response.json()
+            body.pop('top_ups_enabled', None)
+            return httpx.Response(response.status_code, json=body)
+        return response
+    creem.set_client(creem.Creem(http=httpx.Client(base_url=creem.BASE_URL, transport=httpx.MockTransport(omitted_flag))))
+    grant = authorize(client, card_provider)
+    assert card_provider.products[0]['top_ups_enabled'] is True  # explicit configuration write was sent
+    card_provider.feature_enabled = False  # provider still owns capability/consent enforcement
+    result = client.post('/me/payments/charge', headers=register_owned(client, 'different-buyer'), json={
+        'authorization_id':grant['id'],'amount_cents':500,'request_id':'unknown-capability-wrong-owner'})
+    assert result.status_code == 400 and card_provider.charge_posts == 0
+    output = client.post('/me/payments/charge', headers=buyer, json={
+        'authorization_id':grant['id'],'amount_cents':500,'request_id':'unknown-capability-001'}).json()
+    assert output['state'] == 'declined' and output['error'] == 'saved_card_charges_unavailable'
+    assert card_provider.unique_charges == 0
+
+
+def test_top_level_422_is_terminal_and_releases_charge_reservation(client, card_provider):
+    buyer = register_owned(client)
+    grant = authorize(client, card_provider)
+    requests = []
+    def refused(request):
+        requests.append(request)
+        return httpx.Response(422, json={'status':422,'error':'Unprocessable Entity','code':'consent_revoked',
+            'message':'The customer has no active saved card permission for this product.'})
+    creem.set_client(creem.Creem(http=httpx.Client(base_url=creem.BASE_URL, transport=httpx.MockTransport(refused))))
+    body = {'authorization_id':grant['id'],'amount_cents':500,'request_id':'real-shape-refusal-001'}
+    result = client.post('/me/payments/charge', headers=buyer, json=body).json()
+    assert result['state'] == 'declined' and result['error'] == 'consent_revoked'
+    assert client.post('/me/payments/charge', headers=buyer, json=body).json()['state'] == 'declined'
+    assert len(requests) == 1
+    limits = client.get('/me/payment-authorizations', headers=buyer).json()[0]
+    assert limits['reserved_cents'] == 0 and limits['spent_cents'] == 0
