@@ -111,14 +111,14 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
   height:100%;width:auto;max-width:none;transform:scaleX(var(--facing,1));pointer-events:none;
 }
 
-/* Site menu at the top of the hamburger popover: the way out of the village to the rest of DigiShelf. */
-#site-nav { margin: -2px 0 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-#site-nav .site-nav-brand { display: inline-flex; align-items: center; gap: 9px; font: 600 21px/1 var(--serif); color: var(--ink); text-decoration: none; letter-spacing: -.02em; }
-#site-nav .site-nav-brand span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--green); color: #fff9e9; font: 700 15px var(--serif); }
-#site-nav ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
-#site-nav li[hidden] { display: none; }
-#site-nav li a { display: flex; flex-direction: column; gap: 1px; padding: 8px 11px; border-radius: 12px; color: var(--ink); text-decoration: none; border: 1px solid transparent; }
-#site-nav li a:hover, #site-nav li a:focus-visible { background: #f4f1e2; border-color: var(--line); outline: none; }
-#site-nav li b { font-size: 15px; font-weight: 650; }
-#site-nav li small { font-size: 12.5px; color: var(--muted); }
-#market-tools #market-title { font-size: 22px; }
+/* Hamburger menu: plain site links, then the few village tools worth keeping.
+   The canned demo controls are hidden, not removed, so the village scripts still find them. */
+#site-nav { display: grid; margin: -6px -6px 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+#site-nav a { padding: 9px 10px; border-radius: 9px; color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 600; }
+#site-nav a[hidden] { display: none; }
+#site-nav a:hover, #site-nav a:focus-visible { background: #f1e7d8; outline: none; }
+#market-tools #market-title { margin: 4px 4px 0; font: 600 12px/1.2 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+#market-tools .wallet, #market-tools #hire-account, #market-tools > details:not(.feed), #market-tools .menu-row.playback { display: none; }
+#market-tools .menu-row { margin-top: 8px; }
+#market-tools details.feed { margin-top: 10px; }
+#market-tools { padding: 14px; width: min(300px, calc(100vw - 32px)); }
