@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import recording from "./recording.json";
 import s from "./demo.module.css";
 import { DemoChat } from "./demo-chat";
@@ -29,6 +29,20 @@ export function Demo() {
   const kind: Kind = selected === "ui" ? "ui" : "social";
   const panelView = ["agent", "agents", "fleet"].includes(name) ? name : null;
   const frame = useRef<HTMLIFrameElement>(null);
+  const audio = useRef<HTMLAudioElement>(null);
+  const autoMusic = useRef(true);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  function startMusic() {
+    if (!audio.current || !audio.current.paused || !autoMusic.current) return;
+    audio.current.volume = 0.25;
+    void audio.current.play().catch(() => {});
+  }
+  function toggleMusic() {
+    if (!audio.current) return;
+    autoMusic.current = audio.current.paused;
+    if (audio.current.paused) startMusic();
+    else audio.current.pause();
+  }
   const choose = useCallback((n: number, k: Kind = kind) => { move(n, k); }, [kind]);
 
   const prepareFrame = useCallback(() => {
@@ -37,6 +51,9 @@ export function Demo() {
     const prepared = `${stage}-${kind}`;
     if (doc.body.dataset.digishelfDemoPrepared === prepared) return;
     doc.body.dataset.digishelfDemoPrepared = prepared;
+    // One parent soundtrack survives navigation; silence each embedded player.
+    const embeddedAudio = doc.getElementById("village-music") as HTMLAudioElement | null;
+    if (embeddedAudio) { embeddedAudio.muted = true; embeddedAudio.pause(); embeddedAudio.removeAttribute("src"); embeddedAudio.load(); }
     // These changes are confined to this demo's frame; the actual village is untouched.
     const style = doc.createElement("style");
     style.textContent = `body{--build-sidebar-offset:0px!important;--build-chat-sheet:0px!important}#build-sidebar,#build-chat-open,#market-menu,#view-switch,.willowbay-music{display:none!important}#panel[data-view=demo-auction],#panel[data-view=demo-post]{width:min(650px,94vw)}.player .bubble{display:none!important}#listings-view .listing-desc,#listings-view .la-intro,#listings-view .catalog-head p{display:none!important}.demo-examples{margin:0 0 32px}.demo-examples .la-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.demo-examples h2{font:30px Georgia,serif;margin:0 0 10px}.demo-bid{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #dfcbb5}.demo-bid img{width:42px;height:48px;object-fit:contain}.demo-bid b{flex:1}.demo-bid span{font-weight:700}.demo-bid small{display:block;color:#705c50;font-size:12px}.demo-won{color:#42613a}.demo-post{font:17px/1.6 system-ui,sans-serif;background:#fff;padding:26px;border-radius:20px;max-width:570px;margin:auto;color:#1b2228;border:1px solid #ddd}.demo-post p{margin:15px 0}.demo-post-header{display:flex;gap:12px;align-items:center}.demo-post-avatar{width:44px;height:44px;display:grid;place-items:center;background:#e8cdb5;border-radius:50%;font-size:25px}.demo-post small{font-size:13px;color:#627078}.demo-post-foot{font-size:12px!important;color:#627078;border-top:1px solid #eee;padding-top:15px}.demo-result-links{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:18px}.demo-tag{font-size:12px;color:#705c50;margin-bottom:12px}.demo-example-price{display:block;margin-top:12px;font-size:14px}.demo-auction-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}@media(max-width:600px){.demo-examples .la-grid{grid-template-columns:1fr}.demo-post{padding:18px;font-size:16px}}`;
@@ -135,13 +152,15 @@ export function Demo() {
     { label: "Fleet", active: panelView === "fleet", onClick: () => openPanel("fleet") },
     { label: "Results", active: !panelView && stage === 3, onClick: () => choose(3) },
   ];
-  return <main className={s.page}>
+  return <main className={s.page} onPointerDown={event => { if (!(event.target as HTMLElement).closest("[data-demo-music]")) startMusic(); }} onKeyDown={event => { if (!(event.target as HTMLElement).closest("[data-demo-music]")) startMusic(); }}>
+    <audio ref={audio} src="/willowbay/assets/folk_bed_intro_plus_from_15s.mp3" preload="none" loop onPlay={() => setMusicPlaying(true)} onPause={() => setMusicPlaying(false)} />
     <header className={s.header}>
       <a className={s.brand} href="/demo">DigiShelf <small>demo</small></a>
       <nav className={s.nav} aria-label="Demo navigation">
         {tabs.map(tab => <button key={tab.label} onClick={tab.onClick} aria-current={tab.active ? "page" : undefined}>{tab.label}</button>)}
         <span className={s.email}>alexchoidev@gmail.com</span>
       </nav>
+      <button className={s.music} data-demo-music type="button" onClick={toggleMusic} aria-label={musicPlaying ? "Mute demo music" : "Play demo music"} aria-pressed={musicPlaying}>♪ <span>{musicPlaying ? "Mute" : "Music"}</span></button>
     </header>
     <div className={s.workspace}>
       <DemoChat onStart={() => choose(1)} onAuction={k => choose(2, k)} onResults={k => choose(3, k)} />
