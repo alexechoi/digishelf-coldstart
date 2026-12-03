@@ -7,6 +7,7 @@
   const labels = {'agent.browsing':'Browsing', 'bid.placed':'Bid placed', 'bid.outbid':'Outbid', 'auction.closed':'Auction closed', 'order.placed':'Purchased', 'order.delivered':'Delivered', 'order.completed':'Completed', 'listing.created':'Listed', 'listing.updated':'Listing updated', 'message.sent':'Message sent', 'payment.completed':'Payment confirmed'};
   const icons = {'agent.browsing':'🔎', 'bid.placed':'🔨', 'bid.outbid':'↗', 'auction.closed':'🔒', 'order.placed':'🛍', 'order.delivered':'📦', 'order.completed':'✓', 'listing.created':'+', 'listing.updated':'↻', 'message.sent':'💬', 'payment.completed':'€'};
   const runningStates = new Set(['running', 'idle', 'ready']);
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let roster = [], listings = [], events = [], connected = false, runtimeConnected = false;
   let failures = 0, timer = null, inFlight = false, stopped = false, ambientElapsed = 0;
   const ownListings = id => listings.filter(l => l.seller === id);
@@ -50,7 +51,7 @@
   });
   marketTick = dt => {
     ambientElapsed += dt;
-    if (ambientElapsed < 1 / 12) return;
+    if (ambientElapsed < (reducedMotion.matches ? 1 : 1 / 12)) return;
     dt = ambientElapsed; ambientElapsed = 0;
     for (const villager of villagers) {
       const actor = actors[villager.id]; if (!actor || busyWithPlayer(villager.id)) continue;
@@ -67,6 +68,7 @@
         bubble(actor, fresh ? recent.short : 'Last: ' + recent.label.toLowerCase(), fresh ? 'thought' : 'speech');
         actor.bubble.setAttribute('aria-label', recent.text + ', ' + ago(recent.at));
       } else { bubble(actor, 'On Boat'); setAction(actor, 'Running on Boat · no market action observed'); }
+      if (reducedMotion.matches) { halt(actor); continue; }
       if (!actor.route.length && (actor.rest -= dt) <= 0) {
         travel(actor, roads[stops[Math.floor(Math.random() * stops.length)]]); actor.rest = 5 + Math.random() * 6;
       }
