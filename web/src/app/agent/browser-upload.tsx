@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { completeBrowserUpload, startBrowserUpload } from "./actions";
+import { AdvanceSetupStep } from "./tabs";
 import w from "../willowbay.module.css";
 
 type Picked = { file: File; path: string };
@@ -20,6 +21,7 @@ async function gzip(file: File): Promise<Blob> {
 /** Upload Claude Code session files straight from the browser: gzipped here, PUT to signed Storage URLs. */
 export function BrowserUpload() {
   const router = useRouter();
+  const advance = useContext(AdvanceSetupStep);
   const [picked, setPicked] = useState<Picked[]>([]);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [dragging, setDragging] = useState(false);
@@ -77,6 +79,7 @@ export function BrowserUpload() {
     } else {
       setPhase({ kind: "done", count: picked.length });
       setPicked([]);
+      advance?.("sessions");
     }
     router.refresh();
   };
