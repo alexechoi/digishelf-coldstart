@@ -73,6 +73,10 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   });
   vm.runInContext(ts.transpileModule(fs.readFileSync(routeFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,routeContext);
   const route=routeModule.exports;
+  const clear=(origin='https://digishelf.test')=>route.DELETE(new Request('https://digishelf.test/api/digiself/chat?sandbox_id=bx_other',{method:'DELETE',headers:origin ? {origin} : {}}));
+  assert.equal((await clear('https://evil.test')).status,403);
+  assert.equal((await clear(null)).status,403);
+  assert.equal((await clear()).status,401);
   assert.equal((await route.GET(new Request('https://digishelf.test/api/digiself/chat'))).status,401);
   const post=(body,origin='https://digishelf.test')=>route.POST(new Request('https://digishelf.test/api/digiself/chat',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)}));
   assert.equal((await post({message:'hello'},'https://evil.test')).status,403);
@@ -81,8 +85,45 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   const ready=await route.GET(new Request('https://digishelf.test/api/digiself/chat'));
   assert.equal(eqValue,'own-user');assert.equal((await ready.json()).ready,false);
   assert.equal((await post({message:'hello'})).status,409);
+  assert.equal((await clear()).status,409);
   agent={...agent,status:'live',boat_sandbox_id:'bx_private'};
   assert.equal((await post({message:'hello',sandbox_id:'bx_other'})).status,400);
   const wrongTicket=chat.signJob({userId:'other-user',sandboxId:'bx_private',handle:'own-agent'},'12345');
   assert.equal((await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+wrongTicket))).status,404);
+  response={exitCode:0,stdout:JSON.stringify({status:'cleared'})};
+  const cleared=await clear(); assert.equal(cleared.status,200);
+  assert.equal(cleared.headers.get('cache-control'),'private, no-store');
+  assert.equal(eqValue,'own-user');
+  assert.ok(calls.at(-1).url.endsWith('/sandboxes/bx_private/commands'));
+  response={exitCode:0,stdout:JSON.stringify({status:'busy'})};
+  assert.equal((await clear()).status,409);
+});
+
+
+test('clear history refuses an active turn and changes only the fixed history file', () => {
+  const {execFileSync}=require('node:child_process');
+  const runner=`
+import fcntl, json, os, subprocess, sys, tempfile
+from pathlib import Path
+script = sys.stdin.read()
+with tempfile.TemporaryDirectory() as home:
+    root = Path(home)/".digishelf"; root.mkdir()
+    history = root/"web-chat-history.json"; history.write_text('[{"role":"user","text":"Private message"}]')
+    receipt = root/"web-chat-receipts"; receipt.mkdir(); (receipt/"job.json").write_text("keep receipt")
+    (root/"SOUL.md").write_text("keep soul")
+    env = dict(os.environ, HOME=home)
+    lock = (root/"web-chat.lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    blocked = subprocess.run([sys.executable,"-c",script],env=env,capture_output=True,text=True,check=True)
+    assert json.loads(blocked.stdout)["status"] == "busy"
+    assert "Private message" in history.read_text()
+    fcntl.flock(lock, fcntl.LOCK_UN)
+    done = subprocess.run([sys.executable,"-c",script],env=env,capture_output=True,text=True,check=True)
+    assert json.loads(done.stdout)["status"] == "cleared"
+    assert json.loads(history.read_text()) == []
+    assert history.stat().st_mode & 0o777 == 0o600
+    assert (receipt/"job.json").read_text() == "keep receipt"
+    assert (root/"SOUL.md").read_text() == "keep soul"
+`;
+  execFileSync('python3',['-c',runner],{input:chat.CLEAR_HISTORY_SCRIPT});
 });

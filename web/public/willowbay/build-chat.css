@@ -292,3 +292,9 @@ dialog::backdrop { background: #3e271e67; }
 .build-chat-status a { color: #87472d; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .build-message[data-role="status"] { border-left: 2px solid #bd9877; padding-left: 11px; color: #775f4d; font-size: 13px; font-style: italic; }
 #build-brief:disabled { opacity: .7; }
+
+.build-chat-actions { display:flex; align-items:center; gap:7px; flex:none; }
+#build-chat-clear { min-height:40px; padding:0 9px; border:1px solid var(--line); border-radius:10px; background:var(--build-paper); color:var(--muted); font:600 11px/1.2 system-ui,sans-serif; cursor:pointer; }
+#build-chat-clear:hover:not(:disabled) { background:#f6e3d1; }
+#build-chat-clear:disabled { opacity:.5; cursor:default; }
+#build-chat-clear:focus-visible { outline:2px solid #ad6d4e; outline-offset:2px; }
