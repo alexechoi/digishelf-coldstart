@@ -224,11 +224,13 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
     # Reconcile durable requests first, even for an edited or deactivated listing.
     # Missing artwork then gets first access to submission capacity.
     rows = db.all("SELECT l.* FROM listings l LEFT JOIN listing_image_jobs j ON j.listing_id=l.id "
-                  "WHERE j.state IN ('submitting','generating') OR (j.request_id IS NOT NULL AND j.state!='ready') OR (l.active=1 AND "
+                  "WHERE (j.state IN ('submitting','generating') OR (j.request_id IS NOT NULL AND j.state!='ready') OR (l.active=1 AND "
                   "(l.image_url IS NULL OR l.image_status!='ready' OR j.state='pending' OR "
-                  "(j.state='ready' AND COALESCE(j.prompt_version,'')!=?))) "
+                  "(j.state='ready' AND COALESCE(j.prompt_version,'')!=?)))) "
+                  "AND (COALESCE(j.state,'') NOT IN ('failed','uncertain') OR j.request_id IS NOT NULL) "
+                  "AND (COALESCE(j.state,'')!='deferred' OR j.retry_at<=?) "
                   "ORDER BY CASE WHEN j.state IN ('submitting','generating') OR (j.request_id IS NOT NULL AND j.state!='ready') THEN 0 ELSE 1 END, "
-                  "CASE WHEN l.image_url IS NULL THEN 0 ELSE 1 END, l.created_at LIMIT 100", (PROMPT_VERSION,))
+                  "CASE WHEN l.image_url IS NULL THEN 0 ELSE 1 END, l.created_at LIMIT 100", (PROMPT_VERSION,time.time()))
     for row in rows:
         rev = revision(row)
         job = db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?', (row['id'],))
@@ -237,12 +239,12 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
                 # No safe provider ID was saved. Preserve the ambiguous attempt;
                 # neither a rollout nor explicit regeneration may charge it twice.
                 with db.tx() as c:
-                    c.execute("UPDATE listing_image_jobs SET state='uncertain' WHERE listing_id=? AND state='submitting'", (row['id'],))
-                    _display_status(c, row['id'], 'failed')
+                    changed = c.execute("UPDATE listing_image_jobs SET state='uncertain' WHERE listing_id=? AND revision=? AND state='submitting' AND request_id IS NULL AND retry_at<=?", (row['id'],job['revision'],time.time())).rowcount
+                    if changed: _display_status(c, row['id'], 'failed')
             continue
         if job and job['state'] in ('failed', 'uncertain') and not job['request_id']:
             continue
-        if job and job['state']!='deferred' and job['retry_at'] > time.time():
+        if job and job['retry_at'] > time.time():
             continue
         try:
             if job and job['request_id'] and job['state'] != 'ready':
@@ -257,6 +259,11 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
                 tmp = dest.with_suffix('.tmp'); tmp.write_bytes(data); tmp.replace(dest)
                 url = f"/api/market/listings/{row['id']}/image?v={asset_hash}"
                 with db.tx() as c:
+                    latest = c.execute('SELECT * FROM listing_image_jobs WHERE listing_id=?', (row['id'],)).fetchone()
+                    # A second worker may have finished this request and a newer
+                    # regeneration/import may now own the same metadata revision.
+                    if not latest or latest['revision']!=job['revision'] or latest['request_id']!=job['request_id'] or latest['state']=='ready':
+                        continue
                     current = c.execute('SELECT * FROM listings WHERE id=?', (row['id'],)).fetchone()
                     if current and revision(current) == job['revision']:
                         c.execute("UPDATE listings SET image_url=?, image_status='ready', image_error=NULL WHERE id=?", (url,row['id']))
@@ -298,18 +305,24 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
             job = db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?', (row['id'],))
             handle = fal.submit(MODEL, arguments={'prompt':prompt(row),'image_size':'landscape_4_3',
                 'num_images':1,'output_format':'jpeg','enable_safety_checker':True})
+            if not isinstance(handle.request_id,str) or not handle.request_id.strip():
+                raise ValueError('Provider returned no durable request identity')
             with db.tx() as c:
-                c.execute("UPDATE listing_image_jobs SET request_id=?,state='generating',retry_at=? WHERE listing_id=? AND revision=? AND state='submitting'",
-                          (handle.request_id,time.time()+3,row['id'],rev))
-                _display_status(c,row['id'],'generating')
+                # An expired lease can become uncertain while submit is still
+                # returning. A late identity resolves that same claim safely.
+                changed = c.execute("UPDATE listing_image_jobs SET request_id=?,state='generating',retry_at=? WHERE listing_id=? AND revision=? "
+                                    "AND state IN ('submitting','uncertain') AND request_id IS NULL AND retry_at=? AND model=?",
+                                    (handle.request_id,time.time()+3,row['id'],rev,job['retry_at'],job['model'])).rowcount
+                if changed: _display_status(c,row['id'],'generating')
             return  # At most one new provider submission per tick.
         except Exception:
             log.warning('Listing image job failed for %s',row['id'],exc_info=False)
             if job is None: return
             with db.tx() as c:
-                c.execute("UPDATE listing_image_jobs SET state=CASE WHEN request_id IS NULL THEN 'uncertain' ELSE state END,retry_at=? "
-                          "WHERE listing_id=? AND revision=?", (time.time()+60,row['id'],job['revision']))
-                _display_status(c,row['id'],'failed')
+                changed = c.execute("UPDATE listing_image_jobs SET state=CASE WHEN request_id IS NULL THEN 'uncertain' ELSE state END,retry_at=? "
+                                    "WHERE listing_id=? AND revision=? AND request_id IS ? AND state!='ready'",
+                                    (time.time()+60,row['id'],job['revision'],job['request_id'])).rowcount
+                if changed: _display_status(c,row['id'],'failed')
             return
 
 @router.post('/listings/{listing_id}/image/regenerate', status_code=202, tags=['listings'])
