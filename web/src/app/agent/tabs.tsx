@@ -40,9 +40,10 @@ export function StepTabs({
 
   useEffect(() => {
     const fromUrl = () => {
-      const hash = window.location.hash.slice(1);
+      const rawHash = window.location.hash.slice(1);
+      const hash = rawHash === "budget" ? "earnings" : rawHash;
       const q = new URLSearchParams(window.location.search);
-      const want = tabs.some((t) => t.id === hash) ? hash : q.has("topup") || q.has("checkout_id") ? "budget" : null;
+      const want = tabs.some((t) => t.id === hash) ? hash : q.has("topup") || q.has("checkout_id") ? "earnings" : null;
       if (want && tabs.some((t) => t.id === want)) {
         activeStep.current = want;
         setActive(want);
@@ -77,6 +78,17 @@ export function StepTabs({
     };
   }, [active, router, watchForTerminal]);
 
+  useEffect(() => {
+    const button = refs.current[tabs.findIndex((tab) => tab.id === active)];
+    const list = button?.parentElement;
+    if (!button || !list) return;
+    const item = button.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    const left = item.left < bounds.left ? item.left - bounds.left - 6
+      : item.right > bounds.right ? item.right - bounds.right + 6 : 0;
+    if (left) list.scrollBy({ left });
+  }, [active, tabs]);
+
   function onKey(e: KeyboardEvent, i: number) {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
@@ -88,7 +100,7 @@ export function StepTabs({
 
   return (
     <div className={a.tabsWrap}>
-      <div role="tablist" aria-label="Set up your DigiSelf" className={a.tabs}>
+      <div role="tablist" aria-label="Your DigiSelf" className={a.tabs}>
         {tabs.map((t, i) => (
           <button
             key={t.id}
@@ -116,7 +128,7 @@ export function StepTabs({
           id={`panel-${t.id}`}
           aria-labelledby={`tab-${t.id}`}
           hidden={active !== t.id}
-          className={a.panel}
+          className={`${a.panel} ${t.id === "earnings" ? a.earningsPanel : ""}`}
         >
           <AdvanceSetupStep.Provider value={advance}>{t.content}</AdvanceSetupStep.Provider>
         </section>

@@ -1,5 +1,23 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## UI components
+
+TypeScript and Tailwind CSS 4 are already installed. `components.json` configures
+shadcn for this app. Run shadcn commands from `web`, for example
+`npx shadcn@latest add button`.
+
+Reusable UI lives in `src/components/ui` (`@/components/ui`), because `@/*` resolves
+to `src/*`. Keep this folder so shadcn and component imports use the same path;
+a root-level `components/ui` would not resolve through the existing alias.
+Global Tailwind imports and semantic theme tokens live in `src/app/globals.css`.
+Page-specific styles remain in CSS modules.
+
+`AnalyticsBento` includes the SVG charts and an isolated fixture in `demo.tsx`.
+The live `/agent#earnings` view only supplies real market totals; optional charts
+remain hidden until historical data is available. Currency values retain cents.
+It uses local state and browser sizing hooks, with no context provider or image
+assets. Geist is already loaded by the app layout; icons use `lucide-react`.
+
 ## Getting Started
 
 First, run the development server:

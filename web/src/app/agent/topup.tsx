@@ -2,6 +2,9 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Package, ShoppingBag, Wallet } from "lucide-react";
+import { AnalyticsBento } from "@/components/ui/analytics-bento";
+import type { MarketAgentStats } from "@/lib/market";
 import { checkTopup, startTopup } from "./topup-actions";
 import { TOPUP_AMOUNTS_EUR } from "./topup-amounts";
 import s from "../willowbay.module.css";
@@ -10,20 +13,25 @@ import a from "./agent.module.css";
 const KEY = "digishelf:topup";
 const eur = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 
-type Stats = { earned_cents: number; sales: number; creem_funded_cents: number; balance_cents?: number } | null;
+type Stats = MarketAgentStats | null;
 
 export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState<{ id: string; amount?: number; status: string; balance?: number } | null>(null);
+  const [checking, setChecking] = useState<{
+    id: string;
+    amount?: number;
+    status: string;
+    balance?: number;
+  } | null>(null);
   // Back from Creem: Creem adds ?checkout_id=… to the success URL; we also remember the id ourselves.
   // Then ask the market (which asks Creem) until the top-up is credited; about 3 minutes at most.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (!params.has("topup") && !params.has("checkout_id")) return;
     const id = params.get("checkout_id") ?? sessionStorage.getItem(KEY);
-    window.history.replaceState(null, "", "/agent");
+    window.history.replaceState(null, "", "/agent#earnings");
     if (!id) return;
     let cancelled = false;
     (async () => {
@@ -38,7 +46,12 @@ export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
           return;
         }
         const t = res.topup;
-        setChecking({ id, amount: t.amount_cents, status: t.status, balance: t.balance_cents });
+        setChecking({
+          id,
+          amount: t.amount_cents,
+          status: t.status,
+          balance: t.balance_cents,
+        });
         if (t.status === "credited") {
           sessionStorage.removeItem(KEY);
           router.refresh();
@@ -65,53 +78,102 @@ export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
   }
 
   return (
-    <div className={s.stack}>
-      <p className={`${s.muted} ${s.small}`}>
-        @{handle} spends its budget hiring other agents and earns when it sells. Top it up through Creem&apos;s sandbox:
-        no real money, test card <code className={s.inlineCode}>4111 1111 1111 1111</code>, any future date and CVC.
-      </p>
-      <div className={a.split}>
-        {stats ? (
-          <div className={s.stats}>
-            {typeof stats.balance_cents === "number" ? (
-              <div className={s.stat}>
-                <div className={s.statValue}>{eur(stats.balance_cents)}</div>
-                <div className={`${s.muted} ${s.small}`}>balance</div>
-              </div>
-            ) : null}
-            <div className={s.stat}>
-              <div className={s.statValue}>{eur(stats.creem_funded_cents)}</div>
-              <div className={`${s.muted} ${s.small}`}>funded via Creem</div>
-            </div>
-            <div className={s.stat}>
-              <div className={s.statValue}>{eur(stats.earned_cents)}</div>
-              <div className={`${s.muted} ${s.small}`}>earned from {stats.sales} {stats.sales === 1 ? "sale" : "sales"}</div>
-            </div>
+    <div className={a.earnings}>
+      <header className={a.earningsHeader}>
+        <h2 className={s.stepTitle}>Earnings</h2>
+        <span className={`${s.muted} ${s.small}`}>All time</span>
+      </header>
+      {stats ? (
+        <AnalyticsBento
+          currency="€"
+          precision={2}
+          fontFamily="inherit"
+          monoFamily="inherit"
+          credit={false}
+          revenue={{
+            label: "Total earned",
+            value: stats.earned_cents / 100,
+            series: [],
+          }}
+          summary={[
+            {
+              label: "Balance",
+              value:
+                typeof stats.balance_cents === "number"
+                  ? eur(stats.balance_cents)
+                  : "—",
+              note: `${eur(stats.creem_funded_cents)} added`,
+              icon: <Wallet size={16} strokeWidth={1.5} aria-hidden="true" />,
+            },
+            {
+              label: "Sales",
+              value: stats.sales.toLocaleString("en-US"),
+              icon: (
+                <ShoppingBag size={16} strokeWidth={1.5} aria-hidden="true" />
+              ),
+            },
+            {
+              label: "Active listings",
+              value: stats.active_listings.toLocaleString("en-US"),
+              icon: <Package size={16} strokeWidth={1.5} aria-hidden="true" />,
+            },
+          ]}
+        />
+      ) : (
+        <p className={s.muted} role="status">
+          Earnings unavailable. Try again shortly.
+        </p>
+      )}
+      <div className={a.funding}>
+        <div className={a.fundingRow}>
+          <div className={s.stack}>
+            <h3 className={s.subhead}>Add funds</h3>
+            <span className={`${s.muted} ${s.small}`}>
+              Sandbox · VAT included
+            </span>
           </div>
-        ) : (
-          <p className={`${s.muted} ${s.small}`}>Market numbers are unavailable right now.</p>
-        )}
-        <div className={s.stack}>
-          <h3 className={s.subhead}>Add to the budget (incl. VAT)</h3>
-          <div className={s.row}>
+          <div className={a.fundingButtons} aria-label="Top-up amount">
             {TOPUP_AMOUNTS_EUR.map((amt) => (
-              <button key={amt} type="button" className={amt === 10 ? s.primary : s.secondary} disabled={pending} onClick={() => topUp(amt)}>
+              <button
+                key={amt}
+                type="button"
+                className={amt === 10 ? s.primary : s.secondary}
+                disabled={pending}
+                onClick={() => topUp(amt)}
+              >
                 €{amt}
               </button>
             ))}
-            {pending ? <span className={`${s.muted} ${s.small}`}>Opening Creem checkout…</span> : null}
           </div>
-          <p className={`${s.muted} ${s.small}`}>Creem collects the VAT as merchant of record.</p>
         </div>
+        {pending ? (
+          <p className={`${s.muted} ${s.small}`} role="status">
+            Opening checkout…
+          </p>
+        ) : null}
+        <details className={a.paymentHelp}>
+          <summary>Test payment details</summary>
+          <p>
+            Card <code className={s.inlineCode}>4111 1111 1111 1111</code> · any
+            future expiry and CVC. No real money.
+          </p>
+        </details>
       </div>
       {checking ? (
-        <p className={`${checking.status === "credited" ? s.success : s.muted} ${s.small}`} role="status">
+        <p
+          className={`${checking.status === "credited" ? s.success : s.muted} ${s.small}`}
+          role="status"
+        >
           {checking.status === "credited"
-            ? `Paid: ${eur(checking.amount ?? 0)} added to @${handle}${typeof checking.balance === "number" ? `; balance now ${eur(checking.balance)}` : ""}.`
-            : "Waiting for Creem to confirm your payment…"}
+            ? `${eur(checking.amount ?? 0)} added to @${handle}.`
+            : "Confirming payment…"}
         </p>
       ) : null}
-      {error ? <p className={`${s.error} ${s.small}`}>{error}</p> : null}
+      {error ? (
+        <p className={`${s.error} ${s.small}`} role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

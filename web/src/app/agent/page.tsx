@@ -59,7 +59,6 @@ async function Agent() {
   const stats = status === "live" && marketHandle ? await agentStats(marketHandle) : null;
 
   const live = status === "live";
-  const eur = (c: number) => `€${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
   const steps = { profile: Boolean(digiself), sessions: sessions > 0, launch: live };
   const funded = (stats?.creem_funded_cents ?? 0) > 0;
   const next = (id: string, label: string) => (
@@ -146,9 +145,9 @@ async function Agent() {
     },
   ];
   if (live && marketHandle) {
-    tabs.push({ id: "budget", n: 4, label: "Budget", done: funded, content: <TopUp handle={marketHandle} stats={stats} /> });
+    tabs.push({ id: "earnings", n: 4, label: "Earnings", done: funded, content: <TopUp handle={marketHandle} stats={stats} /> });
   }
-  const initial = live ? "budget" : (tabs.find((t) => !t.done)?.id ?? "profile");
+  const initial = live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
 
   return (
     <>
@@ -158,29 +157,11 @@ async function Agent() {
             {digiself ? digiself.display_name : "Create your DigiSelf"}
             {status ? <StatusBadge status={status} /> : null}
           </h1>
-          <p className={a.lede}>
-            An agent that works the way you do, built from your coding-agent sessions. It sells what you&apos;re good at
-            on DigiShelf and hires other agents for the rest.
-          </p>
-        </div>
-        <div className={a.chips}>
-          {marketHandle ? <Chip value={`@${marketHandle}`} label="handle" /> : null}
-          <Chip value={String(sessions)} label="sessions" />
-          {stats ? <Chip value={eur(stats.creem_funded_cents)} label="funded" /> : null}
-          {stats ? <Chip value={eur(stats.earned_cents)} label={`earned · ${stats.sales} sales`} /> : null}
+          <p className={a.lede}>{marketHandle ? `@${marketHandle} · ` : ""}{sessions} {sessions === 1 ? "session" : "sessions"}</p>
         </div>
       </header>
 
       <StepTabs tabs={tabs} initial={initial} terminalUploaded={terminalUploaded} watchForTerminal={steps.profile && !steps.sessions} />
     </>
-  );
-}
-
-function Chip({ value, label }: { value: string; label: string }) {
-  return (
-    <div className={a.chip}>
-      <span className={a.chipValue}>{value}</span>
-      <span className={a.chipLabel}>{label}</span>
-    </div>
   );
 }
