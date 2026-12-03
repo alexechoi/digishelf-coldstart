@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { publicOrigin } from "@/lib/origin";
-import { ChatError, readChatInput, startChat, readChatJob, readChatHistory, clearChatHistory, type ChatOwner } from "@/lib/digiself-chat";
+import { ChatError, readChatInput, startChat, readChatJob, readChatHistory, clearChatHistory, projectChatUpdate, type ChatOwner } from "@/lib/digiself-chat";
 
 const headers = { "Cache-Control": "private, no-store" };
 const signIn = "/login?next=%2Fwillowbay%2Findex.html%23village";
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
             const poll = async () => {
               if (cancelled) return;
               try {
-                const result = await readChatJob(owner, task);
+                const result = projectChatUpdate(await readChatJob(owner, task));
                 push(result);
                 if (result.status === "completed" || result.status === "failed") { close(); return; }
               } catch (error) {
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
         });
         return new Response(stream, { headers: { ...headers, "Content-Type": "text/event-stream", "Connection": "keep-alive", "X-Accel-Buffering": "no", "Cache-Control": "private, no-store, no-transform" } });
       }
-      return json(await readChatJob(owner, task));
+      return json(projectChatUpdate(await readChatJob(owner, task)));
     }
     let turns = [];
     let warning: string | null = null;

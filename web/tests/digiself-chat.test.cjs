@@ -53,6 +53,18 @@ test('polled result is projected, not raw Boat logs or keys', async () => {
   response={status:'exited',exitCode:1,stderr:'private key'};
   assert.ok(!(await chat.readChatJob(owner,chat.signJob(owner,'12345'))).error.includes('private key'));
 });
+test('tool activity accepts only fixed labels, preserves answer text, and never survives a terminal result', async () => {
+  response={status:'running',stdout:JSON.stringify({status:'streaming',message:'Actual tokens',activity:'Searching listings',toolCallId:'private-id',label:'Private arguments',args:{secret:'private'}})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'streaming',message:'Actual tokens',activity:'Searching listings'});
+  response={status:'running',stdout:JSON.stringify({status:'working',activity:'Private arguments'})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'working'});
+  response={status:'running',stdout:JSON.stringify({status:'streaming',message:'Actual tokens',activity:null})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'streaming',message:'Actual tokens',activity:null});
+  for(const status of ['completed','failed']) {
+    const result=chat.projectChatUpdate({status,message:'Actual tokens',activity:'Searching listings',label:'Private arguments'});
+    assert.equal(result.activity,undefined);assert.equal(result.label,undefined);
+  }
+});
 test('private history can contain only user and assistant text', async () => {
   response={exitCode:0,stdout:JSON.stringify({turns:[{role:'user',text:'Hi'},{role:'system',text:'secret'},{role:'assistant',text:'Hello'}]})};
   const result=await chat.readChatHistory(owner);
@@ -104,6 +116,15 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   const streamed=await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+ownTicket+'&stream=1'));
   assert.equal(streamed.headers.get('content-type'),'text/event-stream');
   assert.match(await streamed.text(),/event: update\ndata: .*Streamed actual answer/);
+  const originalRead=chat.readChatJob;
+  try {
+    chat.readChatJob=async()=>({status:'working',activity:'Private arguments',args:{private:'secret'}});
+    const projected=await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+ownTicket));
+    assert.deepEqual(await projected.json(),{status:'working'});
+    chat.readChatJob=async()=>({status:'completed',message:'Done',activity:'Searching listings',args:{private:'secret'}});
+    const terminal=await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+ownTicket+'&stream=1'));
+    assert.doesNotMatch(await terminal.text(),/activity|private|secret/);
+  } finally { chat.readChatJob=originalRead; }
   response={exitCode:0,stdout:JSON.stringify({status:'cleared'})};
   const cleared=await clear(); assert.equal(cleared.status,200);
   assert.equal(cleared.headers.get('cache-control'),'private, no-store');
