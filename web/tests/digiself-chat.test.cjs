@@ -62,7 +62,7 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   const query={ select(){return query;},eq(key,value){assert.equal(key,'user_id');eqValue=value;return query;},async maybeSingle(){return {data:agent,error:null};} };
   const routeModule={exports:{}};
   const routeFile=path.join(__dirname,'../src/app/api/digiself/chat/route.ts');
-  const routeContext=vm.createContext({ module:routeModule,exports:routeModule.exports,Request,Response,URL,process:{env:{}},
+  const routeContext=vm.createContext({ module:routeModule,exports:routeModule.exports,Request,Response,URL,TextDecoder,process:{env:{}},
     require(name){
       if(name==='next/server')return {NextResponse:{json:(body,opts)=>new Response(JSON.stringify(body),{...opts,headers:{'content-type':'application/json',...opts?.headers}})}};
       if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}})},from(table){assert.equal(table,'digiselves');return query;}})};

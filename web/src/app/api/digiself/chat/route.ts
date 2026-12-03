@@ -49,8 +49,18 @@ export async function POST(request: Request) {
     if (Number(request.headers.get("content-length")) > 16000) throw new ChatError("Message is too large.", 413);
     const { owner } = await context();
     if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it on Your DigiSelf first.", 409);
-    const raw = await request.text();
-    if (raw.length > 16000) throw new ChatError("Message is too large.", 413);
+    const reader = request.body?.getReader();
+    if (!reader) throw new ChatError("Send valid JSON.", 400);
+    const decoder = new TextDecoder();
+    let raw = "", bytes = 0;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > 16000) { await reader.cancel(); throw new ChatError("Message is too large.", 413); }
+      raw += decoder.decode(chunk.value, { stream: true });
+    }
+    raw += decoder.decode();
     let value;
     try { value = JSON.parse(raw); } catch { throw new ChatError("Send valid JSON.", 400); }
     return json(await startChat(owner, readChatInput(value)), 202);
