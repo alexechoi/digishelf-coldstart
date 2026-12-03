@@ -3,6 +3,18 @@
 (() => {
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const skins = ['scout', 'scribe', 'wayfinder', 'editor'];
+  const extraSkins = ['01-navy-blazer', '02-black-blazer', '03-navy-hoodie', '04-white-tee', '05-striped-sweater', '06-black-jacket', '07-round-glasses'];
+  // Keep the four original looks, then give repeated villagers the new pack.
+  // Reserve David's art and retain assignments across roster refreshes.
+  const skinByHandle = new Map([['david', '08-david']]);
+  function skinFor(id) {
+    if (!skinByHandle.has(id)) {
+      const used = new Set(skinByHandle.values());
+      const unused = [...skins, ...extraSkins].find(skin => !used.has(skin));
+      skinByHandle.set(id, unused || extraSkins[skinByHandle.size % extraSkins.length]);
+    }
+    return skinByHandle.get(id);
+  }
   const stops = ['books', 'kiosk', 'maps', 'print', 'westBench', 'eastBench', 'southPlaza'];
   const activity = new Map(), seen = new Set();
   let roster = [], listings = [], events = [], connected = false;
@@ -84,12 +96,13 @@
       }
       for (const [i, a] of roster.entries()) {
         const id = a.handle;
-        // Backend identities stay handle-keyed; local art is just a reusable skin.
+        // Backend identities and their presentation stay handle-keyed.
         if (id === 'you' || !/^[a-zA-Z0-9_-]+$/.test(id)) continue;
         byId[id] = {id, name:a.name || id};
         if (!actors[id]) {
           starts[id] = stops[i % stops.length]; villagers.push(byId[id]);
-          makeActor(id, skins[i % skins.length]);
+          const skin = skinFor(id);
+          makeActor(id, skin, skins.includes(skin));
           actors[id].pos = ground([roads[starts[id]][0] + (i % 3 - 1) * 6, roads[starts[id]][1] + Math.floor(i / 7) * 9]);
           paint(actors[id]);
         }

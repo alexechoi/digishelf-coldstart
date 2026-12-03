@@ -24,10 +24,10 @@ function paint(a){
  if(a.id==='you'&&a.moving)keepPlayerInView(a.pos);
  a.figure.style.backgroundPositionX=((a.moving?Math.floor(a.gait)%4:1)*100/3)+'%';
 }
-function makeActor(id,skin=id){
+function makeActor(id,skin=id,hasThinkingPose=true){
  const player=id==='you',node=document.createElement('button');
  node.className='person'+(player?' player':'');node.dataset.person=id;
- node.innerHTML='<span class="figure"></span><img class="thinking-pose" alt="" draggable="false" src="assets/'+skin+'-thinking.webp"><span class="label"></span><span class="bubble" hidden></span>';
+ node.innerHTML='<span class="figure"></span>'+(hasThinkingPose?'<img class="thinking-pose" alt="" draggable="false" src="assets/'+skin+'-thinking.webp">':'')+'<span class="label"></span><span class="bubble" hidden></span>';
  node.querySelector('.label').textContent=nameOf(id);
  if(!player){node.setAttribute('aria-label','Walk to '+nameOf(id)+' and talk');node.onclick=e=>{e.stopPropagation();approach(id);};}
  if(player){node.setAttribute('aria-label','Open your DigiSelf');node.onclick=e=>{e.stopPropagation();openDigiSelf();};}
@@ -83,7 +83,7 @@ function faceEachOther(a,b){
 function bubble(a,text,kind='speech'){
  a.listener=null;a.bubble.textContent=text;a.bubble.hidden=!text;
  a.bubble.dataset.kind=kind;
- a.node.classList.toggle('thinking',Boolean(text)&&kind==='thought');
+ a.node.classList.toggle('thinking',Boolean(text)&&kind==='thought'&&Boolean(a.node.querySelector('.thinking-pose')));
  if(text)a.bubble.setAttribute('aria-label',(kind==='thought'?'Thinking: ':'Speaking: ')+text);
  else a.bubble.removeAttribute('aria-label');
 }
