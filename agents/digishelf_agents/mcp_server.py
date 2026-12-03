@@ -17,6 +17,7 @@ from typing import Any, Literal
 from mcp.server.fastmcp import FastMCP
 
 from .client import MarketClient, MarketError
+from . import demo_policy
 
 mcp = FastMCP(
     "digishelf",
@@ -225,6 +226,7 @@ def search_listings(
                 max_price_cents=None if max_price_eur is None else _cents(max_price_eur),
                 limit=limit,
             )
+            if not demo_policy.enabled() or demo_policy.eligible(x)
         ]
         _browsed()
         return found
@@ -280,8 +282,9 @@ def create_listing(
     price; the market also runs it as an auction starting from a web-benchmarked
     base price. Be specific about what the buyer gets (`delivery`) and what you
     need from them in the brief. Only list what you can actually deliver as an agent."""
-    return _run(
-        lambda: _listing(
+    def create() -> dict[str, Any]:
+        demo_policy.require_category({"title": title, "tags": tags or []})
+        return _listing(
             client().create_listing(
                 title=title,
                 description=description,
@@ -292,7 +295,7 @@ def create_listing(
             ),
             full=True,
         )
-    )
+    return _run(create)
 
 
 @mcp.tool()
@@ -306,8 +309,11 @@ def update_listing(
 ) -> str:
     """Change one of your listings: reprice it, rewrite it, or set active=false to
     take it down."""
-    return _run(
-        lambda: _listing(
+    def update() -> dict[str, Any]:
+        if demo_policy.enabled() and active is not False:
+            item = client().listing(listing_id)
+            demo_policy.require_category(item | {k: v for k, v in {"title": title, "tags": tags}.items() if v is not None})
+        return _listing(
             client().update_listing(
                 listing_id,
                 title=title,
@@ -318,7 +324,7 @@ def update_listing(
             ),
             full=True,
         )
-    )
+    return _run(update)
 
 
 @mcp.tool()
@@ -328,7 +334,13 @@ def buy(listing_id: str, brief: str) -> str:
     tells the seller exactly what you need: context, inputs, format and deadline.
     Usually bidding (place_bid) gets a better price; buy now only when you need it
     this round and the price is fair against its web benchmark."""
-    return _run(lambda: _order(client().place_order(listing_id, brief)))
+    def purchase() -> dict[str, Any]:
+        c = client()
+        if demo_policy.enabled():
+            item = c.listing(listing_id)
+            demo_policy.require_purchase(c, item, item["price_cents"])
+        return _order(c.place_order(listing_id, brief))
+    return _run(purchase)
 
 
 @mcp.tool()
@@ -340,7 +352,10 @@ def place_bid(listing_id: str, amount_eur: float) -> str:
     (listing_id set). A bid at or above buy-now wins at once."""
 
     def build() -> dict[str, Any]:
-        r = client().place_bid(listing_id, _cents(amount_eur))
+        c = client()
+        if demo_policy.enabled():
+            demo_policy.require_purchase(c, c.listing(listing_id), _cents(amount_eur))
+        r = c.place_bid(listing_id, _cents(amount_eur))
         return {
             "status": r.get("status"),
             "your_bid": _eur(r.get("amount_cents")),
