@@ -199,6 +199,22 @@ def _display_status(conn, listing_id: str, unavailable: str) -> None:
                  (unavailable, unavailable, listing_id))
 
 
+def _submission_limit(conn, listing_id: str, refresh: bool) -> tuple[str, float] | None:
+    now = time.time()
+    daily_limit = max(1,min(2000,int(os.getenv('LISTING_IMAGE_DAILY_LIMIT','200'))))
+    # Keep up to five daily submissions (at least one) for new listings.
+    available = daily_limit - min(5,max(1,daily_limit//10)) if refresh else daily_limit
+    timestamps = [r[0] for r in conn.execute('SELECT created_at FROM listing_image_requests WHERE created_at>? ORDER BY created_at', (now-86400,))]
+    own = [r[0] for r in conn.execute('SELECT created_at FROM listing_image_requests WHERE listing_id=? AND created_at>? ORDER BY created_at', (listing_id,now-86400))]
+    limits = []
+    if len(timestamps)>=available:
+        retry = timestamps[len(timestamps)-available]+86400 if available>0 else now+86400
+        limits.append(('Daily artwork limit reached. Try again when capacity returns.',retry))
+    if len(own)>=3:
+        limits.append(('This listing has reached its artwork limit. Try again when capacity returns.',own[len(own)-3]+86400))
+    return max(limits,key=lambda item:item[1]) if limits else None
+
+
 def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = download) -> None:
     if fal is None and not os.getenv('FAL_KEY'): return
     fal = fal or client()
@@ -224,7 +240,7 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
             continue
         if job and job['state'] in ('failed', 'uncertain') and not job['request_id']:
             continue
-        if job and job['retry_at'] > time.time():
+        if job and job['state']!='deferred' and job['retry_at'] > time.time():
             continue
         try:
             if job and job['request_id'] and job['state'] != 'ready':
@@ -256,12 +272,17 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
                 if latest and (latest['state'] in ('submitting','generating','uncertain','failed') or
                                (latest['state']=='ready' and latest['revision']==rev)): continue
                 refresh = current['image_url'] is not None
-                daily_limit = max(1,min(2000,int(os.getenv('LISTING_IMAGE_DAILY_LIMIT','200'))))
-                # Keep up to five daily submissions (at least one) for new listings.
-                reserved_for_new = min(5,max(1,daily_limit//10))
-                total = c.execute('SELECT COUNT(*) FROM listing_image_requests WHERE created_at>?', (time.time()-86400,)).fetchone()[0]
-                per_listing = c.execute('SELECT COUNT(*) FROM listing_image_requests WHERE listing_id=? AND created_at>?', (row['id'],time.time()-86400)).fetchone()[0]
-                if total>=daily_limit or per_listing>=3 or (refresh and total>=daily_limit-reserved_for_new): continue
+                limit = _submission_limit(c,row['id'],refresh)
+                if limit:
+                    if not refresh:
+                        # No paid attempt exists. Publish honest unavailability and
+                        # retain a deferred job which can resume when quota is free.
+                        c.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,model,prompt_version,retry_at) "
+                                  "VALUES(?,?,'deferred',?,?,?) ON CONFLICT(listing_id) DO UPDATE SET "
+                                  "revision=excluded.revision,state='deferred',request_id=NULL,attempts=0,is_refresh=0,retry_at=excluded.retry_at,model=excluded.model,prompt_version=excluded.prompt_version",
+                                  (row['id'],rev,MODEL,PROMPT_VERSION,limit[1]))
+                        _display_status(c,row['id'],'failed')
+                    continue
                 if refresh:
                     active = c.execute("SELECT COUNT(*) FROM listing_image_jobs j JOIN listings l ON l.id=j.listing_id "
                                        "WHERE (j.state IN ('submitting','generating','uncertain') OR (j.request_id IS NOT NULL AND j.state!='ready')) AND (j.is_refresh=1 OR l.image_url IS NOT NULL)").fetchone()[0]
@@ -302,6 +323,9 @@ def regenerate_image(listing_id: str, handle: str = Depends(current_handle), db:
         if job is not None and (job['state'] in ('submitting','uncertain') or (job['state']=='failed' and job['request_id'] is None and job['attempts']>0)): raise HTTPException(409, 'Image submission is being reconciled')
         if job is not None and job['request_id'] is not None and job['state']!='ready':
             return {'listing_id':listing_id,'image_status':'generating'}
+        limit = _submission_limit(c,listing_id,row['image_url'] is not None)
+        if limit:
+            raise HTTPException(429,limit[0],headers={'Retry-After':str(max(1,int(limit[1]-time.time())+1))})
         c.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,model,prompt_version,is_refresh) VALUES(?,?,'pending',?,?,?) "
                   "ON CONFLICT(listing_id) DO UPDATE SET revision=excluded.revision,state='pending',request_id=NULL,attempts=0,retry_at=0,"
                   "model=excluded.model,prompt_version=excluded.prompt_version,is_refresh=excluded.is_refresh",

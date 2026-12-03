@@ -1,5 +1,6 @@
 """Private in-memory migration tests; fake Fal never contacts a provider."""
 import hashlib
+import pytest
 import time
 from api import listing_images as images
 from .conftest import register
@@ -165,3 +166,75 @@ def test_concurrent_workers_cannot_exceed_refresh_bound_or_double_submit(client,
     assert fresh_db.one('SELECT COUNT(*) FROM listing_image_requests')[0]==3
     assert fresh_db.one("SELECT COUNT(*) FROM listing_image_jobs WHERE state='generating'")[0]==3
     assert all(state(fresh_db,ident)['image_status']=='ready' for ident in rows)
+
+
+def test_quota_blocked_new_listing_is_unavailable_without_paid_attempt_then_recovers(client,fresh_db,tmp_path,monkeypatch):
+    ident,_,_=make(client,fresh_db,tmp_path,'blocked-new',False)
+    monkeypatch.setenv('LISTING_IMAGE_DAILY_LIMIT','1')
+    now=time.time()
+    with fresh_db.tx() as c:c.execute('INSERT INTO listing_image_requests(listing_id,created_at) VALUES(?,?)',('other-listing',now))
+    fal=Fal()
+    for _ in range(3):images.tick(fresh_db,fal)
+    row=client.get('/listings/'+ident).json()
+    assert row['image_status']=='failed' and row['image_url'] is None
+    assert 'image_error' not in row
+    job=fresh_db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?',(ident,))
+    assert job['state']=='deferred' and job['request_id'] is None and job['attempts']==0
+    assert job['retry_at']>=now+86400
+    assert fal.submissions==[] and fal.lookups==[]
+    assert fresh_db.one('SELECT COUNT(*) FROM listing_image_requests')[0]==1
+    # Rolling-window capacity returns: submit exactly once, not a retry of paid work.
+    monkeypatch.setattr(images.time,'time',lambda:now+86401)
+    images.tick(fresh_db,fal);images.tick(fresh_db,fal)
+    assert len(fal.submissions)==1
+    assert state(fresh_db,ident)['image_status']=='generating'
+    assert fresh_db.one('SELECT COUNT(*) FROM listing_image_requests')[0]==2
+    monkeypatch.setenv('LISTING_IMAGES_DIR',str(tmp_path));due(fresh_db);fal.complete=True
+    images.tick(fresh_db,fal,lambda _:valid_image())
+    assert state(fresh_db,ident)['image_status']=='ready' and state(fresh_db,ident)['image_url']
+    assert len(fal.submissions)==1
+
+
+def test_per_listing_quota_defers_new_art_until_enough_requests_expire(client,fresh_db,tmp_path,monkeypatch):
+    ident,_,_=make(client,fresh_db,tmp_path,'per-item-blocked',False)
+    now=time.time()
+    with fresh_db.tx() as c:
+        for age in (100,50,10):c.execute('INSERT INTO listing_image_requests(listing_id,created_at) VALUES(?,?)',(ident,now-age))
+    fal=Fal();images.tick(fresh_db,fal)
+    assert state(fresh_db,ident)['image_status']=='failed' and not fal.submissions
+    assert fresh_db.one('SELECT retry_at FROM listing_image_jobs WHERE listing_id=?',(ident,))[0]==now+86300
+    monkeypatch.setattr(images.time,'time',lambda:now+86301)
+    images.tick(fresh_db,fal)
+    assert len(fal.submissions)==1
+
+
+@pytest.mark.parametrize(('limit','scope'),[(3,'global'),(200,'listing')])
+def test_manual_quota_refusal_has_no_job_or_audit_mutation_and_preserves_art(client,fresh_db,tmp_path,monkeypatch,limit,scope):
+    ident,url,auth=make(client,fresh_db,tmp_path)
+    monkeypatch.setenv('FAL_KEY','fake-no-provider-call')
+    monkeypatch.setenv('LISTING_IMAGE_DAILY_LIMIT',str(limit))
+    with fresh_db.tx() as c:
+        for _ in range(3):c.execute('INSERT INTO listing_image_requests(listing_id,created_at) VALUES(?,?)',(ident if scope=='listing' else 'other-listing',time.time()))
+    before=dict(fresh_db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?',(ident,)))
+    events=fresh_db.one('SELECT COUNT(*) FROM events')[0]
+    result=client.post('/listings/'+ident+'/image/regenerate',headers=auth)
+    assert result.status_code==429 and 'limit' in result.json()['detail'].lower()
+    assert int(result.headers['retry-after'])>0
+    assert dict(fresh_db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?',(ident,)))==before
+    assert fresh_db.one('SELECT COUNT(*) FROM events')[0]==events
+    assert state(fresh_db,ident)['image_status']=='ready' and state(fresh_db,ident)['image_url']==url
+    assert fresh_db.one('SELECT COUNT(*) FROM listing_image_requests')[0]==3
+
+
+def test_capped_edited_listing_does_not_poll_its_already_completed_old_request(client,fresh_db,tmp_path,monkeypatch):
+    ident,_,auth=make(client,fresh_db,tmp_path)
+    with fresh_db.tx() as c:
+        c.execute("UPDATE listing_image_jobs SET request_id='completed-old-request' WHERE listing_id=?",(ident,))
+        for _ in range(3):c.execute('INSERT INTO listing_image_requests(listing_id,created_at) VALUES(?,?)',(ident,time.time()))
+    response=client.patch('/listings/'+ident,headers=auth,json={'title':'Updated original API scope'})
+    assert response.status_code==200 and response.json()['image_url'] is None
+    fal=Fal();images.tick(fresh_db,fal);images.tick(fresh_db,fal)
+    assert fal.submissions==[] and fal.lookups==[]
+    job=fresh_db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?',(ident,))
+    assert job['state']=='deferred' and job['request_id'] is None and job['attempts']==0
+    assert state(fresh_db,ident)['image_status']=='failed'
