@@ -67,7 +67,7 @@
       status.append(document.createTextNode(" "), link);
     }
   }
-  function append(role, text, view) {
+  function append(role, text, view, influencer) {
     const element = document.createElement("article");
     element.className = "build-message";
     element.dataset.role = role;
@@ -80,7 +80,9 @@
     if (role === "assistant") {
       const card = view === "social_post"
         ? window.demoSocial?.createPostPreview()
-        : window.demoSocial?.createChatOffering();
+        : view === "social_example" ? window.demoSocial?.createExamplePost(influencer)
+        : view === "social_offering" && influencer ? window.demoSocial?.createChatOffering(influencer)
+        : window.demoSocial?.createInfluencerPicker();
       if (card) element.append(card);
       else {
         const link = document.createElement("a"); link.href = "#listings/demo/social-post"; link.textContent = "View social-media offering ↗";
@@ -101,8 +103,9 @@
     clear.disabled = !ready || busy || clearing;
     clear.textContent = clearing ? "Clearing…" : "Clear chat";
     clear.title = busy ? "Wait for your DigiSelf to finish before clearing" : "Clear your saved conversation";
-    messages.querySelectorAll("[data-chat-approve]").forEach((button) => {
-      button.disabled = !ready || busy || clearing;
+    const latestReply = Array.from(messages.querySelectorAll('[data-role="assistant"]')).at(-1);
+    messages.querySelectorAll("[data-chat-approve], [data-chat-influencer], [data-chat-change-influencer]").forEach((button) => {
+      button.disabled = !ready || busy || clearing || button.closest('.build-message') !== latestReply;
     });
   }
   function clearPending() {
@@ -198,7 +201,7 @@
       if (data.status === "completed" && typeof data.message === "string") {
         const last = turns.at(-1);
         if (last?.role !== "assistant" || last.text !== data.message) {
-          append("assistant", data.message, data.view); turns.push({ role: "assistant", text: data.message, view: data.view });
+          append("assistant", data.message, data.view, data.influencer); turns.push({ role: "assistant", text: data.message, view: data.view, influencer: data.influencer });
         }
         showStatus("Connected to @" + identity.handle + " on Boat.");
       } else {
@@ -264,7 +267,7 @@
       ready = Boolean(data.ready);
       if (Array.isArray(data.turns) && !busy) {
         messages.replaceChildren(); turns.length = 0;
-        data.turns.filter((turn) => turn && ["user", "assistant"].includes(turn.role) && typeof turn.text === "string").forEach((turn) => { turns.push(turn); append(turn.role, turn.text, turn.view); });
+        data.turns.filter((turn) => turn && ["user", "assistant"].includes(turn.role) && typeof turn.text === "string").forEach((turn) => { turns.push(turn); append(turn.role, turn.text, turn.view, turn.influencer); });
         welcome.hidden = turns.length > 0;
       }
       if (!data.agent) showStatus("Create and launch your DigiSelf to start a private chat.", "Set up your DigiSelf", "/agent");
@@ -293,7 +296,12 @@
 
   clear.addEventListener("click", () => { void clearChat(); });
   messages.addEventListener("click", (event) => {
-    if (event.target.closest("[data-chat-approve]")) void sendBrief("I approve this example. Show me the post.");
+    const choice = event.target.closest("[data-chat-influencer]");
+    if (choice) {
+      const message = window.demoSocial?.selectionMessage(choice.dataset.chatInfluencer);
+      if (message) void sendBrief(message);
+    } else if (event.target.closest("[data-chat-change-influencer]")) void sendBrief("Show influencer choices.");
+    else if (event.target.closest("[data-chat-approve]")) void sendBrief("I approve this example. Show me the post.");
   });
   composer.addEventListener("submit", (event) => { event.preventDefault(); void sendBrief(input.value); });
   input.addEventListener("input", updateSend);
