@@ -1,8 +1,8 @@
 (() => {
   const series = [
-    { key: "Ask", label: "Seller ask", color: "#ffb36b" },
-    { key: "Bid", label: "Buyer offer", color: "#92b8ff" },
-    { key: "Agreed", label: "Agreed price", color: "#6fdbad" }
+    { key: "Ask", label: "Seller ask", color: "#ad4426" },
+    { key: "Bid", label: "Buyer offer", color: "#67492f" },
+    { key: "Agreed", label: "Agreed price", color: "#846019" }
   ];
   const sample = { budget: 20, brief: defaultBrief, pacedWalk: true };
   const pounds = new Intl.NumberFormat("en-GB", {
@@ -80,8 +80,8 @@
     context.font = "10px system-ui, sans-serif";
     context.textBaseline = "middle";
     context.textAlign = "left";
-    context.strokeStyle = "#52625a";
-    context.fillStyle = "#bdcbbc";
+    context.strokeStyle = "#d1b99e";
+    context.fillStyle = "#6f5341";
     context.setLineDash([2, 4]);
     for (const tick of [0, ceiling / 2, ceiling]) {
       const row = y(tick);

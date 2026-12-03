@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#344856">
+  <meta name="theme-color" content="#fbf4e7">
   <title>DigiList · Willowbay</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="listings.css">
   <link rel="stylesheet" href="hiring.css">
   <link rel="stylesheet" href="digilist.css">
+  <link rel="stylesheet" href="build-chat.css">
   <link rel="icon" href="assets/digilist-icon.png" type="image/png">
   <link rel="preload" as="image" href="assets/christmas-market.webp">
 </head>
@@ -27,6 +28,30 @@
     <a href="#village" id="village-link" aria-current="page">DigiMarket</a>
     <a href="#listings" id="listings-link">DigiListings</a>
   </nav>
+  <button id="build-chat-open" class="build-chat-launcher" type="button" aria-controls="build-sidebar" aria-expanded="false" hidden>Build chat</button>
+  <aside id="build-sidebar" aria-labelledby="build-sidebar-title" hidden>
+    <header class="build-sidebar-header">
+      <h2 id="build-sidebar-title">DigiSelf</h2>
+      <button id="build-chat-close" class="build-icon-button" type="button" aria-label="Close build chat" title="Close build chat">×</button>
+    </header>
+    <div class="build-scroll" id="build-scroll">
+      <section id="build-welcome" aria-labelledby="build-prompt">
+        <h3 id="build-prompt">What do you want to build?</h3>
+        <div class="build-starters">
+          <button type="button" data-brief="Help me plan a launch.">Plan a launch <span aria-hidden="true">↗</span></button>
+          <button type="button" data-brief="Help me draft a sponsorship pitch.">Draft a sponsorship pitch <span aria-hidden="true">↗</span></button>
+        </div>
+      </section>
+      <div id="build-messages" role="log" aria-label="Conversation with DigiSelf" aria-live="polite" aria-relevant="additions"></div>
+    </div>
+    <form id="build-form">
+      <div class="build-composer">
+        <textarea id="build-brief" rows="2" maxlength="1600" placeholder="Describe what you’re building…" aria-label="Message DigiSelf" required></textarea>
+        <button id="build-send" type="submit" aria-label="Send message" title="Send message">↑</button>
+      </div>
+      <small>Demo chat</small>
+    </form>
+  </aside>
   <aside id="hire-live" hidden aria-label="Live agent negotiation">
     <small id="hire-round"></small><strong id="hire-title"></strong><p id="hire-line"></p>
     <div class="hire-prices"><span id="hire-quote"></span><span id="hire-remaining"></span></div>
@@ -112,5 +137,6 @@
   <script src="market.js"></script><script src="paths.js"></script><script src="village.js"></script><script src="classifieds.js"></script><script src="stalls.js"></script><script src="hiring.js"></script><script src="listings.js"></script><script src="orders.js"></script>
   <script src="digilist.js"></script>
   <script src="music.js"></script>
+  <script src="build-chat.js"></script>
 </body>
 </html>

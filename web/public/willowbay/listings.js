@@ -44,6 +44,7 @@ function switchView() {
       (stallList?.open ? source : fallback)?.focus({preventScroll:true});
     }
   }
+  document.dispatchEvent(new Event('willowbayviewchange'));
 }
 
 function meetInVillage(id) {
