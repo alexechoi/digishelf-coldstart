@@ -14,6 +14,7 @@
   const actions = document.createElement("div"); actions.className = "build-chat-actions";
   closer.before(actions); actions.append(clear, closer);
   const api = "/api/digiself/chat";
+  const replyDelay = 6000;
   const prefix = "digiself-private-chat-job:";
   const status = document.createElement("div");
   status.className = "build-chat-status is-loading";
@@ -40,6 +41,8 @@
   let loadingTimer = null;
   let loadingStarted = 0;
   let loadingPhase = "sending";
+  let loadingPreview = false;
+  let revealAt = 0;
   let currentTask = null;
   let pollStarted = 0;
   let nextSendAt = 0;
@@ -97,8 +100,8 @@
     send.disabled = !ready || busy || clearing || !input.value.trim(); input.disabled = busy || clearing;
     send.classList.toggle("is-loading", busy);
     send.textContent = busy ? "" : "↑";
-    send.setAttribute("aria-label", busy ? "Preparing marketplace suggestion" : "Send message");
-    send.title = busy ? "Preparing marketplace suggestion" : "Send message";
+    send.setAttribute("aria-label", busy ? waitingLabel() : "Send message");
+    send.title = busy ? waitingLabel() : "Send message";
     messages.setAttribute("aria-busy", String(busy || clearing));
     clear.disabled = !ready || busy || clearing;
     clear.textContent = clearing ? "Clearing…" : "Clear chat";
@@ -112,6 +115,7 @@
     window.clearInterval(loadingTimer); loadingTimer = null;
     pendingElement?.remove(); pendingElement = null;
   }
+  function waitingLabel() { return loadingPreview ? "Preparing your post preview…" : "Preparing your marketplace suggestions…"; }
   function updateLoading(phase = loadingPhase) {
     loadingPhase = phase;
     if (!pendingElement) return;
@@ -120,13 +124,15 @@
       : phase === "reconnecting" ? "Reconnecting to your DigiSelf…"
       : phase === "recovering" ? "Picking up your saved request…"
       : seconds >= 60 ? "This is taking longer than usual. Still waiting for your DigiSelf…"
-      : seconds >= 20 ? "Still preparing your marketplace suggestion…"
-      : "Preparing your marketplace suggestion…";
+      : seconds >= 20 ? (loadingPreview ? "Still preparing your post preview…" : "Still preparing your marketplace suggestions…")
+      : waitingLabel();
     pendingElement.querySelector("p").textContent = text;
     pendingElement.querySelector("time").textContent = seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + seconds % 60 + "s";
   }
-  function startLoading(phase, started = Date.now()) {
+  function startLoading(phase, started = Date.now(), brief = "") {
     clearPending(); loadingStarted = started;
+    revealAt = started + replyDelay;
+    loadingPreview = /\bapprove(?:d)?\b|show (?:me )?the post/i.test(brief) || /^yes(?: please)?[.!]?$/i.test(brief);
     pendingElement = document.createElement("article");
     pendingElement.className = "build-message build-loading";
     pendingElement.dataset.role = "loading";
@@ -145,6 +151,7 @@
     footer.append(hint, elapsed); pendingElement.append(heading, caption, skeleton, footer);
     messages.append(pendingElement); welcome.hidden = true;
     updateLoading(phase); loadingTimer = window.setInterval(() => updateLoading(), 1000);
+    updateSend();
     scroll.scrollTop = scroll.scrollHeight;
   }
   async function clearChat() {
@@ -187,15 +194,25 @@
     showStatus(error.message || "Sign in to chat with your DigiSelf.", "Sign in", error.signIn || "/login?next=%2Fwillowbay%2Findex.html%23village");
     updateSend();
   }
-  async function pollTask() {
+  async function pollTask(completedReply = null) {
     if (!currentTask || !identity) return;
+    const task = currentTask, account = storageKey();
     try {
-      const data = await responseData(await fetch(api + "?task=" + encodeURIComponent(currentTask), { cache: "no-store" }));
+      const data = completedReply || await responseData(await fetch(api + "?task=" + encodeURIComponent(currentTask), { cache: "no-store" }));
+      if (task !== currentTask || account !== storageKey()) return;
       if (data.status === "working") {
         if (Date.now() - pollStarted > 11 * 60 * 1000) throw new Error("This task is taking longer than expected. Reload to check its saved reply before retrying.");
         updateLoading("waiting");
-        showStatus("Preparing your marketplace suggestion…", null, null, true);
+        showStatus(waitingLabel(), null, null, true);
         pollTimer = window.setTimeout(pollTask, 2500); return;
+      }
+      // Keep the loading state for six seconds in total, including backend work.
+      // Failed requests stay immediate; slower requests do not get an extra delay.
+      if (data.status === "completed" && Date.now() < revealAt) {
+        updateLoading("waiting"); showStatus(waitingLabel(), null, null, true);
+        pollTimer = window.setTimeout(() => {
+          if (task === currentTask && account === storageKey()) void pollTask(data);
+        }, Math.max(0, revealAt - Date.now())); return;
       }
       clearPending();
       if (data.status === "completed" && typeof data.message === "string") {
@@ -210,6 +227,7 @@
       }
       currentTask = null; busy = false; saveTask(null); updateSend();
     } catch (error) {
+      if (task !== currentTask || account !== storageKey()) return;
       if (error.status === 401) { unauthenticated(error); return; }
       // A transient web deploy/outage must not silently resubmit a task or claim it completed.
       if (Date.now() - pollStarted < 11 * 60 * 1000 && (!error.status || error.status >= 500)) {
@@ -230,7 +248,7 @@
     busy = true; updateSend();
     append("user", brief); turns.push({ role: "user", text: brief });
     input.value = "";
-    startLoading("sending");
+    startLoading("sending", Date.now(), brief);
     showStatus("Sending your request…", null, null, true);
     try {
       // Approval can follow a fast reply before the server's five-second cooldown.
@@ -240,9 +258,9 @@
       const data = await responseData(await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: brief, request_id: crypto.randomUUID() }) }));
       if (typeof data.task_id !== "string") throw new Error("The backend did not return a task receipt.");
       currentTask = data.task_id; pollStarted = Date.now();
-      saveTask({ task: currentTask, brief, started: pollStarted });
+      saveTask({ task: currentTask, brief, started: loadingStarted });
       updateLoading("waiting");
-      showStatus("Preparing your marketplace suggestion…", null, null, true);
+      showStatus(waitingLabel(), null, null, true);
       pollTimer = window.setTimeout(pollTask, 1500);
     } catch (error) {
       if (error.status === 401) { unauthenticated(error); return; }
@@ -265,26 +283,38 @@
       }
       const key = storageKey(); clearSavedOtherAccounts(key);
       ready = Boolean(data.ready);
+      let savedPending = null;
+      if (key && ready && !currentTask) {
+        try {
+          const pending = JSON.parse(sessionStorage.getItem(key) || "null");
+          if (pending && typeof pending.task === "string" && typeof pending.brief === "string") savedPending = pending;
+        } catch { saveTask(null); }
+      }
       if (Array.isArray(data.turns) && !busy) {
         messages.replaceChildren(); turns.length = 0;
-        data.turns.filter((turn) => turn && ["user", "assistant"].includes(turn.role) && typeof turn.text === "string").forEach((turn) => { turns.push(turn); append(turn.role, turn.text, turn.view, turn.influencer); });
+        let history = data.turns.filter((turn) => turn && ["user", "assistant"].includes(turn.role) && typeof turn.text === "string");
+        if (savedPending) {
+          // A fast VM may have saved its reply before our reveal timer finishes.
+          // Recover the pending turn without flashing that reply early on reload.
+          const index = history.findLastIndex((turn) => turn.role === "user" && turn.text === savedPending.brief);
+          if (index >= 0) history = history.slice(0, index + 1);
+        }
+        history.forEach((turn) => { turns.push(turn); append(turn.role, turn.text, turn.view, turn.influencer); });
         welcome.hidden = turns.length > 0;
       }
       if (!data.agent) showStatus("Create and launch your DigiSelf to start a private chat.", "Set up your DigiSelf", "/agent");
       else if (!ready) showStatus("@" + data.agent.handle + " is " + data.agent.status + ". Chat becomes available when it is live.", "View launch progress", "/agent#launch");
-      else if (busy) showStatus("Preparing your marketplace suggestion…", null, null, true);
+      else if (busy) showStatus(waitingLabel(), null, null, true);
       else showStatus(data.warning || "Connected to @" + data.agent.handle + ". Find help on the marketplace.");
-      if (key && ready && !currentTask) {
-        try {
-          const pending = JSON.parse(sessionStorage.getItem(key) || "null");
-          if (pending && typeof pending.task === "string" && typeof pending.brief === "string") {
-            currentTask = pending.task; busy = true; pollStarted = Number(pending.started) || Date.now();
-            // Do not duplicate the owner message if the VM already saved its completed reply.
-            if (!turns.some((turn) => turn.role === "user" && turn.text === pending.brief)) append("user", pending.brief);
-            startLoading("recovering", pollStarted);
-            void pollTask();
-          }
-        } catch { saveTask(null); }
+      if (savedPending) {
+        currentTask = savedPending.task; busy = true; pollStarted = Number(savedPending.started) || Date.now();
+        // Do not duplicate the owner message if the VM already saved its completed reply.
+        if (!turns.some((turn) => turn.role === "user" && turn.text === savedPending.brief)) {
+          append("user", savedPending.brief); turns.push({ role: "user", text: savedPending.brief });
+        }
+        startLoading("recovering", pollStarted, savedPending.brief);
+        showStatus(waitingLabel(), null, null, true);
+        void pollTask();
       }
     } catch (error) {
       if (version !== historyVersion) return;
