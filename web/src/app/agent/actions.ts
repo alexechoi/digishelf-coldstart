@@ -159,10 +159,11 @@ export async function completeBrowserUpload(uploadId: string): Promise<{ error?:
     .list(upload.storage_path.replace(/\/$/, ""), { limit: 1000 });
   const stored = objects?.length ?? 0;
   const complete = stored >= upload.file_count;
-  await admin
+  const { error: updateError } = await admin
     .from("session_uploads")
     .update({ status: complete ? "uploaded" : "failed", completed_at: new Date().toISOString() })
     .eq("id", upload.id);
+  if (updateError) return { error: "Could not confirm the upload. Try again." };
   revalidatePath("/agent");
   revalidatePath("/account");
   return complete ? {} : { error: `Only ${stored} of ${upload.file_count} files arrived. Try again.` };

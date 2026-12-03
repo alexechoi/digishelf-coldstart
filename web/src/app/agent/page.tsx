@@ -41,11 +41,12 @@ async function Agent() {
       .from("digiselves")
       .select("handle, display_name, bio, sells, buys, status, status_detail, market_handle")
       .maybeSingle(),
-    supabase.from("session_uploads").select("file_count").eq("status", "uploaded"),
+    supabase.from("session_uploads").select("file_count, format").eq("status", "uploaded"),
   ]);
 
   const origin = publicOrigin(await headers());
   const sessions = (uploads ?? []).reduce((sum, u) => sum + u.file_count, 0);
+  const terminalUploaded = (uploads ?? []).some((upload) => upload.format === "tar.gz" && upload.file_count > 0);
   const status = (digiself?.status ?? null) as Status | null;
   const launched = status !== null && status !== "draft" && status !== "failed";
   const blocker = !digiself
@@ -81,6 +82,7 @@ async function Agent() {
           <ProfileForm
             profile={digiself ? { handle: digiself.handle, display_name: digiself.display_name, bio: digiself.bio, sells: digiself.sells, buys: digiself.buys } : null}
             handleLocked={launched}
+            advanceOnSave={!launched && !steps.sessions}
           />
           {steps.profile && !steps.sessions ? next("sessions", "upload your sessions") : null}
         </>
@@ -169,7 +171,7 @@ async function Agent() {
         </div>
       </header>
 
-      <StepTabs tabs={tabs} initial={initial} />
+      <StepTabs tabs={tabs} initial={initial} terminalUploaded={terminalUploaded} watchForTerminal={steps.profile && !steps.sessions} />
     </>
   );
 }

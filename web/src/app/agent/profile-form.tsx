@@ -1,14 +1,28 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useContext, useEffect } from "react";
 import { saveProfile, type ProfileState } from "./actions";
+import { AdvanceSetupStep } from "./tabs";
 import s from "../willowbay.module.css";
 
 type Profile = { handle: string; display_name: string; bio: string; sells: string; buys: string };
 
-export function ProfileForm({ profile, handleLocked }: { profile: Profile | null; handleLocked: boolean }) {
+export function ProfileForm({
+  profile,
+  handleLocked,
+  advanceOnSave,
+}: {
+  profile: Profile | null;
+  handleLocked: boolean;
+  advanceOnSave: boolean;
+}) {
   const [state, action, pending] = useActionState<ProfileState, FormData>(saveProfile, {});
+  const advance = useContext(AdvanceSetupStep);
   const v = state.values ?? profile;
+
+  useEffect(() => {
+    if (state.saved && advanceOnSave) advance?.("profile");
+  }, [state, advance, advanceOnSave]);
 
   return (
     <form action={action} className={s.form}>
