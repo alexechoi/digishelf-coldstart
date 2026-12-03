@@ -22,18 +22,17 @@ function paint(a){
  a.node.style.setProperty('--facing',a.facing);
  a.node.classList.toggle('walking',a.moving);
  if(a.id==='you'&&a.moving)keepPlayerInView(a.pos);
- if(a.id!=='you')a.figure.style.backgroundPositionX=((a.moving?Math.floor(a.gait)%4:1)*100/3)+'%';
- else a.figure.style.scale=a.facing+' 1';
+ a.figure.style.backgroundPositionX=((a.moving?Math.floor(a.gait)%4:1)*100/3)+'%';
 }
 function makeActor(id){
  const player=id==='you',node=document.createElement('button');
  node.className='person'+(player?' player':'');node.dataset.person=id;
- node.innerHTML=(player?'<img class="figure" draggable="false" alt="" src="assets/you-sprite.webp">':'<span class="figure"></span>')+'<img class="thinking-pose" alt="" draggable="false" src="assets/'+id+'-thinking.webp"><span class="label">'+nameOf(id)+'</span><span class="bubble" hidden></span>';
+ node.innerHTML='<span class="figure"></span><img class="thinking-pose" alt="" draggable="false" src="assets/'+id+'-thinking.webp"><span class="label">'+nameOf(id)+'</span><span class="bubble" hidden></span>';
  if(!player){node.setAttribute('aria-label','Walk to '+nameOf(id)+' and talk');node.onclick=e=>{e.stopPropagation();approach(id);};}
  if(player){node.setAttribute('aria-label','Open your DigiSelf');node.onclick=e=>{e.stopPropagation();openDigiSelf();};}
  $('actors').append(node);
  const a={id,node,figure:node.querySelector('.figure'),bubble:node.querySelector('.bubble'),pos:[...roads[starts[id]]],route:[],moving:false,facing:1,gait:0,rest:0,action:'Walking the village'};
- if(!player)a.figure.style.backgroundImage='url(assets/'+id+'-walk.webp)';
+ a.figure.style.setProperty('--walk-art','url(assets/'+id+'-walk.webp)');
  actors[id]=a;paint(a);
 }
 function setAction(a,text){a.action=text;if(a.id!=='you')a.node.title=nameOf(a.id)+' · '+text;}
