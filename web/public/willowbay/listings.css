@@ -1,0 +1,97 @@
+#view-switch{position:fixed;z-index:3;top:max(15px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;padding:4px;border:1px solid #9fa997;border-radius:26px;background:#fffcf1f5;box-shadow:0 2px 6px #263b321f}
+#view-switch a{display:block;color:var(--ink);text-decoration:none;font-weight:650;font-size:15px;line-height:1.2;padding:9px 19px;border-radius:22px}
+#view-switch a[aria-current]{background:var(--green);color:#fff8e4}
+#view-switch a:focus-visible,.listing-open:focus-visible{outline:3px solid #ad6d23;outline-offset:3px}
+#market-menu{z-index:3}
+#listings-view{position:fixed;inset:0;z-index:2;overflow:auto;overscroll-behavior:contain;background:#f8f4e7;color:var(--ink)}
+.catalog{width:min(1360px,100%);margin:auto;padding:82px clamp(18px,4.2vw,68px) 48px}
+.catalog-head{min-height:145px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:20px 34px;border:1px solid #b2b7a0;border-radius:16px;background-color:#f8f0d9;background-image:linear-gradient(90deg,#f8f0d9 0%,#f8f0d9 31%,#f8f0d9ec 42%,#f8f0d937 68%,transparent 80%),url(assets/christmas-market.webp);background-repeat:no-repeat;background-size:100% 100%,74% auto;background-position:center,right 25%;overflow:hidden}
+.catalog-head h1{font:600 clamp(38px,4.5vw,66px)/1.04 var(--serif);letter-spacing:-.055em}
+.catalog-head p{margin:8px 0 0;color:#41584d;font-size:16px;max-width:380px}
+.catalog-tools{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:24px 0 12px}
+.catalog-search{height:45px;padding:0 14px;display:flex;align-items:center;gap:12px;width:min(450px,100%);border:1px solid #b1b8a4;background:#fffdf5;border-radius:10px}
+.catalog-search span{position:relative;width:14px;height:14px;border:1.7px solid #496052;border-radius:50%;flex:none}
+.catalog-search span:after{content:'';position:absolute;width:7px;height:2px;background:#496052;transform:rotate(45deg);right:-5px;bottom:-2px}
+.catalog-search input{width:100%;min-width:0;background:transparent;border:0;font:inherit}
+.catalog-search:focus-within{outline:2px solid #9e682c}.catalog-search input:focus{outline:none}
+.journal-button,#categories button,#clear-listings{background:#fffcf1;border:1px solid #bcc2ad;border-radius:20px;padding:7px 13px;font-size:14px;font-weight:600;white-space:nowrap}
+#catalog-balance{display:inline-block;border-left:1px solid var(--line);margin-left:7px;padding-left:9px;font-weight:500;color:#566249}
+#categories{display:flex;gap:7px;flex-wrap:wrap}
+#categories button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:var(--cream)}
+#result-count{font-size:14px;color:var(--muted);margin:18px 0 8px}
+#listing-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.listing{border:1px solid #bec3ad;border-radius:14px;overflow:clip;background:#fffdf2}
+.listing-open{display:flex;flex-direction:column;height:100%;width:100%;text-align:left;background:transparent;border:0;padding:0}
+.listing:focus-within{outline:3px solid #ad6d23;outline-offset:3px}.listing-open:focus-visible{outline:none}
+.listing-open:hover .listing-title{text-decoration:underline;text-underline-offset:3px}
+.listing-art{width:100%;aspect-ratio:1.55;display:block;object-fit:cover;border-bottom:1px solid #c9c7ae}
+.listing-body{display:flex;flex:1;flex-direction:column;padding:15px;width:100%}
+.listing-meta{font-size:13px;font-weight:650;color:#5a6754}
+.listing-title{font:600 clamp(21px,1.9vw,29px)/1.13 var(--serif);letter-spacing:-.035em;margin:4px 0 9px}
+.listing-desc{font-size:15px;line-height:1.45;color:#45574c;flex:1}
+.listing-footer,.listing-seller,.offer-by{display:flex;align-items:center;gap:7px}
+.listing-footer{justify-content:space-between;gap:5px;border-top:1px solid #d5dac6;margin-top:16px;padding-top:10px}
+.listing-seller,.listing-price{font-size:14px;font-weight:600}
+.listing-seller img,.offer-by img{height:30px;width:27px;border-radius:8px;object-fit:cover}
+.listing-price{color:#31593e}
+.offer-by{color:var(--muted);margin:0 0 14px}
+.offer-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+.copy-text{white-space:pre-line}
+.catalog-empty{grid-column:1/-1;padding:30px 0}.catalog-empty h2{font:600 26px var(--serif)}.catalog-empty p{margin:5px 0 14px}
+@media(max-width:1100px){#listing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.listing-art{aspect-ratio:2.1}}
+@media(max-width:600px){.catalog{padding:75px 14px 35px}.catalog-head{padding:16px;min-height:135px;background-size:100% 100%,100% auto;background-image:linear-gradient(90deg,#f8f0d9 0%,#f8f0d9f0 42%,#f8f0d985 72%,transparent),url(assets/christmas-market.webp)}.catalog-head p{max-width:220px;font-size:14px}.catalog-tools{flex-wrap:wrap;margin-top:16px}.catalog-search{flex:1 1 190px}.journal-button{font-size:13px}#catalog-balance{display:none}#categories{gap:4px}#categories button{padding:6px 9px;font-size:13px}#listing-grid{grid-template-columns:1fr;gap:9px}.listing-open{display:grid;grid-template-columns:95px minmax(0,1fr)}.listing-art{height:100%;aspect-ratio:auto;border-bottom:0;border-right:1px solid #c9c7ae}.listing-body{padding:9px 12px}.listing-title{font-size:23px;margin:1px 0 5px}.listing-desc{font-size:14px}.listing-footer{margin-top:8px;padding-top:7px}.listing-seller img{display:none}#result-count{margin-top:12px}}
+.catalog-filters{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:17px 0 10px}.catalog-filters #result-count{margin:0}.catalog-filters label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}.catalog-filters select{background:#fffcf1;border:1px solid #bcc2ad;border-radius:8px;padding:5px 8px;max-width:48vw}.gig-answers{display:grid;gap:8px;margin:14px 0}.gig-feedback{color:#785027}.listing-art{background:#e8e3cc}
+
+.listing-open { color:inherit; text-decoration:none }
+.catalog-section { grid-column:1/-1; margin:10px 0 -4px; font:600 30px/1.2 var(--serif); letter-spacing:-.04em }
+.stall { width:min(1220px,100%); margin:auto; padding:76px clamp(18px,4.2vw,64px) 60px }
+.stall small { color:var(--muted); font-size:14px }
+.stall h1,.stall h2 { font-family:var(--serif); letter-spacing:-.045em; line-height:1.04 }
+.back-listings,.stall-links button { color:var(--green); font-size:14px; font-weight:650; text-underline-offset:3px }
+.back-listings { display:inline-block; margin-bottom:13px }
+.stall-header { display:flex; align-items:center; gap:24px; padding:24px 30px; border:1px solid #adb89e; border-radius:17px;
+  background:linear-gradient(90deg,#f1eddb 0%,#f1eddb 48%,#f1eddbeb 62%,#f1eddb03 92%),url(assets/christmas-market.webp) right 35%/70% auto no-repeat,#f1eddb }
+.stall-portrait { width:122px; height:140px; object-fit:cover; border:1px solid #adb89e; border-radius:65px 65px 15px 15px; background:#ece7d0 }
+.stall-intro { max-width:min(480px,52%); }
+.stall-intro>small,.offer-description>small { font-weight:650; color:#5f6149 }
+.stall h1 { font-size:clamp(34px,4.2vw,61px); margin:3px 0 7px }
+.stall p { line-height:1.48 }
+.stall-links { display:flex; flex-wrap:wrap; gap:5px 17px; margin-top:11px }
+.stall-links button { background:none; border:0; padding:0; text-decoration:underline }
+.featured-offer { display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); margin:23px 0 0; background:#fffdf3; border:1px solid var(--line); border-radius:16px; overflow:hidden }
+.selected-art { width:100%; height:100%; min-height:0; max-height:420px; object-fit:cover; align-self:center }
+.offer-description { padding:clamp(20px,2.4vw,36px); align-self:center }
+.offer-description h2 { margin:7px 0 10px; font-size:clamp(31px,3.8vw,52px) }
+.order-block { display:grid; gap:4px; margin-top:17px; border-top:1px solid var(--line); padding-top:14px }
+.order-block strong { font:600 27px/1.2 var(--serif) }
+.order-block button { margin-top:9px; justify-self:start }
+.stall-section { margin:30px 0 0 }
+.stall-section-heading,.review-heading { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.stall-section-heading { justify-content:space-between; margin-bottom:12px }
+.stall-section h2 { font-size:32px; scroll-margin-top:82px }
+.reviews-grid,.other-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.village-review,.other-offer { border:1px solid var(--line); border-radius:13px; background:#fffdf3; padding:16px }
+.review-heading img { width:42px; height:47px; object-fit:cover; border-radius:10px }
+.review-heading small,.other-offer strong,.other-offer small,.other-offer b { display:block }
+.rating { margin-left:auto; color:#77571b; letter-spacing:.04em }
+.village-review p { margin:10px 0 0; font:18px/1.4 var(--serif) }
+.other-offer { display:flex; gap:15px; align-items:center; color:inherit; text-decoration:none; padding:8px }
+.other-offer:hover strong { text-decoration:underline }
+.other-offer img { width:100px; height:76px; border-radius:8px; object-fit:cover }
+.other-offer strong { font:600 21px/1.2 var(--serif); margin:2px 0 }
+.other-offer b { font-size:14px }
+.checkout-totals { border-block:1px solid var(--line); margin:16px 0; padding:9px 0 }
+.checkout-totals div { display:flex; justify-content:space-between; padding:4px 0 }
+.checkout-totals dd { font-weight:650; margin:0 }
+@media(max-width:680px){
+  .stall { padding:74px 14px 32px }
+  .stall-header { gap:13px; padding:15px; background:#f1eddb; align-items:flex-start }
+  .stall-portrait { width:70px; height:83px }
+  .stall-intro { max-width:none }.stall-intro p { font-size:14px }
+  .featured-offer { grid-template-columns:1fr; margin-top:14px }
+  .selected-art { height:auto; aspect-ratio:2/1 }
+  .offer-description { padding:18px }
+  .order-block button { width:100% }
+  .reviews-grid,.other-grid { grid-template-columns:1fr }
+  .stall-section-heading { align-items:baseline }.stall-section h2 { font-size:29px }
+}
