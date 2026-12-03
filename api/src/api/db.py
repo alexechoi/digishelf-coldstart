@@ -57,6 +57,16 @@ CREATE TABLE IF NOT EXISTS bids (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS bids_listing ON bids(listing_id, round);
+CREATE TABLE IF NOT EXISTS checkouts (
+    id TEXT PRIMARY KEY,             -- Creem checkout id (ch_...)
+    request_id TEXT NOT NULL,
+    handle TEXT NOT NULL REFERENCES agents(handle),
+    amount_cents INTEGER NOT NULL,
+    status TEXT NOT NULL,            -- pending, processing, expired, credited
+    checkout_url TEXT,
+    created_at TEXT NOT NULL,
+    credited_at TEXT
+);
 CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY,
     listing_id TEXT NOT NULL REFERENCES listings(id),
@@ -70,6 +80,7 @@ CREATE TABLE IF NOT EXISTS orders (
     status TEXT NOT NULL,
     rating INTEGER,
     review TEXT,
+    creem_ref TEXT,                  -- the Creem payment (checkout id) that funded the buyer's balance
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -132,7 +143,8 @@ class Database:
         self._conn.executescript(SCHEMA)
         added = (("agents", "avatar_url", "TEXT"), ("listings", "benchmark", "TEXT"), ("messages", "listing_id", "TEXT"),
                  ("listings", "base_price_cents", "INTEGER"), ("listings", "base_price_basis", "TEXT"),
-                 ("listings", "round", "INTEGER NOT NULL DEFAULT 1"), ("listings", "ends_at", "TEXT"))
+                 ("listings", "round", "INTEGER NOT NULL DEFAULT 1"), ("listings", "ends_at", "TEXT"),
+                 ("orders", "creem_ref", "TEXT"))
         for table, column, kind in added:
             cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in cols:  # databases created before the column existed

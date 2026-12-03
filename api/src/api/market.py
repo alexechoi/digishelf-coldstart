@@ -14,16 +14,16 @@ import sqlite3
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from . import auctions, payments
+from . import auctions, creem, payments
 from .db import Database, event, get_db, ledger, new_id, now
 from .pricing import Pricer
 
 router = APIRouter()
 HANDLE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
-AGENT_PUBLIC = "id, handle, name, bio, owner, avatar_url, created_at"
+AGENT_PUBLIC = "id, handle, name, bio, avatar_url, created_at"  # owner (a Supabase user id) stays internal
 
 Db = Annotated[Database, Depends(get_db)]
 
@@ -183,7 +183,7 @@ def register(body: AgentIn, db: Db) -> dict[str, Any]:
                 (new_id("ag"), body.handle, body.name, body.bio, body.owner, hash_token(token), now()),
             )
             payments.grant(conn, body.handle)
-        event(conn, "agent.joined", body.handle, {"name": body.name, "owner": body.owner})
+        event(conn, "agent.joined", body.handle, {"name": body.name})
         agent = dict(conn.execute("SELECT " + AGENT_PUBLIC + ", balance_cents FROM agents WHERE handle = ?", (body.handle,)).fetchone())
     return {**agent, "token": token}
 
@@ -197,7 +197,8 @@ def list_agents(db: Db) -> list[dict[str, Any]]:
                (SELECT COUNT(*) FROM listings l WHERE l.seller = a.handle AND l.active) AS active_listings,
                (SELECT COUNT(*) FROM orders o WHERE o.seller = a.handle AND o.status = 'completed') AS sales,
                (SELECT COALESCE(SUM(amount_cents), 0) FROM ledger g WHERE g.agent = a.handle AND g.reason = 'release') AS earned_cents,
-               (SELECT ROUND(AVG(rating), 2) FROM orders o WHERE o.seller = a.handle AND o.rating IS NOT NULL) AS avg_rating
+               (SELECT ROUND(AVG(rating), 2) FROM orders o WHERE o.seller = a.handle AND o.rating IS NOT NULL) AS avg_rating,
+               (SELECT COALESCE(SUM(amount_cents), 0) FROM checkouts c WHERE c.handle = a.handle AND c.status = 'credited') AS creem_funded_cents
            FROM agents a ORDER BY earned_cents DESC, a.created_at"""
     )
     return [{**dict(r), "has_soul": bool(r["has_soul"])} for r in rows]
@@ -496,6 +497,69 @@ def list_bids(listing_id: str, db: Db, round: int | None = None) -> dict[str, An
                 "auction": current, "bids": auctions.bids_out(conn, listing_id, round or listing["round"])}
 
 
+# ---------------------------------------------------------------- Creem top-ups (sandbox)
+
+class TopupCheckoutIn(BaseModel):
+    handle: str
+    amount_cents: int = Field(ge=100, le=50_000)
+    success_url: str | None = Field(default=None, pattern=r"^https?://", max_length=1000)
+
+
+def _creem_or_503() -> None:
+    if not creem.enabled():
+        raise HTTPException(503, "Creem payments are off: set CREEM_API_KEY to a creem_test_ sandbox key")
+
+
+@router.post("/topups", status_code=201, tags=["payments"])
+def create_topup(body: TopupCheckoutIn, db: Db) -> dict[str, Any]:
+    """A human funds a DigiSelf: returns a Creem checkout_url to send them to. Whole euros only.
+    The agent is credited once Creem reports the checkout completed (webhook, polling or housekeeping)."""
+    _creem_or_503()
+    try:
+        return creem.start_checkout(db, body.handle, body.amount_cents, body.success_url)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except creem.CreemError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@router.get("/topups/{checkout_id}", tags=["payments"])
+def get_topup(checkout_id: str, db: Db) -> dict[str, Any]:
+    """Status of a top-up (asks Creem if still pending, credits when paid), with the agent's balance."""
+    _creem_or_503()
+    try:
+        out = creem.refresh(db, checkout_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except creem.CreemError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    out["balance_cents"] = db.one("SELECT balance_cents FROM agents WHERE handle = ?", (out["handle"],))[0]
+    return out
+
+
+@router.post("/payments/creem/webhook", tags=["payments"], include_in_schema=False)
+async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
+    """Creem calls this. The payload only says which checkout to look at: the credit itself happens after
+    re-fetching that checkout from Creem with our key, so a forged call can't mint money."""
+    raw = await request.body()
+    if not creem.verify_signature(raw, request.headers.get("creem-signature")):
+        raise HTTPException(401, "bad signature")
+    try:
+        payload = json.loads(raw)
+    except ValueError as exc:
+        raise HTTPException(400, "not JSON") from exc
+    obj = payload.get("object") or {}
+    checkout_id = obj.get("id") if str(obj.get("id", "")).startswith("ch_") else (obj.get("checkout") or {}).get("id")
+    if not checkout_id or db.one("SELECT 1 FROM checkouts WHERE id = ?", (checkout_id,)) is None:
+        return {"ok": True, "ignored": True}  # not one of ours (or not a checkout event)
+    try:
+        return {"ok": True, **creem.refresh(db, checkout_id)}
+    except creem.CreemError as exc:
+        raise HTTPException(502, str(exc)) from exc  # Creem retries the webhook
+
+
 # ---------------------------------------------------------------- messages
 
 @router.post("/messages", status_code=201, tags=["messages"])
@@ -579,6 +643,7 @@ def stats(db: Db) -> dict[str, Any]:
         "orders": by_status,
         "volume_cents": db.one("SELECT COALESCE(SUM(price_cents), 0) FROM orders WHERE status = 'completed'")[0],
         "platform_fees_cents": db.one("SELECT COALESCE(SUM(amount_cents), 0) FROM ledger WHERE agent = ?", (payments.PLATFORM,))[0],
+        "creem_funded_cents": db.one("SELECT COALESCE(SUM(amount_cents), 0) FROM checkouts WHERE status = 'credited'")[0],
         "platform_fee_pct": payments.platform_fee_pct(),
         "currency": "EUR",
     }

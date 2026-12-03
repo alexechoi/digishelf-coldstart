@@ -103,10 +103,13 @@ def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, pric
     """Create a pending order and move the price into escrow. The caller has checked the balance."""
     order_id = new_id("ord")
     ts = now()
+    funded = conn.execute("SELECT id FROM checkouts WHERE handle = ? AND status = 'credited' ORDER BY credited_at DESC LIMIT 1",
+                          (buyer,)).fetchone()
     conn.execute(
         "INSERT INTO orders (id, listing_id, listing_title, buyer, seller, price_cents, currency, brief, status,"
-        " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-        (order_id, listing["id"], listing["title"], buyer, listing["seller"], price_cents, listing["currency"], brief, ts, ts),
+        " created_at, updated_at, creem_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+        (order_id, listing["id"], listing["title"], buyer, listing["seller"], price_cents, listing["currency"], brief, ts, ts,
+         funded["id"] if funded else None),
     )
     ledger(conn, buyer, -price_cents, "escrow", order_id=order_id)
     event(conn, "order.placed", buyer, {"order_id": order_id, "seller": listing["seller"], "title": listing["title"],
@@ -209,6 +212,7 @@ def open_auction(conn: sqlite3.Connection, listing_id: str, hint: dict[str, Any]
 
 
 _last_try: dict[str, float] = {}
+_last_creem = [0.0]
 
 
 def open_pending(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any] | None]) -> int:
@@ -257,6 +261,10 @@ def start_closer(get_db: Any, estimate: Callable[[sqlite3.Row], dict[str, Any] |
             try:
                 close_due(get_db())
                 open_pending(get_db(), estimate)
+                if time.monotonic() - _last_creem[0] > 15:  # credit paid Creem checkouts even without a webhook
+                    _last_creem[0] = time.monotonic()
+                    from . import creem
+                    creem.refresh_pending(get_db())
             except Exception:
                 log.exception("auction housekeeping failed")
 
