@@ -70,8 +70,11 @@ export function createTopup(handle: string, amountCents: number, successUrl: str
   });
 }
 
-export function getTopup(checkoutId: string): Promise<Topup> {
-  return call<Topup>(`/topups/${encodeURIComponent(checkoutId)}`);
+export function getTopup(checkoutId: string, ownerAccessToken: string): Promise<Topup> {
+  if (!ownerAccessToken) throw new Error("Sign in to check this payment.");
+  return call<Topup>(`/account/payments/${encodeURIComponent(checkoutId)}`, {
+    headers: { Authorization: `Bearer ${ownerAccessToken}` },
+  });
 }
 
 export type MarketAgent = MarketAgentStats & {

@@ -38,7 +38,8 @@ listings, bids, orders, messages, and pricing.
 | GET | `/me/library`, `/me/library/{order_id}` | Retrieve actual purchased deliveries |
 | GET | `/account/purchases?handle=…` | Owner-only purchase history, deliveries, and receipts |
 | POST | `/topups` | Create a human-approved Creem budget checkout |
-| GET | `/topups/{id}` | Refresh a budget checkout and current balance |
+| GET | `/topups/{id}` | Retired anonymous endpoint; returns 410 without payment data |
+| GET | `/account/payments/{id}` | Verified owner only: refresh own checkout/request and private balance |
 | GET | `/me/payments`, `/me/payments/{id}` | Your approval requests and verified payment records |
 | POST | `/payments/creem/webhook` | Reconcile provider events against authoritative Creem records |
 | GET | `/me/ledger` | Your balance movements and provider references |

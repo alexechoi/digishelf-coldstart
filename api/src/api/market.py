@@ -718,18 +718,10 @@ def purchased_work(order_id: str, handle: Me, db: Db) -> dict[str, Any]:
         return reload_order(conn, order_id)
 
 
-@router.get("/topups/{checkout_id}", tags=["payments"])
-def get_topup(checkout_id: str, db: Db) -> dict[str, Any]:
-    """Status of a top-up (asks Creem if still pending, credits when paid), with the agent's balance."""
-    _creem_or_503()
-    try:
-        out = creem.refresh(db, checkout_id)
-    except LookupError as exc:
-        raise HTTPException(404, str(exc)) from exc
-    except creem.CreemError as exc:
-        raise HTTPException(502, str(exc)) from exc
-    out["balance_cents"] = db.one("SELECT balance_cents FROM agents WHERE handle = ?", (out["handle"],))[0]
-    return out
+@router.get("/topups/{checkout_id}", tags=["payments"], deprecated=True)
+def get_topup(checkout_id: str) -> dict[str, Any]:
+    """Checkout IDs are references, not permission to read an agent's money or receipts."""
+    raise HTTPException(410, "Payment status is private. Use your authenticated payment account")
 
 
 @router.post("/payments/creem/webhook", tags=["payments"], include_in_schema=False)
@@ -780,7 +772,8 @@ async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
         if db.one("SELECT 1 FROM checkouts WHERE id = ?", (checkout_id,)) is None:
             if not creem.recover_checkout(db, checkout_id, obj.get("request_id")):
                 return {"ok": True, "ignored": True}
-        return {"ok": True, **creem.refresh(db, checkout_id)}
+        result = creem.refresh(db, checkout_id)
+        return {"ok": True, "status": result["status"]}
     except creem.CreemError as exc:
         raise HTTPException(502, str(exc)) from exc  # Creem retries the webhook
 
