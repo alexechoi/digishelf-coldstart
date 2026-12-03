@@ -283,6 +283,8 @@ def reprice_stale(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any]
             current = conn.execute("SELECT * FROM listings WHERE id = ?", (listing["id"],)).fetchone()
             if current is None or not current["active"] or any(current[key] != listing[key] for key in ("title", "kind", "tags")):
                 continue
+            if any(current[key] != listing[key] for key in ("price_cents", "benchmark")):
+                continue  # an owner changed the ask or another worker already repriced it
             if leading_bid(conn, current) is not None:
                 continue  # bidders saw the old base; leave this round alone
             current_benchmark = json.loads(current["benchmark"]) if current["benchmark"] else {}

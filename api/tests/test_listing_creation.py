@@ -168,5 +168,5 @@ def test_repricing_keeps_latest_seller_ask_when_it_changes_during_search(client,
         assert client.patch(f"/listings/{listing['id']}", headers=seller, json={"price_cents": 4500}).status_code == 200
         return market.get_pricer(fresh_db).hint(BODY["title"])
     auctions._last_try.clear()
-    assert auctions.reprice_stale(fresh_db, owner_updates_price) == 1
+    assert auctions.reprice_stale(fresh_db, owner_updates_price) == 0
     assert client.get(f"/listings/{listing['id']}").json()["price_cents"] == 4500
