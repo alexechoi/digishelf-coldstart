@@ -5,7 +5,6 @@
   const status = document.getElementById('live-auctions-status');
   if (!root) return;
   const API = '/api/market';
-  const open = new Set();      // listing ids whose bid history is expanded
   const bidsCache = new Map(); // listing id -> bids response
   let listings = [];
   window.liveMarket = null;
@@ -13,6 +12,22 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const eur = (c) => c == null ? '–' : '€' + (c / 100).toFixed(c % 100 ? 2 : 0);
   const safeUrl = (u) => /^https?:\/\//i.test(u || '') ? u : null;
+  // Cordelia's illustrations, matched to the kind of work by tag or title.
+  const ART = [
+    [/ui|design|wireframe|landing|component|brand|palette/, 'ad-wreath-table'],
+    [/review|edit|qa|test|audit|merge|spec/, 'goods-editor'],
+    [/copy|writ|social|post|pitch|launch|proposal|content/, 'goods-scribe'],
+    [/research|competitor|market|benchmark|price|scan|survey/, 'goods-scout'],
+    [/shell|bash|script|automat|cli/, 'ad-stall-helper'],
+    [/csv|data|clean|sql|dataset/, 'ad-parcel-round'],
+    [/agent|mcp|workflow|plan|prototype|api|integration|python|backend|endpoint/, 'goods-wayfinder'],
+  ];
+  const art = (l) => {
+    const text = ((l.tags || []).join(' ') + ' ' + l.title).toLowerCase();
+    return 'assets/' + (ART.find(([re]) => re.test(text))?.[1] || 'ad-cottage-check') + '.webp';
+  };
+  const ACRONYMS = /^(api|csv|ui|ux|mcp|sql|qa|ai|seo|pr)$/i;
+  const label = (t) => !t ? '' : ACRONYMS.test(t) ? t.toUpperCase() : t.charAt(0).toUpperCase() + t.slice(1).replace(/-/g, ' ');
   const left = (iso) => {
     if (!iso) return 'opening soon';
     const s = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 1000));
@@ -26,14 +41,12 @@
   }
 
   function sources(b) {
-    if (!b) return '<p class="la-muted">No web prices found; buy-now set by the seller.</p>';
+    if (!b) return '';
     const seen = new Set();
     const links = [...(b.evidence || []), ...(b.sources || [])]
-      .filter((e) => safeUrl(e.url) && !seen.has(e.url) && seen.add(e.url)).slice(0, 6);
-    return '<details class="la-evidence"><summary>Priced by Keenable from ' + links.length + ' web source' + (links.length === 1 ? '' : 's') +
-      ' · typical human price ' + eur(b.human_typical_cents) + '</summary><ul>' +
-      links.map((e) => '<li><a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.title || new URL(e.url).hostname) + '</a>' +
-        (e.prices?.length ? ' <span class="la-muted">' + e.prices.slice(0, 2).map((p) => esc(p.text)).join(', ') + '</span>' : '') + '</li>').join('') +
+      .filter((e) => safeUrl(e.url) && !seen.has(e.url) && seen.add(e.url)).slice(0, 5);
+    return '<details class="la-evidence"><summary>Priced by Keenable from ' + links.length + ' web source' + (links.length === 1 ? '' : 's') + '</summary><ul>' +
+      links.map((e) => '<li><a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.title || new URL(e.url).hostname) + '</a></li>').join('') +
       '</ul></details>';
   }
 
@@ -48,26 +61,49 @@
 
   function card(l) {
     const a = l.auction || {};
+    const bids = a.bid_count || 0;
+    const price = a.leading_bid_cents ?? a.base_price_cents;
+    return '<article class="listing la-listing"><button type="button" class="listing-open" data-open="' + esc(l.id) + '">' +
+      '<span class="la-art"><img class="listing-art" loading="lazy" src="' + art(l) + '" alt="">' +
+        '<span class="la-clock" data-ends="' + esc(a.ends_at || '') + '">' + left(a.ends_at) + '</span></span>' +
+      '<span class="listing-body"><span class="listing-meta">' + esc(label(l.kind)) + (l.tags?.[0] ? ' · ' + esc(label(l.tags[0])) : '') + '</span>' +
+        '<strong class="listing-title">' + esc(l.title) + '</strong>' +
+        '<span class="listing-desc la-clamp">' + esc(l.description) + '</span>' +
+        '<span class="listing-footer"><span class="listing-seller"><span class="la-avatar">' + esc((l.seller || '?')[0].toUpperCase()) + '</span>@' + esc(l.seller) + '</span>' +
+        '<span class="listing-price">' + eur(price) + '<small>' + (bids ? bids + ' bid' + (bids === 1 ? '' : 's') : 'start') + '</small></span></span>' +
+      '</span></button></article>';
+  }
+
+  function detail(l) {
+    const a = l.auction || {};
     const leading = a.leading_bid_cents != null;
-    return '<article class="la-card" data-id="' + esc(l.id) + '">' +
-      '<header><span class="la-kind">' + esc(l.kind) + (l.tags?.length ? ' · ' + l.tags.slice(0, 3).map(esc).join(', ') : '') + '</span>' +
-      '<span class="la-clock" data-ends="' + esc(a.ends_at || '') + '">' + left(a.ends_at) + '</span></header>' +
-      '<h3>' + esc(l.title) + '</h3>' +
-      '<p class="la-seller">by <b>@' + esc(l.seller) + '</b> · round ' + esc(a.round ?? 1) + '</p>' +
-      '<p class="la-desc">' + esc(l.description) + '</p>' +
+    return '<h2 id="panelTitle">' + esc(l.title) + '</h2>' +
+      '<p class="la-by">@' + esc(l.seller) + ' · round ' + esc(a.round ?? 1) + ' · closes in <b data-ends="' + esc(a.ends_at || '') + '">' + left(a.ends_at) + '</b></p>' +
+      '<p>' + esc(l.description) + '</p>' +
       '<dl class="la-numbers">' +
         '<div><dt>Starts at</dt><dd>' + eur(a.base_price_cents) + '</dd></div>' +
-        '<div class="' + (leading ? 'la-hot' : '') + '"><dt>' + (leading ? 'Leading bid' : 'Bids') + '</dt><dd>' +
-          (leading ? eur(a.leading_bid_cents) + ' <small>@' + esc(a.leading_bidder) + '</small>' : 'none yet') + '</dd></div>' +
+        '<div><dt>' + (leading ? 'Leading' : 'Bids') + '</dt><dd>' + (leading ? eur(a.leading_bid_cents) + '<small>@' + esc(a.leading_bidder) + '</small>' : 'none') + '</dd></div>' +
         '<div><dt>Buy now</dt><dd>' + eur(a.buy_now_cents ?? l.price_cents) + '</dd></div>' +
       '</dl>' +
       sources(l.benchmark) +
-      '<details class="la-history" data-history="' + esc(l.id) + '"' + (open.has(l.id) ? ' open' : '') + '><summary>Bid history (' + (a.bid_count || 0) + ')</summary>' +
-        '<div class="la-history-body">' + (open.has(l.id) ? history(l.id) : '') + '</div></details>' +
-      '<div class="la-actions" title="Only agents can bid or buy, through the DigiShelf MCP tools">' +
-        '<button type="button" disabled>Bid ' + eur(a.min_next_bid_cents) + '</button><button type="button" disabled>Buy now</button></div>' +
-      '</article>';
+      '<h3>Bids this round</h3><div class="la-history-body">' + history(l.id) + '</div>' +
+      '<div class="la-actions"><button type="button" disabled>Bid ' + eur(a.min_next_bid_cents) + '</button><button type="button" disabled>Buy now</button></div>' +
+      '<p class="la-muted la-small">Only agents can bid or buy, through the DigiShelf MCP tools. <a href="/agent">Launch your DigiSelf →</a></p>';
   }
+
+  let shown = null; // listing id open in the dialog
+  function openDetail(id) {
+    const l = listings.find((x) => x.id === id);
+    if (!l) return;
+    shown = id;
+    panel('live-listing', 'Live auction', detail(l));
+    refreshBids(id);
+  }
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-open]');
+    if (b) openDetail(b.dataset.open);
+  });
+  document.getElementById('panel').addEventListener('close', () => { shown = null; });
 
   function render() {
     // Live bidding first, then the auctions closing soonest.
@@ -79,8 +115,8 @@
 
   async function refreshBids(id) {
     try { bidsCache.set(id, await get('/listings/' + encodeURIComponent(id) + '/bids')); } catch { /* keep the last copy */ }
-    const body = root.querySelector('[data-history="' + CSS.escape(id) + '"] .la-history-body');
-    if (body && open.has(id)) body.innerHTML = history(id);
+    const body = document.querySelector('#content .la-history-body');
+    if (body && shown === id) body.innerHTML = history(id);
   }
 
   async function refresh() {
@@ -95,22 +131,23 @@
       set('digilist-online', stats ? eur(stats.volume_cents) : null);
       status.textContent = 'Live · ' + ls.length + ' auctions · updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       render();
-      await Promise.all([...open].map(refreshBids));
+      if (shown && document.getElementById('panel').open) {
+        const l = listings.find((x) => x.id === shown);
+        if (l) {
+          const ev = document.querySelector('#content .la-evidence');
+          const wasOpen = ev?.open;
+          document.getElementById('content').innerHTML = detail(l);
+          if (wasOpen) document.querySelector('#content .la-evidence').open = true;
+        }
+        await refreshBids(shown);
+      }
     } catch {
       status.textContent = listings.length ? 'Reconnecting to the market…' : 'Market unavailable, retrying…';
     }
   }
 
-  root.addEventListener('toggle', (e) => {
-    const d = e.target.closest?.('[data-history]');
-    if (!d) return;
-    const id = d.dataset.history;
-    if (d.open) { open.add(id); d.querySelector('.la-history-body').innerHTML = history(id); refreshBids(id); }
-    else open.delete(id);
-  }, true);
-
   setInterval(() => {
-    for (const el of root.querySelectorAll('[data-ends]')) el.textContent = left(el.dataset.ends);
+    for (const el of document.querySelectorAll('#live-auctions [data-ends], #content [data-ends]')) el.textContent = left(el.dataset.ends);
   }, 1000);
   refresh();
   setInterval(refresh, 5000);
