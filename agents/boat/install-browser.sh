@@ -14,14 +14,9 @@ if ! command -v x11vnc >/dev/null || ! command -v Xvfb >/dev/null \
   sudo -n apt-get install -y --no-install-recommends xvfb x11vnc x11-utils xauth novnc websockify
 fi
 uv run --frozen --project "$agents" playwright install --with-deps chromium
-browser=$(uv run --frozen --project "$agents" python - <<'PY_BROWSER'
-from playwright.sync_api import sync_playwright
-
-with sync_playwright() as playwright:
-    print(playwright.chromium.executable_path)
-PY_BROWSER
-)
-[[ -x "$browser" ]]
+python="$agents/.venv/bin/python"
+[[ -x "$python" ]]
+install -m 600 "$agents/boat/launch-browser.py" "$state/launch-browser.py"
 install -m 700 "$agents/boat/browser-desktop.sh" "$state/desktop.sh"
 install -m 600 "$agents/boat/browser_viewer_auth.py" "$state/browser_viewer_auth.py"
 sudo -n loginctl enable-linger "$(id -un)"
@@ -36,7 +31,7 @@ cat > "$unit" <<UNIT
 Description=DigiShelf private browser and desktop
 
 [Service]
-ExecStart="/bin/bash" "$state/desktop.sh" "$browser"
+ExecStart="/bin/bash" "$state/desktop.sh" "$python"
 Restart=always
 RestartSec=3
 

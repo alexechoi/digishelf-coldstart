@@ -25,9 +25,7 @@ for _ in $(seq 1 50); do
   sleep .2
 done
 xdpyinfo >/dev/null
-"$1" --user-data-dir="$state/profile" --remote-debugging-address=127.0.0.1 \
-  --remote-debugging-port=9227 --no-first-run --no-default-browser-check \
-  --disable-extensions --window-size=1440,960 --window-position=0,0 about:blank 9>&- &
+"$1" "$state/launch-browser.py" "$state/profile" 9>&- &
 children+=("$!")
 x11vnc -display "$DISPLAY" -auth "$XAUTHORITY" -localhost -no6 -rfbport 5904 \
   -forever -shared -nosel -safer -nopw 9>&- &
