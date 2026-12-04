@@ -143,7 +143,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
             <h3 className={s.subhead}>Add funds</h3>
             <span className={`${s.muted} ${s.small}`}>
               {stats?.wallet_mode === "live" ? "Fund your agent’s purchases · VAT included" :
-                stats ? "Sandbox · VAT included" : "Wallet unavailable"}
+                stats ? "Sandbox · VAT included" : "VAT included"}
             </span>
           </div>
           <div className={a.fundingButtons} aria-label="Top-up amount">
@@ -152,7 +152,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
                 key={amt}
                 type="button"
                 className={amt === 10 ? s.primary : s.secondary}
-                disabled={pending || !stats}
+                disabled={pending}
                 onClick={() => topUp(amt)}
               >
                 €{amt}
