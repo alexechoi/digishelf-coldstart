@@ -64,6 +64,8 @@ def test_real_chromium_fills_and_saves_draft_but_blocks_submission(monkeypatch, 
               <form action="/save" method="post">
                 <label>Project summary <textarea name="summary"></textarea></label>
                 <label>Password <input type="password" name="password"></label>
+                <div contenteditable="true" role="textbox" aria-label="What problem will the innovation address?"></div>
+                <div contenteditable="true" role="textbox" aria-label="Verification code"></div>
                 <button>Save and continue</button>
                 <button formaction="/submit">Submit application</button>
               </form></main>""")
@@ -118,9 +120,16 @@ def test_real_chromium_fills_and_saves_draft_but_blocks_submission(monkeypatch, 
             inspection = call_tool(mcp, "browser_inspect")
             controls = {item["label"]: item["id"] for item in inspection["controls"]}
             assert "Password" not in controls
+            assert "Verification code" not in controls
             assert "error" in call_tool(mcp, "browser_visit", control_id=controls["Submit application"])
             summary = browser.FieldValue(id=controls["Project summary"], value="A measurable milestone")
             assert call_tool(mcp, "browser_fill", fields=[summary.model_dump()]) == {"filled": [summary.id]}
+            problem = browser.FieldValue(id=controls["What problem will the innovation address?"], value="The measured baseline is 14 minutes.")
+            assert call_tool(mcp, "browser_fill", fields=[problem.model_dump()]) == {"filled": [problem.id]}
+            with browser.grant_page() as page:
+                editor = page.get_by_role("textbox", name="What problem will the innovation address?")
+                assert editor.inner_text() == problem.value
+            assert not posted
             assert call_tool(mcp, "browser_visit", control_id=controls["Save and continue"])["path"] == "/save"
             assert posted == [("/save", b"summary=A+measurable+milestone&password=")]
             assert call_tool(mcp, "browser_inspect")["headings"] == ["Draft saved"]
