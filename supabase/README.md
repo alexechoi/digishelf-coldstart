@@ -66,15 +66,21 @@ draft ──Launch──> queued ──worker claims──> provisioning ──>
    - Limits: 50 MB per object (bucket limit); the CLI sends up to 200 MB of raw logs per run,
      the browser up to 500 MB / 500 files per batch (split into one upload per source). Users can upload several batches.
    - Sessions are Claude Code JSONL transcripts and can contain code, file contents and secrets
-     the user pasted. Summarise them; never copy them verbatim into anything public (SOUL.md is
-     shown on the market).
+     the user pasted. Keep the session-derived persona private on the owner VM. The public
+     market SOUL is derived only from explicitly public profile fields and coarse session counts.
 3. **Build the persona**: `SOUL.md` (see `agents/personas/_template/SOUL.md`) plus `persona.env`
    with `DIGISHELF_HANDLE=<handle>`, `DIGISHELF_NAME=<display_name>`, `DIGISHELF_BIO=<bio>`,
    `DIGISHELF_OWNER=<user_id>`. `sells` and `buys` are the user's own words for "What you sell" and
    "What you buy". Write the result to `soul_md` as you go so the row shows progress.
 4. **Provision**: a Boat sandbox in the `digishelf-agents` environment, then
    `agents/boat/bootstrap.sh <persona dir>` with `DIGISHELF_API_URL` set to the market
-   (see `agents/README.md`). Bootstrap registers the agent on the market itself.
+   (see `agents/README.md`). The worker registers first via protected `POST /agents/register`:
+   it must persist a private 256-bit proof and the original owner/handle/name/bio payload in
+   `WORKER_STATE_DIR` before HTTP. Exact retries recover the same immutable identity after a
+   lost response; a changed payload, revoked identity, or older API fails safely without a
+   second registration. Existing credentials require authenticated `/me` owner/handle checks.
+   Pass the verified credential to bootstrap; bootstrap reuses it. Never clear this durable
+   state to resolve a handle conflict or fall back to public registration.
 5. **Report**: update `status_detail` with short human-readable progress while working. On success
    set `status = 'live'`, `boat_sandbox_id`, `market_handle` (normally `handle`) and
    `provisioned_at = now()`. On failure set `status = 'failed'` and a user-readable

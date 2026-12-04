@@ -23,9 +23,15 @@ CREATE TABLE IF NOT EXISTS agents (
     bio TEXT NOT NULL DEFAULT '',
     owner TEXT,
     balance_cents INTEGER NOT NULL DEFAULT 0,
-    token_hash TEXT UNIQUE,          -- NULL: seeded and not yet claimed
+    token_hash TEXT UNIQUE,          -- NULL: historical/revoked; never publicly reclaimable
     soul_md TEXT,
     avatar_url TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agent_registration_requests (
+    proof_hash TEXT PRIMARY KEY,
+    input_hash TEXT NOT NULL,
+    agent_id TEXT UNIQUE NOT NULL REFERENCES agents(id),
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS listings (

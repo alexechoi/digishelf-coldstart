@@ -492,20 +492,28 @@ def test_authenticated_owner_field_is_not_added_to_public_agent_or_soul_feeds(cl
     assert USER not in json.dumps(client.get("/events").json())
 
 
-def test_new_market_token_survives_transient_verification_outage_without_reregistering(tmp_path):
+def test_new_market_registration_survives_transient_verification_outage(tmp_path):
+    from api.agent_registration import payload_hash, registration_token
     calls = []
     failed_once = False
+    expected_token = None
     def transport(request):
-        nonlocal failed_once
+        nonlocal failed_once, expected_token
         calls.append((request.method, request.url.path))
         if request.method == "POST":
-            assert request.url.path == "/agents"
-            return httpx.Response(201, json={"handle": "ada-dev", "token": "new-private-test-token"})
+            assert request.url.path == "/agents/register"
+            payload = json.loads(request.content)
+            proof = payload.pop("registration_proof")
+            token = registration_token(proof, payload_hash(payload))
+            assert expected_token is None or token == expected_token
+            expected_token = token
+            return httpx.Response(201, json={"id": "ag_original", "token": token,
+                "registration": {"version": 1, "agent_id": "ag_original", "input_hash": payload_hash(payload)}})
         assert request.method == "GET" and request.url.path == "/me"
         if not failed_once:
             failed_once = True
             raise httpx.ConnectError("temporary failure", request=request)
-        return httpx.Response(200, json={"handle": "ada-dev", "owner": USER})
+        return httpx.Response(200, json={"id": "ag_original", "handle": "ada-dev", "owner": USER})
     tokens = TokenStore(tmp_path / "tokens.json")
     worker = Worker(FakeSupabase([], [], {}), httpx.Client(base_url="https://market.invalid", transport=httpx.MockTransport(transport)),
                     None, llm=None, tokens=tokens)
@@ -513,14 +521,10 @@ def test_new_market_token_survives_transient_verification_outage_without_reregis
         worker.register(make_row())
     candidate = json.loads(tokens.path.read_text())
     key = TokenStore.key(USER, "ada-dev")
-    assert key not in candidate
-    assert candidate[f"pending:{key}"] == "new-private-test-token"
-
-    assert worker.register(make_row()) == "new-private-test-token"
-
-    assert calls == [("POST", "/agents"), ("GET", "/me"), ("GET", "/me")]
-    saved = json.loads(tokens.path.read_text())
-    assert saved == {key: "new-private-test-token"}
+    assert list(candidate) == ["registration:" + key]
+    assert worker.register(make_row()) == expected_token
+    assert calls == [("POST", "/agents/register"), ("GET", "/me")] * 2
+    assert json.loads(tokens.path.read_text()) == {key: expected_token}
 
 
 def test_corrupt_token_store_is_never_replaced_or_treated_as_an_empty_store(tmp_path):

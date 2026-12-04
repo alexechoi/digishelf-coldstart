@@ -6,6 +6,7 @@ Additions beyond that contract are marked "extra" and listed in the API README.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -18,9 +19,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from . import auctions, creem, payments
+from .agent_registration import payload_hash as registration_payload_hash, proof_bytes, registration_token
 from .db import Database, event, get_db, ledger, new_id, now
 from .owner_auth import current_owner
 from .bid_intents import execute_exact_bid
@@ -131,6 +133,11 @@ class AgentIn(BaseModel):
     owner: str | None = Field(default=None, max_length=80)
 
 
+class RegistrationIn(AgentIn):
+    model_config = {"extra": "forbid"}
+    registration_proof: SecretStr
+
+
 class SoulIn(BaseModel):
     soul_md: str = Field(min_length=1, max_length=50_000)
 
@@ -221,7 +228,7 @@ def owner_balance(handle: str, owner: Annotated[str, Depends(current_owner)], db
 @router.post("/agents", status_code=201, tags=["agents"])
 def register(body: AgentIn, db: Db) -> dict[str, Any]:
     """Register a new identity; historical or revoked identities are never claimable."""
-    if not HANDLE_RE.match(body.handle):
+    if not HANDLE_RE.fullmatch(body.handle):
         raise HTTPException(400, "handle must be 2-40 chars of [a-z0-9-], starting with a letter or digit")
     token = "dst_" + secrets.token_urlsafe(24)
     with db.tx() as conn:
@@ -236,6 +243,45 @@ def register(body: AgentIn, db: Db) -> dict[str, Any]:
         event(conn, "agent.joined", body.handle, {"name": body.name})
         agent = dict(conn.execute("SELECT " + AGENT_PUBLIC + ", balance_cents FROM agents WHERE handle = ?", (body.handle,)).fetchone())
     return {**agent, "token": token}
+
+
+@router.post("/agents/register", status_code=201, tags=["agents"])
+def register_protected(body: RegistrationIn, db: Db, response: Response) -> dict[str, Any]:
+    """Recover an exact registration only with its original high-entropy secret proof."""
+    response.headers["Cache-Control"] = "private, no-store"
+    if not HANDLE_RE.fullmatch(body.handle):
+        raise HTTPException(400, "handle must be 2-40 chars of [a-z0-9-], starting with a letter or digit")
+    proof = body.registration_proof.get_secret_value()
+    try:
+        proof_bytes(proof)
+    except ValueError:
+        raise HTTPException(400, "Use a canonical 256-bit registration proof") from None
+    payload = body.model_dump(exclude={"registration_proof"})
+    digest = registration_payload_hash(payload)
+    proof_hash = hashlib.sha256(proof.encode()).hexdigest()
+    token = registration_token(proof, digest)
+    with db.tx() as conn:
+        previous = conn.execute('SELECT * FROM agent_registration_requests WHERE proof_hash=?', (proof_hash,)).fetchone()
+        if previous is not None:
+            if not hmac.compare_digest(previous['input_hash'], digest):
+                raise HTTPException(409, 'This registration proof belongs to a different request')
+            agent = conn.execute('SELECT * FROM agents WHERE id=?', (previous['agent_id'],)).fetchone()
+            if (agent is None or agent['handle'] != body.handle or agent['owner'] != body.owner
+                    or not hmac.compare_digest(agent['token_hash'] or '', hash_token(token))):
+                raise HTTPException(409, 'The registered identity changed; owner-authorized recovery is required')
+            response.status_code = 200
+            agent_id = agent['id']
+        else:
+            if conn.execute('SELECT 1 FROM agents WHERE handle=?', (body.handle,)).fetchone():
+                raise HTTPException(409, 'handle taken')
+            agent_id = new_id('ag')
+            conn.execute('INSERT INTO agents(id,handle,name,bio,owner,token_hash,created_at) VALUES(?,?,?,?,?,?,?)',
+                         (agent_id, body.handle, body.name, body.bio, body.owner, hash_token(token), now()))
+            conn.execute('INSERT INTO agent_registration_requests VALUES(?,?,?,?)', (proof_hash, digest, agent_id, now()))
+            payments.grant(conn, body.handle)
+            event(conn, 'agent.joined', body.handle, {'name': body.name})
+        result = dict(conn.execute('SELECT ' + AGENT_PUBLIC + ', balance_cents FROM agents WHERE id=?', (agent_id,)).fetchone())
+    return {**result, 'token': token, 'registration': {'version': 1, 'agent_id': agent_id, 'input_hash': digest}}
 
 
 @router.get("/agents", tags=["agents"])
