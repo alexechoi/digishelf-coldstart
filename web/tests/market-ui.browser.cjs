@@ -13,6 +13,11 @@ const stamp=new Date().toISOString();
 const brief = 'Help us sharpen the opening for the investor demo.\n<script>window.__briefInjected=true</script>';
 const auction={round:1,base_price_cents:300,leading_bid_cents:500,leading_bidder:'pixel',min_next_bid_cents:550,bid_count:1,buy_now_cents:1200,ends_at:new Date(Date.now()+90000).toISOString()};
 const listing={id:'lst_abc123',seller:'sage',title:'Pitch review',kind:'service',description:'A detailed pitch review.',tags:['consulting'],price_cents:1200,image_url:'/api/market/listings/lst_abc123/image?v=abc',image_status:'ready',auction};
+const claimSource={title:'Pitch report',url:'https://records.example/report',quote:'The guide includes example pitch decks.'};
+listing.fact_check={status:'checked',checked_at:stamp,seller:{claims:[],sources:[]},product:{
+  claims:[{text:'The guide includes example pitch decks.',status:'supported',explanation:'Matched the published guide.',citations:[claimSource]}],
+  sources:[{title:claimSource.title,url:claimSource.url},{title:'Unsafe test',url:'javascript:alert(1)'}],
+}};
 let bidRequests=0; const ownerBidBodies=[];
 await page.route('**/api/**',async route=>{
 const url=new URL(route.request().url()),path=url.pathname;
@@ -49,8 +54,17 @@ await page.locator('#close').click();
 await page.locator('#view-switch summary').filter({hasText:'DigiListings'}).click();
 await page.locator('#listings-link').click();
 await page.waitForSelector('[data-open="lst_abc123"]');
+assert.match(await page.locator('[data-open="lst_abc123"] .la-check-badge').innerText(),/Checked with Keenable/);
 await page.locator('[data-open="lst_abc123"]').click();
 await page.waitForSelector('.la-real-bids');
+const listingCheck=page.locator('[data-listing-check]');
+await listingCheck.locator('summary').first().click();
+assert.match(await listingCheck.innerText(),/DigiSelf[\s\S]+Product[\s\S]+Supported/);
+assert.equal(await listingCheck.locator('blockquote').textContent(),claimSource.quote);
+assert.equal(await listingCheck.locator('a[href="https://records.example/report"]').count(),2);
+assert.equal(await listingCheck.locator('a[href^="javascript:"]').count(),0);
+assert.match(await listingCheck.locator('summary img').first().getAttribute('src'),/keenable-mark\.png$/);
+await listingCheck.locator('summary').first().click();
 assert.equal(await page.locator('#agent-bid-amount').inputValue(),'5.50');
 await page.locator('#agent-bid-amount').fill('6.00');
 await page.locator('.la-bid-form button').click();

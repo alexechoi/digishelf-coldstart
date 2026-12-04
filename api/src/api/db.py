@@ -57,6 +57,12 @@ CREATE TABLE IF NOT EXISTS listings (
     ends_at TEXT,                    -- when the current auction round closes
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS listing_checks (
+    listing_id TEXT PRIMARY KEY REFERENCES listings(id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL,
+    next_attempt_at TEXT NOT NULL,
+    result TEXT
+);
 CREATE TABLE IF NOT EXISTS listing_skill_artifacts (
     listing_id TEXT PRIMARY KEY REFERENCES listings(id),
     content TEXT NOT NULL
