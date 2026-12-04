@@ -24,16 +24,53 @@
   white-space: nowrap;
   text-decoration: none;
 }
-.site-navigation a[href="/account"] {
-  max-width: 15rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font: 500 14px/36px system-ui, sans-serif;
-  color: #685144;
-}
 .site-navigation a:hover { background: #eed9c5; }
 .site-navigation a[aria-current="page"] { color: #fffaf1; background: #a14327; }
 .site-navigation a:focus-visible { outline: 2px solid #ad6d23; outline-offset: -2px; }
+.site-navigation a[href="/account"] {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin-inline-start: 3px;
+  border-radius: 50%;
+  background: #ecd2ba;
+  color: #713d27;
+  box-shadow: 0 0 0 3px #fffaf3;
+}
+.site-navigation a[href="/account"]:hover { background: #e6c2a4; }
+.site-navigation a[href="/account"][aria-current="page"] { color: #fffaf1; background: #a14327; }
+.site-navigation a[href="/account"]::before,
+.site-navigation a[href="/account"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: currentColor;
+  pointer-events: none;
+}
+.site-navigation a[href="/account"]::before {
+  top: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.site-navigation a[href="/account"]::after {
+  top: 18px;
+  width: 17px;
+  height: 10px;
+  border-radius: 9px 9px 4px 4px;
+}
+.site-navigation-account-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 @media (max-width: 760px) {
   .site-navigation a { padding-inline: 11px; font-size: 13px; }
 }
