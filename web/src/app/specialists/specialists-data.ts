@@ -71,6 +71,7 @@ export interface RevisionResult {
 }
 
 export interface ConditionalRule {
+  name: string;
   id: string;
   when: string;
   inspect: string;
@@ -198,8 +199,8 @@ export interface SellerPreset {
 export const SELLER_PRESETS: SellerPreset[] = [
   {
     id: "grant-correction",
-    label: "Grant review notes",
-    shortDesc: "An original draft, reviewer feedback and a revision.",
+    label: "Grant draft review",
+    shortDesc: "A reviewer catches a 50% target written up as a completed pilot.",
     slug: "innovate-uk-need-reviewer",
     title: "Innovate UK Need & Challenge Reviewer",
     badge: "Verified £600K Innovate UK Recipient (UKRI)",
@@ -214,8 +215,8 @@ export const SELLER_PRESETS: SellerPreset[] = [
   },
   {
     id: "outcome-only",
-    label: "Meeting notes without edits",
-    shortDesc: "Test what happens when there is no correction to learn from.",
+    label: "Grant award debrief",
+    shortDesc: "The team won £600k. Did the meeting capture a skill someone could reuse?",
     slug: "grant-win-celebration",
     title: "Grant Win Meeting Notes",
     badge: "Verified £600K Innovate UK Recipient (UKRI)",
@@ -617,6 +618,7 @@ export function runLocalExtractionSimulation(input: {
   const rules: ConditionalRule[] = [
     {
       id: "rule-1",
+      name: "Separate pilot results from targets",
       when: "A draft asserts a percentage improvement or completed pilot outcome in the Need or Challenge section",
       inspect:
         "Cross-check the claimed metric and completion verb ('achieved', 'reduced', 'pilot') against buyer_evidence items to verify whether the figure is measured or only a proposed target",
@@ -634,6 +636,7 @@ export function runLocalExtractionSimulation(input: {
     },
     {
       id: "rule-2",
+      name: "Trace each baseline to its site",
       when: "A draft extrapolates baseline measurements across multiple sites or facilities",
       inspect:
         "Verify whether buyer_evidence documents measurements at every claimed site or only at a single baseline site",

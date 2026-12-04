@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,12 +12,14 @@ import {
   Terminal,
 } from "lucide-react";
 import { PresetPicker } from "./preset-picker";
+import { ExtractionFindings } from "./extraction-findings";
 import { FunnelHeader } from "./funnel-header";
-import { ScanStage, type ScanSnippet } from "./scan-stage";
+import { ExtractionScan, type ScanSnippet } from "./extraction-scan";
 import { BTN_PRIMARY, BTN_SECONDARY, SpecialistBadge } from "./specialist-badge";
 import {
   SELLER_PRESETS,
   buildCliCommand,
+  countWords,
   runLocalExtractionSimulation,
   type ExtractionResult,
 } from "./specialists-data";
@@ -31,7 +33,7 @@ interface SellerFlowProps {
   onContinueToLaunch?: () => void;
 }
 
-type SellerStep = 1 | 2 | 3;
+type SellerStep = "sources" | "scan" | "documents" | "skills" | "review";
 
 export function SellerFlow({
   modeToggleSlot,
@@ -51,12 +53,26 @@ export function SellerFlow({
   const [feedback, setFeedback] = useState(SELLER_PRESETS[0].feedback);
   const [afterDraft, setAfterDraft] = useState(SELLER_PRESETS[0].afterDraft);
 
-  const [step, setStep] = useState<SellerStep>(1);
-  const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
-  const [enabledRuleIds, setEnabledRuleIds] = useState<Record<string, boolean>>({});
+  const [step, setStep] = useState<SellerStep>("scan");
+  const [extraction, setExtraction] = useState<ExtractionResult>(() => runLocalExtractionSimulation(SELLER_PRESETS[0]));
+  const [enabledRuleIds, setEnabledRuleIds] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(extraction.rules.map(rule => [rule.id, true]))
+  );
+  const [iris, setIris] = useState<string | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+
   const [publishedPreview, setPublishedPreview] = useState(false);
   const [copiedCli, setCopiedCli] = useState(false);
 
+  function openStep(next: SellerStep) {
+    setIris(null);
+    setStep(next);
+    if (embedded) requestAnimationFrame(() => {
+      const node = stage.current;
+      if (node && node.getBoundingClientRect().top < 70) node.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+    else window.scrollTo({ top: 0, behavior: "instant" });
+  }
   const applyPreset = (presetId: (typeof SELLER_PRESETS)[number]["id"]) => {
     const preset = SELLER_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
@@ -77,42 +93,16 @@ export function SellerFlow({
     [slug, title, badge, priceEur, redactTerms]
   );
 
-  const scanSnippets = useMemo<ScanSnippet[]>(() => {
-    const items: ScanSnippet[] = [];
-    if (beforeDraft.trim()) {
-      items.push({
-        tag: "local · draft_before.md",
-        body: beforeDraft.trim().slice(0, 150) + (beforeDraft.length > 150 ? "…" : ""),
-        meta: "scrubbing secrets",
-      });
-    }
-    if (feedback.trim()) {
-      items.push({
-        tag: "local · consultant_notes.md",
-        body: feedback.trim().slice(0, 150) + (feedback.length > 150 ? "…" : ""),
-        meta: "extracting WHEN/INSPECT",
-      });
-    }
-    if (afterDraft.trim()) {
-      items.push({
-        tag: "local · draft_after.md",
-        body: afterDraft.trim().slice(0, 150) + (afterDraft.length > 150 ? "…" : ""),
-        meta: "diff verification",
-      });
-    }
-    const terms = redactTerms
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-    terms.forEach((term) => {
-      items.push({
-        tag: "local redaction filter",
-        body: `Scrubbing private entity "${term}" → [PRIVATE_ENTITY] before rule compilation`,
-        meta: "on-device only",
-      });
-    });
-    return items;
-  }, [beforeDraft, feedback, afterDraft, redactTerms]);
+  const sources = useMemo<ScanSnippet[]>(() => [
+    { id: "before", tag: "Original draft", body: beforeDraft, meta: "draft_before.md", accent: "#f6d6c2" },
+    { id: "notes", tag: "Reviewer feedback", body: feedback, meta: "consultant_notes.md", accent: "#f7e7b4", align: "right" as const },
+    { id: "after", tag: "Revised draft", body: afterDraft, meta: "draft_after.md", accent: "#7ee0b5" },
+  ].filter(source => source.body.trim()), [beforeDraft, feedback, afterDraft]);
+
+  const scanSnippets = useMemo(() => sources.flatMap(source =>
+    source.body.trim().split(/(?<=[.!?])\s+|\n+/, 4)
+      .map((body, i) => ({ ...source, id: `${source.id}-${i}`, body: body.trim() }))
+  ), [sources]);
 
   const handleStartExtraction = () => {
     const res = runLocalExtractionSimulation({
@@ -126,14 +116,8 @@ export function SellerFlow({
     for (const r of res.rules) initialMap[r.id] = true;
     setEnabledRuleIds(initialMap);
     setPublishedPreview(false);
-    setStep(2);
-    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "instant" });
+    openStep("scan");
   };
-
-  const handleScanComplete = useCallback(() => {
-    setStep(3);
-    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "instant" });
-  }, []);
 
   const handleCopyCli = async () => {
     try {
@@ -150,29 +134,33 @@ export function SellerFlow({
     setPublishedPreview(false);
   };
 
-  // STEP 2: Local scanning and redaction
-  if (step === 2 && extraction) {
+  if (step === "scan" || step === "documents" || step === "skills") {
     return (
-      <ScanStage
-        variant="extract"
-        embedded={embedded}
-        snippets={scanSnippets}
-        totalCount={Math.max(12, extraction.redaction.lines_scanned * 8)}
-        unitLabel="local spans scanned & scrubbed"
-        subtitle={
-          ownerHandle
-            ? `100% local redaction for @${ownerHandle} · raw files never leave your machine`
-            : "100% local redaction · raw files never leave your machine"
-        }
-        telemetryPills={[
-          ...(sessionCount ? [`${sessionCount} uploaded ${sessionCount === 1 ? "session" : "sessions"}`] : []),
-          `${extraction.redaction.secrets_scrubbed} secrets scrubbed`,
-          `${extraction.redaction.emails_scrubbed} emails masked`,
-          `${extraction.redaction.entities_scrubbed} entity mentions scrubbed`,
-        ]}
-        durationMs={2250}
-        onComplete={handleScanComplete}
-      />
+      <div ref={stage} className="spec-extraction">
+        <div className="spec-extraction-tools">{modeToggleSlot}</div>
+        <div className={`spec-reveal-stage ${embedded ? "spec-embedded" : ""}`}>
+          {(step === "scan" || iris) && <div className="spec-scan-layer" inert={step !== "scan"}>
+            <ExtractionScan
+              embedded={embedded} snippets={scanSnippets}
+              totalCount={sources.reduce((sum, source) => sum + countWords(source.body), 0)}
+              unitLabel="words read"
+              subtitle={activePresetId ? "Example extraction" : "Local extraction preview"}
+              durationMs={20000}
+              onEdit={() => openStep("sources")}
+              onComplete={origin => { setIris(origin ?? null); setStep("documents"); }}
+            />
+          </div>}
+          {step !== "scan" && <div className={iris ? "spec-iris-in" : undefined}
+            style={iris ? { "--spec-origin": iris } as React.CSSProperties : undefined}
+            onAnimationEnd={event => { if (event.target === event.currentTarget) setIris(null); }}>
+            <ExtractionFindings page={step} sources={sources} rules={extraction.rules}
+              example={Boolean(activePresetId)} embedded={embedded}
+              onBack={() => openStep(step === "documents" ? "scan" : "documents")}
+              onNext={() => openStep(step === "documents" ? "skills" : "review")}
+              onEdit={() => openStep("sources")} />
+          </div>}
+        </div>
+      </div>
     );
   }
 
@@ -182,20 +170,19 @@ export function SellerFlow({
     : "mx-auto flex w-full max-w-2xl flex-1 flex-col gap-7 px-5 pb-20 pt-8 sm:px-6";
 
   // STEP 3: 1-Page Owner Approval Diff
-  if (step === 3 && extraction) {
+  if (step === "review") {
     const activeRules = extraction.rules.filter((r) => enabledRuleIds[r.id]);
     const canPublish = !extraction.abstained && activeRules.length > 0;
 
     return (
-      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl spec-flow-panel" : "spec-report"}>
+      <div ref={stage} className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl spec-flow-panel" : "spec-report"}>
         <FunnelHeader
           step={3}
           totalSteps={3}
           embedded={embedded}
           canGoBack={true}
           onBack={() => {
-            setStep(1);
-            if (!embedded && typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "instant" });
+            openStep("skills");
           }}
           label="3 of 3 — Owner Approval Diff"
         />
@@ -318,7 +305,7 @@ export function SellerFlow({
                             {rule.id}
                           </span>
                           <span className="text-sm font-semibold">
-                            Conditional Rule #{idx + 1}
+                            Skill {idx + 1} · {rule.name}
                           </span>
                         </div>
 
@@ -396,7 +383,7 @@ export function SellerFlow({
               </button>
               <button
                 type="button"
-                onClick={() => setStep(1)}
+                onClick={() => openStep("sources")}
                 className={BTN_SECONDARY}
               >
                 Back to Local Sources
@@ -484,7 +471,7 @@ export function SellerFlow({
 
   // STEP 1: Select Local Sources & Private Terms to Scrub
   return (
-    <div className={embedded ? "spec-entry spec-embedded" : "spec-entry"}>
+    <div ref={stage} className={embedded ? "spec-entry spec-embedded" : "spec-entry"}>
       {embedded && (
         <FunnelHeader
           step={1}
@@ -631,7 +618,7 @@ export function SellerFlow({
             <div className="spec-footer">
               <button
                 type="button"
-                disabled={!beforeDraft.trim() && !feedback.trim()}
+                disabled={!sources.length}
                 onClick={handleStartExtraction}
                 className={BTN_PRIMARY}
               >

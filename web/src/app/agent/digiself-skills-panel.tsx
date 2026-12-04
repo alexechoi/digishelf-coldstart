@@ -49,7 +49,7 @@ export function DigiSelfSkillsPanel({
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          Extract My Specialist (Local-First)
+          Skill extraction
         </button>
         <button
           type="button"
@@ -62,7 +62,7 @@ export function DigiSelfSkillsPanel({
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          Preview Buyer Loop
+          Buyer preview
         </button>
       </div>
 
