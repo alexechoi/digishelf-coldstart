@@ -234,13 +234,26 @@ def provider(mode: str) -> Creem:
         return _live_client
 
 
-def _live_product(api: Creem, amount_cents: int) -> str:
+def _live_products() -> dict[str, str]:
     try:
-        product_id = json.loads(os.getenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", "{}"))[str(amount_cents)]
-    except (ValueError, KeyError, TypeError) as error:
-        raise CreemError("This live top-up amount is unavailable") from error
-    if not isinstance(product_id, str) or not re.fullmatch(r"prod_[A-Za-z0-9]+", product_id):
-        raise CreemError("This live top-up product is unavailable")
+        products = json.loads(os.getenv("CREEM_LIVE_TOPUP_PRODUCT_IDS") or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(products, dict) or set(products) != {str(amount) for amount in LIVE_AMOUNTS}:
+        return {}
+    if not all(isinstance(value, str) and re.fullmatch(r"prod_[A-Za-z0-9]+", value) for value in products.values()):
+        return {}
+    return products
+
+
+def topups_available(mode: str) -> bool:
+    return enabled(mode) and (mode != wallets.LIVE or bool(_live_products()))
+
+
+def _live_product(api: Creem, amount_cents: int) -> str:
+    product_id = _live_products().get(str(amount_cents))
+    if not product_id:
+        raise CreemUnavailable("Live top-ups are currently unavailable")
     product = api.get_product(product_id)
     if (product.get("id") != product_id or not _mode_matches(product.get("mode"), wallets.LIVE)
             or product.get("price") != amount_cents or product.get("currency") != "EUR"
@@ -331,7 +344,7 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
                 raise PaymentConflict("Add live funds from your signed-in wallet, then use your balance to buy listings")
             if amount_cents not in LIVE_AMOUNTS:
                 raise ValueError("Choose €5, €10, or €25")
-            if not enabled(mode):
+            if not topups_available(mode):
                 raise CreemUnavailable("Live top-ups are currently unavailable")
         previous = conn.execute("SELECT * FROM payment_requests WHERE id = ?", (rid,)).fetchone()
         if previous:

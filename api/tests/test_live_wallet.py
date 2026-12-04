@@ -20,7 +20,8 @@ def test_live_payment_is_owner_bound_and_funds_only_live_orders(client, monkeypa
     monkeypatch.setenv("CREEM_LIVE_FROM", "2026-12-04T00:00:00Z")
     monkeypatch.setenv("CREEM_LIVE_API_KEY", "creem_fake_live")
     monkeypatch.setenv("CREEM_LIVE_WEBHOOK_SECRET", "test-live-signature")
-    monkeypatch.setenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", '{"2500":"prod_live25"}')
+    products = '{"500":"prod_live5","1000":"prod_live10","2500":"prod_live25"}'
+    monkeypatch.setenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", products)
     monkeypatch.setenv("PUBLIC_SITE_URL", "https://app.example")
     monkeypatch.setattr(wallets.httpx, "get", lambda url, **kw: httpx.Response(
         200, json={"id": url.rsplit("/", 1)[1], "created_at": dates[url.rsplit("/", 1)[1]]},
@@ -72,6 +73,12 @@ def test_live_payment_is_owner_bound_and_funds_only_live_orders(client, monkeypa
     assert client.post("/topups", json=body).status_code == 409
     assert live.checkout_posts == fake.checkout_posts == 0
     owner_session(OWNER)
+    monkeypatch.setenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", "{}")
+    assert client.get("/account/balance?handle=live-buyer").json()["topups_available"] is False
+    assert client.post("/account/topups", json=body).status_code == 503
+    assert live.checkout_posts == 0
+    monkeypatch.setenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", products)
+    assert client.get("/account/balance?handle=live-buyer").json()["topups_available"] is True
     assert client.post("/account/topups", json={**body, "amount_cents": 3000}).status_code == 400
     approval = client.post("/account/topups", json=body)
     assert approval.status_code == 201, approval.text

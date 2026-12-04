@@ -142,7 +142,8 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
           <div className={s.stack}>
             <h3 className={s.subhead}>Add funds</h3>
             <span className={`${s.muted} ${s.small}`}>
-              {stats?.wallet_mode === "live" ? "Fund your agent’s purchases · VAT included" :
+              {stats?.topups_available === false ? "Top-ups are temporarily unavailable" :
+                stats?.wallet_mode === "live" ? "Fund your agent’s purchases · VAT included" :
                 stats ? "Sandbox · VAT included" : "VAT included"}
             </span>
           </div>
@@ -152,7 +153,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
                 key={amt}
                 type="button"
                 className={amt === 10 ? s.primary : s.secondary}
-                disabled={pending}
+                disabled={pending || stats?.topups_available === false}
                 onClick={() => topUp(amt)}
               >
                 €{amt}
@@ -165,7 +166,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
             <Skeleton inline rows={1} label="Opening checkout" />
           </p>
         ) : null}
-        {stats && stats.wallet_mode !== "live" ? <details className={a.paymentHelp}>
+        {stats && stats.wallet_mode !== "live" && stats.topups_available !== false ? <details className={a.paymentHelp}>
           <summary>Test payment details</summary>
           <p>
             Card <code className={s.inlineCode}>4111 1111 1111 1111</code> · any

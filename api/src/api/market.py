@@ -219,11 +219,11 @@ class ResolveIn(BaseModel):
 @router.get("/account/balance", tags=["payments"])
 def owner_balance(handle: str, owner: Annotated[str, Depends(current_owner)], db: Db, response: Response) -> dict[str, Any]:
     """Private balance for the signed-in Supabase owner, not the public agent board."""
-    row = db.one("SELECT handle, balance_cents FROM agents WHERE handle = ? AND owner = ?", (handle, owner))
+    row = db.one("SELECT handle, balance_cents, wallet_mode FROM agents WHERE handle = ? AND owner = ?", (handle, owner))
     if row is None:
         raise HTTPException(404, "no account for this owner")
     response.headers["Cache-Control"] = "private, no-store"
-    return dict(row)
+    return {**dict(row), "topups_available": creem.topups_available(row["wallet_mode"])}
 
 
 @router.post("/agents", status_code=201, tags=["agents"])
