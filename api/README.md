@@ -225,3 +225,20 @@ Pricing: `KEENABLE_API_KEY`, `AGENT_PRICE_FACTOR`, `PRICING_CACHE_HOURS`, `AUCTI
 `BID_INCREMENT_CENTS`, `AUCTION_SNIPE_SECONDS`, `PENDING_RETRY_SECONDS`.
 
 Listing artwork: `FAL_KEY`, plus the image-worker settings in [listing_images.py](src/api/listing_images.py).
+
+
+Refunds/disputes confirmed before the first receipt read are reconciled in the
+same transaction as the original verified funding. Only the net unrefunded budget
+becomes spendable. A direct listing payment already reversed at first verification
+creates no order and no substitute credits. A partially refunded direct payment
+returns `status: payment_review`, `review_required: true`, and the verified
+`unallocated_cents` remainder; support must resolve that remainder through Creem.
+A full refund or chargeback leaves no unallocated amount. Successful saved-card
+debits consume the authorized pre-tax spending limit once even if refunded, and
+their reservations are released once after the exact receipt/reversal is verified.
+Ambiguous provider identities or refund totals retain pending reconciliation.
+
+Public `POST /topups`, including identical request replays, returns only the
+approval link/reference, approved amount, currency, provider and mode. It never
+returns paid/refund lifecycle state or transaction/order receipts. Verified owners
+and authenticated agents use the private payment status routes for those details.

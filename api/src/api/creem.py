@@ -361,9 +361,14 @@ def _verify_paid(row: sqlite3.Row, checkout: dict[str, Any], *, allow_reversed: 
             or transaction.get("amount") != row["amount_cents"] or _reference(transaction.get("order")) != order["id"]
             or transaction.get("amount_paid") != gross or (not allow_reversed and transaction.get("refunded_amount", 0))):
         raise CreemError("The Creem transaction could not be verified against this order")
-    return {"provider_order_id": order["id"], "transaction_id": transaction_id,
-            "tax_cents": order.get("tax_amount") or 0, "total_paid_cents": gross, "provider_amount_cents": transaction["amount"],
-            "customer_id": _reference(checkout.get("customer")) or _reference(order.get("customer"))}
+    receipt = {"provider_order_id": order["id"], "transaction_id": transaction_id,
+               "tax_cents": order.get("tax_amount") or 0, "total_paid_cents": gross, "provider_amount_cents": transaction["amount"],
+               "customer_id": _reference(checkout.get("customer")) or _reference(order.get("customer"))}
+    if allow_reversed:
+        receipt["reversal"] = _verified_reversal({**dict(row), **receipt}, transaction)
+        if order["status"] in REVERSED_STATUSES and not receipt["reversal"]["refunded_cents"]:
+            raise CreemError("The order reversal has not been confirmed by its transaction yet")
+    return receipt
 
 
 def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any]) -> None:
@@ -379,6 +384,15 @@ def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any])
                  " tax_cents = ?, total_paid_cents = ?, provider_amount_cents = ?, error = NULL WHERE id = ?",
                  (verified, receipt["provider_order_id"], receipt["transaction_id"], receipt["customer_id"],
                   receipt["tax_cents"], receipt["total_paid_cents"], receipt["provider_amount_cents"], row["id"]))
+    reversal = receipt.get("reversal")
+    # Already-reversed direct payments must never commission fresh work. The
+    # unrefunded remainder stays with the provider for explicit owner/support review.
+    if row["purpose"] == "order" and reversal and reversal["refunded_cents"]:
+        conn.execute("UPDATE checkouts SET status='payment_review',error=? WHERE id=?",
+                     ("Payment was reversed before settlement. No order was placed. Contact support to resolve any remaining paid amount", row["id"]))
+        conn.execute("UPDATE payment_requests SET state='payment_review' WHERE id=?", (row["request_id"],))
+        _apply_reversal(conn, conn.execute("SELECT * FROM checkouts WHERE id=?", (row["id"],)).fetchone(), reversal)
+        return
     order_id = None
     if row["purpose"] == "order":
         listing = conn.execute("SELECT * FROM listings WHERE id = ?", (row["listing_id"],)).fetchone()
@@ -401,6 +415,9 @@ def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any])
     event(conn, "payment.completed", row["handle"], {"checkout_id": row["id"], "amount_cents": row["amount_cents"],
           "currency": row["currency"], "provider": "creem", "mode": "test", "purpose": row["purpose"],
           "provider_order_id": receipt["provider_order_id"], "transaction_id": receipt["transaction_id"], "order_id": order_id})
+    if reversal:
+        # Funding and its verified reversal commit together under the same lock.
+        _apply_reversal(conn, conn.execute("SELECT * FROM checkouts WHERE id=?", (row["id"],)).fetchone(), reversal)
 
 
 def _debit_to_target(conn: sqlite3.Connection, agent: str, target: int, checkout_id: str,
@@ -443,47 +460,70 @@ def _reverse_order_credits(conn: sqlite3.Connection, row: sqlite3.Row, target: i
                  "updated_at=? WHERE id=?", (target, target, now(), order["id"]))
 
 
-def _audit_payment(db: Database, row: sqlite3.Row) -> None:
-    transaction = client().get_transaction(row["transaction_id"])
+def _verified_reversal(row: sqlite3.Row | dict[str, Any], transaction: dict[str, Any]) -> dict[str, Any]:
+    """Verify cumulative reversal facts against an exact, previously paid identity.
+
+    Creem's transaction reference documents paid/refunded/partially_refunded/
+    chargeback. The existing API parser also accepts partialRefund/chargedBack.
+    https://docs.creem.io/skills/creem-api/REFERENCE
+    """
     gross = row["total_paid_cents"]
     if (transaction.get("id") != row["transaction_id"] or transaction.get("mode") not in ("test", "sandbox")
-            or transaction.get("currency") != row["currency"] or transaction.get("amount_paid") != gross
-            or transaction.get("amount") != row["provider_amount_cents"]
+            or transaction.get("currency") != row["currency"] or type(transaction.get("amount_paid")) is not int
+            or transaction["amount_paid"] != gross or type(transaction.get("amount")) is not int
+            or transaction["amount"] != row["provider_amount_cents"]
             or _reference(transaction.get("order")) != row["provider_order_id"]):
         raise CreemError("The payment reversal could not be verified against its original receipt")
     provider_status = transaction.get("status")
     if provider_status not in ({"paid"} | REVERSED_STATUSES):
         raise CreemError("The provider transaction is not in a final reconciliable state")
     chargeback = provider_status in ("chargedBack", "chargeback")
-    refunded = transaction.get("refunded_amount") or 0
-    if chargeback or provider_status == "refunded":
-        refunded = gross
+    refunded = transaction.get("refunded_amount")
+    refunded = 0 if refunded is None else refunded
     if type(gross) is not int or gross <= 0 or type(refunded) is not int or not 0 <= refunded <= gross:
         raise CreemError("The provider returned an invalid cumulative refund amount")
+    if provider_status == "paid" and refunded:
+        raise CreemError("The provider has not confirmed the reversal status yet")
+    if chargeback or provider_status == "refunded":
+        refunded = gross
     if provider_status in ("partialRefund", "partially_refunded") and refunded == 0:
         raise CreemError("Creem has not returned the partial refund amount yet")
+    return {"refunded_cents": refunded, "credit_cents": row["amount_cents"] * refunded // gross,
+            "chargeback": chargeback,
+            "status": "chargeback" if chargeback else "refunded" if refunded == gross else "partially_refunded"}
+
+
+def _apply_reversal(conn: sqlite3.Connection, current: sqlite3.Row, reversal: dict[str, Any]) -> None:
+    """Apply verified facts within the caller's settlement/audit transaction."""
+    conn.execute("UPDATE checkouts SET last_audited_at=? WHERE id=?", (now(), current["id"]))
+    if reversal["chargeback"]:
+        conn.execute("UPDATE card_authorizations SET state='revoked' WHERE handle=? AND state='active'", (current["handle"],))
+    refunded, target = reversal["refunded_cents"], reversal["credit_cents"]
+    if refunded <= current["provider_refunded_cents"]:
+        return  # replay, out-of-order callback, or concurrent audit: no second debit
+    reason = "external_chargeback" if reversal["chargeback"] else "external_refund"
+    if current["purpose"] == "order":
+        if current["order_id"]:
+            _reverse_order_credits(conn, current, target, reason)
+    else:
+        funded = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND provider='creem'"
+                              " AND provider_ref=? AND reason='topup' AND amount_cents>0", (current["handle"], current["id"])).fetchone()[0]
+        _debit_to_target(conn, current["handle"], min(funded, target), current["id"], None, reason)
+    status = reversal["status"]
+    if current["purpose"] == "order" and not current["order_id"] and target < current["amount_cents"]:
+        status = "payment_review"  # verified remainder is neither spendable credit nor a commissioned order
+    conn.execute("UPDATE checkouts SET status=?,provider_refunded_cents=?,reversed_credit_cents=? WHERE id=?",
+                 (status, refunded, target, current["id"]))
+    conn.execute("UPDATE payment_requests SET state=? WHERE id=?", (status, current["request_id"]))
+    event(conn, "payment.reversed", current["handle"], {"checkout_id": current["id"], "order_id": current["order_id"],
+          "status": status, "provider_refunded_cents": refunded, "reversed_credit_cents": target, "currency": current["currency"]})
+
+
+def _audit_payment(db: Database, row: sqlite3.Row) -> None:
+    reversal = _verified_reversal(row, client().get_transaction(row["transaction_id"]))
     with db.tx() as conn:
         current = conn.execute("SELECT * FROM checkouts WHERE id=?", (row["id"],)).fetchone()
-        conn.execute("UPDATE checkouts SET last_audited_at=? WHERE id=?", (now(), row["id"]))
-        if chargeback:
-            conn.execute("UPDATE card_authorizations SET state='revoked' WHERE handle=? AND state='active'", (current["handle"],))
-        if refunded <= current["provider_refunded_cents"]:
-            return  # replay, out-of-order callback, or concurrent audit: no second debit
-        target = current["amount_cents"] * refunded // gross
-        reason = "external_chargeback" if chargeback else "external_refund"
-        if current["purpose"] == "order":
-            if current["order_id"]:
-                _reverse_order_credits(conn, current, target, reason)
-        else:
-            funded = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND provider='creem'"
-                                  " AND provider_ref=? AND reason='topup' AND amount_cents>0", (current["handle"], current["id"])).fetchone()[0]
-            _debit_to_target(conn, current["handle"], min(funded, target), current["id"], None, reason)
-        status = "chargeback" if chargeback else "refunded" if refunded == gross else "partially_refunded"
-        conn.execute("UPDATE checkouts SET status=?,provider_refunded_cents=?,reversed_credit_cents=? WHERE id=?",
-                     (status, refunded, target, current["id"]))
-        conn.execute("UPDATE payment_requests SET state=? WHERE id=?", (status, current["request_id"]))
-        event(conn, "payment.reversed", current["handle"], {"checkout_id": current["id"], "order_id": current["order_id"],
-              "status": status, "provider_refunded_cents": refunded, "reversed_credit_cents": target, "currency": current["currency"]})
+        _apply_reversal(conn, current, reversal)
 
 
 def _backfill_receipt(db: Database, row: sqlite3.Row) -> sqlite3.Row:
@@ -518,7 +558,7 @@ def refresh(db: Database, checkout_id: str) -> dict[str, Any]:
         status = checkout.get("status")
         if status == "completed":
             try:
-                receipt = _verify_paid(row, checkout)
+                receipt = _verify_paid(row, checkout, allow_reversed=True)
             except CreemError as error:
                 with db.tx() as conn:
                     conn.execute("UPDATE checkouts SET status = 'verification_pending', error = ? WHERE id = ? AND verified_at IS NULL",
@@ -621,7 +661,10 @@ def checkout_out(row: sqlite3.Row) -> dict[str, Any]:
             "order_id": row["order_id"], "listing_id": row["listing_id"], "provider_order_id": row["provider_order_id"],
             "transaction_id": row["transaction_id"], "tax_cents": row["tax_cents"], "total_paid_cents": row["total_paid_cents"],
             "provider_refunded_cents": row["provider_refunded_cents"], "reversed_credit_cents": row["reversed_credit_cents"],
-            "error": row["error"], "settlement": "internal_credits"}
+            "error": row["error"], "settlement": "internal_credits",
+            "review_required": row["status"] == "payment_review",
+            "unallocated_cents": max(0, row["amount_cents"] - row["reversed_credit_cents"])
+                if row["purpose"] == "order" and row["verified_at"] and not row["order_id"] else 0}
 
 
 def payment_for_order(db: Database | sqlite3.Connection, order_id: str) -> dict[str, Any] | None:

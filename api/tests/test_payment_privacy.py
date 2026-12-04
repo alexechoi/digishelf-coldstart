@@ -64,3 +64,24 @@ def test_public_webhook_acknowledgement_has_no_receipt_or_financial_context(clie
     fake.status = 'completed'
     response = client.post('/payments/creem/webhook',json={'eventType':'checkout.completed','object':{'id':checkout['checkout_id']}})
     assert response.status_code == 200 and response.json() == {'ok':True,'status':'credited'}
+
+
+def test_public_topup_creation_and_paid_replay_expose_only_approval_fields(client,fake):
+    auth,_=owned_checkout(client)
+    body={'handle':'owned-buyer','amount_cents':1000,'request_id':'known-public-gifting-key'}
+    initial=client.post('/topups',json=body)
+    allowed={'checkout_id','request_id','checkout_url','amount_cents','currency','provider','mode'}
+    assert initial.status_code==201 and set(initial.json())==allowed
+    assert initial.headers['cache-control']=='no-store'
+    fake.status='completed'
+    private=client.get('/me/payments/'+initial.json()['checkout_id'],headers=auth).json()
+    assert private['status']=='credited' and private['transaction_id'] and private['verified_at']
+    posted=fake.checkout_posts
+    for override in ({},{'status':'partially_refunded','refunded_amount':400},{'status':'refunded','refunded_amount':1000}):
+        fake.transaction_override=override
+        client.get('/me/payments/'+initial.json()['checkout_id'],headers=auth)
+        replay=client.post('/topups',json=body)
+        assert replay.status_code==201 and set(replay.json())==allowed
+        assert replay.json()==initial.json()  # lifecycle cannot be learned via public replay
+        assert replay.headers['cache-control']=='no-store'
+    assert fake.checkout_posts==posted
