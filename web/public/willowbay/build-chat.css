@@ -284,6 +284,18 @@ dialog::backdrop { background: #3e271e67; }
 }
 .build-starters button:hover, .build-message-links :is(a, button):hover { background: var(--build-tint); }
 #build-messages { display: grid; gap: 10px; }
+.build-peer-messages {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid #e6d5c1;
+  border-radius: 12px;
+  background: var(--build-paper);
+  font-size: 13px;
+}
+.build-peer-messages summary { cursor: pointer; font-weight: 650; }
+#build-peer-log { max-height: 36vh; overflow-y: auto; overflow-wrap: anywhere; }
+#build-peer-log article { padding-top: 8px; }
+#build-peer-log p { margin: 3px 0 7px; white-space: pre-wrap; }
 .build-message {
   min-width: 0;
   max-width: min(90%, 56ch);

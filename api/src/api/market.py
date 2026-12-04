@@ -230,7 +230,9 @@ def owner_balance(handle: str, owner: Annotated[str, Depends(current_owner)], db
     if row is None:
         raise HTTPException(404, "no account for this owner")
     response.headers["Cache-Control"] = "private, no-store"
-    return {**dict(row), "topups_available": creem.topups_available(row["wallet_mode"])}
+    mode = row["wallet_mode"]
+    return {**dict(row), "topups_available": creem.topups_available(mode),
+            "topup_amounts_cents": creem.available_topup_amounts(mode, creem.BUDGET_TOPUP_AMOUNTS)}
 
 
 @router.post("/agents", status_code=201, tags=["agents"])

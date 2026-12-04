@@ -15,7 +15,8 @@ def test_wallet_funds_an_agent_at_launch_and_reconciles_old_payments(client, fak
     owner_session(OWNER)
     wallet = client.get("/account/wallet").json()
     assert wallet["agent_handle"] is None and wallet["balance_cents"] == 0
-    assert client.post(path, json={"amount_cents": 1000, "request_id": "onboard-invalid"}).status_code == 400
+    assert wallet["topup_amounts_cents"] == [100, 200, 500, 1000, 1500, 2000, 2500, 5000, 10000]
+    assert client.post(path, json={"amount_cents": 2400, "request_id": "onboard-invalid"}).status_code == 400
     first = client.post(path, json={"amount_cents": 100, "request_id": "onboard-first"})
     assert first.status_code == 201, first.text
     receipt = first.json()

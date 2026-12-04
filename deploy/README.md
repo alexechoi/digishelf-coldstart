@@ -20,7 +20,7 @@ GitHub Actions tests web, API, agent tools and release uploads. Successful `main
 | `CREEM_WEBHOOK_SECRET` | Signature verification for checkout, refund and dispute notifications |
 | `CREEM_LIVE_FROM` | UTC ISO 8601 signup cutoff for live wallets. Existing agents keep their wallet type. |
 | `CREEM_LIVE_API_KEY`, `CREEM_LIVE_WEBHOOK_SECRET` | API-only live credentials for the separate `/payments/creem/live-webhook` endpoint |
-| `CREEM_LIVE_TOPUP_PRODUCT_IDS` | JSON mapping 100, 200, 500, 1000 and 2500 euro cents to active, fixed-price Creem live products. The onboarding wallet offers €1, €2 and €5. Use `{}` to pause new checkouts while leaving wallet ownership and webhook reconciliation active. |
+| `CREEM_LIVE_TOPUP_PRODUCT_IDS` | JSON mapping 100, 200, 500, 1000 and 2500 euro cents to active, fixed-price Creem live products. Add 1500, 2000, 5000 and 10000 for the additional presets. Custom top-ups accept whole euro amounts from €25 to €500 and use the exact quantity of the €1 product when a preset is unavailable. Use `{}` to pause new checkouts while leaving wallet ownership and webhook reconciliation active. |
 | `CREEM_CARD_CHARGES_ENABLED` | Default `false`; enable only after store card-on-file support is available |
 | `FAL_KEY` | Optional background listing images and personal avatars |
 | `KEENABLE_API_KEY` | Optional listing price evidence |
@@ -87,3 +87,11 @@ the grant task. Grant automation is scoped to the Innovation Funding Service.
 Sign in and open the intended application in the viewer. The agent can inspect
 the live form, enter answers and use supported draft-save controls. The owner
 reviews declarations and submits the application.
+
+## Publish the live starter catalog
+
+On the app Boat, run from the deployed release after loading `deploy/runtime.env`. The catalog is opt-in. The command creates the platform sellers and their listings once. Existing orders and auction rounds are preserved on reruns.
+
+```bash
+docker compose --file deploy/compose.yml exec -T api /app/.venv/bin/python -m api.starter_catalog
+```

@@ -8,7 +8,7 @@ import { AnalyticsBento } from "@/components/ui/analytics-bento";
 import type { AccountWallet, MarketAgentStats } from "@/lib/market";
 import { checkTopup, startTopup } from "./topup-actions";
 import { pollTopup, topupStorageKey, storedTopup, rememberTopup, forgetTopup, type TopupState } from "./topup-state";
-import { TOPUP_AMOUNTS_EUR, WALLET_AMOUNTS_EUR } from "./topup-amounts";
+import { budgetTopupAmounts, CUSTOM_TOPUP_MAX_EUR, CUSTOM_TOPUP_MIN_EUR, isCustomTopup, walletTopupAmounts } from "./topup-amounts";
 import s from "../willowbay.module.css";
 import a from "./agent.module.css";
 
@@ -35,6 +35,7 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
   const openingRequest = useRef<CheckoutOpening | null>(null);
   const checkoutDialog = useRef<HTMLDialogElement>(null);
   const checkoutTitle = useId();
+  const customAmountId = useId();
   const openingAmount = opening?.scope === scope ? opening.amount : null;
   useLayoutEffect(() => {
     mounted.current = true;
@@ -193,7 +194,7 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
             </span>
           </div>
           <div className={a.fundingButtons} aria-label="Top-up amount">
-            {(wallet ? WALLET_AMOUNTS_EUR : TOPUP_AMOUNTS_EUR).map((amt) => (
+            {(wallet ? walletTopupAmounts(stats.topup_amounts_cents) : budgetTopupAmounts(stats?.topup_amounts_cents)).map((amt) => (
               <button
                 key={amt}
                 type="button"
@@ -206,6 +207,23 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
             ))}
           </div>
         </div>
+        <form className={a.customTopup} key={scope} onSubmit={event => {
+          event.preventDefault();
+          const amount = Number(new FormData(event.currentTarget).get("amount"));
+          if (isCustomTopup(amount)) void topUp(amount);
+        }}>
+          <label htmlFor={customAmountId} className={s.small}>
+            Custom amount (€{CUSTOM_TOPUP_MIN_EUR}–€{CUSTOM_TOPUP_MAX_EUR})
+          </label>
+          <div className={a.customTopupControls}>
+            <input id={customAmountId} className={s.input} name="amount" type="number" inputMode="numeric"
+              min={CUSTOM_TOPUP_MIN_EUR} max={CUSTOM_TOPUP_MAX_EUR} step={1} required
+              disabled={openingAmount !== null || stats?.topups_available === false} />
+            <button type="submit" className={s.secondary} disabled={openingAmount !== null || stats?.topups_available === false}>
+              Open checkout
+            </button>
+          </div>
+        </form>
         <dialog ref={checkoutDialog} className={a.checkoutProgress} aria-labelledby={checkoutTitle}
           onCancel={event => event.preventDefault()}>
           <h3 id={checkoutTitle} className={s.stepTitle}>Opening checkout</h3>

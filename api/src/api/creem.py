@@ -27,10 +27,15 @@ from . import wallets
 log = logging.getLogger(__name__)
 PRODUCT_NAME = "DigiSelf budget"
 UNIT_CENTS = 100
+CUSTOM_TOPUP_MIN_CENTS = 2500
+CUSTOM_TOPUP_MAX_CENTS = 50_000
 MAX_PENDING = 5
 BASE_URL = "https://test-api.creem.io/v1"
 LIVE_BASE_URL = "https://api.creem.io/v1"
-LIVE_AMOUNTS = (100, 200, 500, 1000, 2500)
+WALLET_TOPUP_AMOUNTS = (100, 200, 500, 1000, 1500, 2000, 2500, 5000, 10000)
+BUDGET_TOPUP_AMOUNTS = (500, 1000, 2500, 5000, 10000)
+REQUIRED_LIVE_AMOUNTS = (100, 200, 500, 1000, 2500)
+LIVE_AMOUNTS = frozenset(REQUIRED_LIVE_AMOUNTS + WALLET_TOPUP_AMOUNTS)
 REVERSED_STATUSES = {"refunded", "partialRefund", "partially_refunded", "chargedBack", "chargeback"}
 
 
@@ -181,9 +186,9 @@ class Creem:
             raise CreemError("Creem saved-card capability could not be verified for this product. No setup checkout was created")
 
     def create_checkout(self, request_id: str, amount_cents: int, metadata: dict[str, str],
-                        success_url: str | None, product_id: str | None = None) -> dict[str, Any]:
+                        success_url: str | None, product_id: str | None = None, *, units: int = 1) -> dict[str, Any]:
         body: dict[str, Any] = {"product_id": product_id or self.product_id(amount_cents),
-                                "units": 1, "request_id": request_id, "metadata": metadata}
+                                "units": units, "request_id": request_id, "metadata": metadata}
         if success_url:
             body["success_url"] = success_url
         return self._call("POST", "/checkouts", json=body)
@@ -239,7 +244,9 @@ def _live_products() -> dict[str, str]:
         products = json.loads(os.getenv("CREEM_LIVE_TOPUP_PRODUCT_IDS") or "{}")
     except ValueError:
         return {}
-    if not isinstance(products, dict) or set(products) != {str(amount) for amount in LIVE_AMOUNTS}:
+    if not isinstance(products, dict):
+        return {}
+    if not {str(amount) for amount in REQUIRED_LIVE_AMOUNTS} <= products.keys() <= {str(amount) for amount in LIVE_AMOUNTS}:
         return {}
     if not all(isinstance(value, str) and re.fullmatch(r"prod_[A-Za-z0-9]+", value) for value in products.values()):
         return {}
@@ -248,6 +255,21 @@ def _live_products() -> dict[str, str]:
 
 def topups_available(mode: str) -> bool:
     return enabled(mode) and (mode != wallets.LIVE or bool(_live_products()))
+
+
+def available_topup_amounts(mode: str, amounts: tuple[int, ...]) -> tuple[int, ...]:
+    if mode == wallets.TEST:
+        return amounts
+    products = _live_products()
+    return tuple(amount for amount in amounts if str(amount) in products)
+
+
+def wallet_topup_amounts(mode: str) -> tuple[int, ...]:
+    return available_topup_amounts(mode, WALLET_TOPUP_AMOUNTS)
+
+
+def is_custom_topup(amount_cents: int) -> bool:
+    return CUSTOM_TOPUP_MIN_CENTS <= amount_cents <= CUSTOM_TOPUP_MAX_CENTS and amount_cents % UNIT_CENTS == 0
 
 
 def _live_product(api: Creem, amount_cents: int) -> str:
@@ -303,13 +325,16 @@ def _save_checkout(conn: sqlite3.Connection, intent: dict[str, Any], checkout: d
         raise CreemError("Creem returned no checkout URL")
     if checkout.get("request_id") != intent["request_id"] or not _mode_matches(checkout.get("mode"), mode):
         raise CreemError("Creem returned a checkout for a different request or environment")
+    units = intent.get("provider_units", 1)
+    if units != 1 and checkout.get("units") != units:
+        raise CreemError("Creem returned a different top-up quantity")
     inserted = conn.execute(
         "INSERT OR IGNORE INTO checkouts (id, request_id, handle, amount_cents, status, checkout_url, currency, purpose,"
-        " product_id, listing_id, listing_title, seller, brief, owner_id, save_card, created_at, provider_mode)"
-        " VALUES (?, ?, ?, ?, 'pending', ?, 'EUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " product_id, listing_id, listing_title, seller, brief, owner_id, save_card, created_at, provider_mode, provider_units)"
+        " VALUES (?, ?, ?, ?, 'pending', ?, 'EUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (cid, intent["request_id"], intent["handle"], intent["amount_cents"], url, intent["purpose"], intent["product_id"],
          intent.get("listing_id"), intent.get("listing_title"), intent.get("seller"), intent.get("brief"),
-         intent.get("owner_id"), int(intent.get("save_card", False)), now(), mode),
+         intent.get("owner_id"), int(intent.get("save_card", False)), now(), mode, units),
     )
     if inserted.rowcount != 1:
         saved = conn.execute("SELECT request_id, provider_mode FROM checkouts WHERE id=?", (cid,)).fetchone()
@@ -344,7 +369,7 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         if mode == wallets.LIVE:
             if not owner_id or owner_id != agent["owner"] or listing_id or save_card:
                 raise PaymentConflict("Add live funds from your signed-in wallet, then use your balance to buy listings")
-            if amount_cents not in LIVE_AMOUNTS:
+            if amount_cents not in LIVE_AMOUNTS and not is_custom_topup(amount_cents):
                 raise ValueError("Choose a supported top-up amount")
             if not topups_available(mode):
                 raise CreemUnavailable("Live top-ups are currently unavailable")
@@ -380,8 +405,16 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
     checkout_started = False
     try:
         api = provider(mode)
-        intent["product_id"] = (_live_product(api, amount_cents) if mode == wallets.LIVE
-                                else api.product_id(amount_cents, listing, save_card=save_card))
+        units = 1
+        if mode == wallets.LIVE:
+            unit_price = amount_cents
+            if is_custom_topup(amount_cents) and str(amount_cents) not in _live_products():
+                unit_price = UNIT_CENTS
+                units = amount_cents // UNIT_CENTS
+            intent["product_id"] = _live_product(api, unit_price)
+        else:
+            intent["product_id"] = api.product_id(amount_cents, listing, save_card=save_card)
+        intent["provider_units"] = units
         with db.tx() as conn:
             conn.execute("UPDATE payment_requests SET data = ? WHERE id = ?", (json.dumps(intent), rid))
         metadata = {"handle": handle, "amount_cents": str(amount_cents), "purpose": intent["purpose"]}
@@ -390,7 +423,7 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         if owner_id:
             metadata["owner_id"] = owner_id
         checkout_started = True
-        checkout = api.create_checkout(rid, amount_cents, metadata, _return_url(success_url, rid), intent["product_id"])
+        checkout = api.create_checkout(rid, amount_cents, metadata, _return_url(success_url, rid), intent["product_id"], units=units)
         with db.tx() as conn:
             _save_checkout(conn, intent, checkout)
         return checkout_out(db.one("SELECT * FROM checkouts WHERE id = ?", (checkout["id"],)))
@@ -409,7 +442,7 @@ def _verify_paid(row: sqlite3.Row, checkout: dict[str, Any], *, allow_reversed: 
     if checkout.get("id") != row["id"] or checkout.get("request_id") != row["request_id"]:
         raise CreemError("Payment identity does not match the saved request")
     mode = row["provider_mode"]
-    if not _mode_matches(checkout.get("mode"), mode) or checkout.get("units") != 1:
+    if not _mode_matches(checkout.get("mode"), mode) or checkout.get("units") != row["provider_units"]:
         raise CreemError("Payment environment or quantity does not match")
     metadata = checkout.get("metadata")
     expected = {"handle": row["handle"], "amount_cents": str(row["amount_cents"]), "purpose": row["purpose"]}

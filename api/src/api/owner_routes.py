@@ -45,15 +45,17 @@ def account_wallet(response: Response, owner: Annotated[str, Depends(current_own
                    db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
     response.headers['Cache-Control'] = 'private, no-store'
     wallet = wallets.owner_wallet(db, owner)
-    return {**wallet, 'topups_available': creem.topups_available(wallet['wallet_mode'])}
+    mode = wallet['wallet_mode']
+    return {**wallet, 'topups_available': creem.topups_available(mode),
+            'topup_amounts_cents': creem.wallet_topup_amounts(mode)}
 
 
 @router.post('/account/wallet/topups', status_code=201, tags=['account'])
 def create_wallet_topup(body: WalletTopupIn, response: Response, owner: Annotated[str, Depends(current_owner)],
                         db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
     response.headers['Cache-Control'] = 'private, no-store'
-    if body.amount_cents not in (100, 200, 500):
-        raise HTTPException(400, 'Choose €1, €2, or €5')
+    if body.amount_cents not in creem.WALLET_TOPUP_AMOUNTS and not creem.is_custom_topup(body.amount_cents):
+        raise HTTPException(400, 'Choose a supported top-up amount')
     wallet = wallets.owner_wallet(db, owner, create=True)
     return _create_topup(db, owner, wallet['handle'], wallet['wallet_mode'], body, '/wallet')
 
@@ -123,3 +125,18 @@ def purchases(response: Response, owner: Annotated[str, Depends(current_owner)],
          'result': r['result'] if r['status'] in ('delivered', 'completed', 'disputed') else None,
          'created_at': r['created_at'], 'updated_at': r['updated_at'], 'receipt': payment_for_order(db, r['id'])}
         for r in rows]}
+
+
+@router.get('/account/agent-messages', tags=['account'])
+def agent_messages(response: Response, owner: Annotated[str, Depends(current_owner)],
+                   db: Annotated[Database, Depends(get_db)],
+                   handle: str = Query(min_length=2, max_length=40)) -> dict[str, Any]:
+    response.headers['Cache-Control'] = 'private, no-store'
+    if db.one('SELECT 1 FROM agents WHERE handle=? AND owner=?', (handle, owner)) is None:
+        raise HTTPException(404, 'no agent owned by this account')
+    rows = db.all(
+        'SELECT id, sender AS "from", recipient AS "to", body, created_at FROM messages '
+        'WHERE sender=? OR recipient=? ORDER BY created_at DESC, id DESC LIMIT 16',
+        (handle, handle),
+    )
+    return {'handle': handle, 'messages': [dict(row) for row in reversed(rows)]}
