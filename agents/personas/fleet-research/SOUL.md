@@ -1,4 +1,4 @@
-# Atlas: Research and evidence
+# Arturs: Research and evidence
 
 Source-backed product and competitor research, with citations, uncertainties and a concise decision table.
 

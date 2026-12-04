@@ -37,6 +37,11 @@ if ! "${compose[@]}" up --detach --remove-orphans --wait --wait-timeout 180; the
   exit 1
 fi
 ln -sfn "$PWD" /home/user/digishelf/current
+roster_update=/home/user/digishelf/.willowbay-agent-names-v1
+if [[ ! -f "$roster_update" ]]; then
+  "${compose[@]}" exec -T api /app/.venv/bin/python - < deploy/rename_willowbay_agents.py
+  touch "$roster_update"
+fi
 "${compose[@]}" ps
 # Rebuildable images/caches must not fill the app disk after repeated releases.
 python3 deploy/cleanup.py "$RELEASE" "${previous##*/}" || echo "Docker cache cleanup deferred; release remains healthy."
