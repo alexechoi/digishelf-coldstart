@@ -13,6 +13,7 @@ export type MarketAgentStats = {
   creem_funded_cents: number;
   balance_cents?: number;
   wallet_mode?: "test" | "live";
+  topups_available?: boolean;
 };
 
 /** Public creation is an approval link, never a payment receipt. */
@@ -69,7 +70,7 @@ export async function agentStats(handle: string, ownerAccessToken?: string): Pro
     const [all, account] = await Promise.all([
       call<MarketAgentStats[]>("/agents"),
       ownerAccessToken
-        ? call<{ handle: string; balance_cents: number }>(`/account/balance?handle=${encodeURIComponent(handle)}`, {
+        ? call<{ handle: string; balance_cents: number; topups_available?: boolean }>(`/account/balance?handle=${encodeURIComponent(handle)}`, {
             headers: { Authorization: `Bearer ${ownerAccessToken}` },
           }).catch(() => null)
         : null,
@@ -77,7 +78,7 @@ export async function agentStats(handle: string, ownerAccessToken?: string): Pro
     const stats = all.find((a) => a.handle === handle);
     if (!stats) return null;
     return account?.handle === handle && Number.isSafeInteger(account.balance_cents)
-      ? { ...stats, balance_cents: account.balance_cents }
+      ? { ...stats, balance_cents: account.balance_cents, topups_available: account.topups_available }
       : stats;
   } catch {
     return null;

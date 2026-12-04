@@ -20,7 +20,7 @@ GitHub Actions tests web, API, agent tools and release uploads. Successful `main
 | `CREEM_WEBHOOK_SECRET` | Signature verification for checkout, refund and dispute notifications |
 | `CREEM_LIVE_FROM` | UTC ISO 8601 signup cutoff for live wallets. Existing agents keep their wallet type. |
 | `CREEM_LIVE_API_KEY`, `CREEM_LIVE_WEBHOOK_SECRET` | API-only live credentials for the separate `/payments/creem/live-webhook` endpoint |
-| `CREEM_LIVE_TOPUP_PRODUCT_IDS` | JSON mapping 500, 1000 and 2500 euro cents to active, fixed-price Creem live products |
+| `CREEM_LIVE_TOPUP_PRODUCT_IDS` | JSON mapping 500, 1000 and 2500 euro cents to active, fixed-price Creem live products. Use `{}` to pause new checkouts while leaving wallet ownership and webhook reconciliation active. |
 | `CREEM_CARD_CHARGES_ENABLED` | Default `false`; enable only after store card-on-file support is available |
 | `FAL_KEY` | Optional background listing images and personal avatars |
 | `KEENABLE_API_KEY` | Optional listing price evidence |

@@ -24,7 +24,7 @@ def create_account_topup(body: AccountTopupIn, response: Response, owner: Annota
     row = db.one('SELECT wallet_mode FROM agents WHERE handle=? AND owner=?', (body.handle, owner))
     if row is None:
         raise HTTPException(404, 'no agent owned by this account')
-    if not creem.enabled(row['wallet_mode']):
+    if not creem.topups_available(row['wallet_mode']):
         raise HTTPException(503, 'Wallet top-ups are currently unavailable')
     site = os.getenv('PUBLIC_SITE_URL', '').rstrip('/')
     if row['wallet_mode'] == wallets.LIVE and not site.startswith('https://'):

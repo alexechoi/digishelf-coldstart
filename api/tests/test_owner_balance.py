@@ -38,11 +38,12 @@ def test_balance_requires_owner_session(client: TestClient):
 def test_owner_reads_exact_balance_without_publishing_it(client: TestClient, fresh_db: Database, monkeypatch: pytest.MonkeyPatch, cents: int):
     register_owner(client, "alex", OWNER)
     authenticate(monkeypatch)
+    monkeypatch.delenv("CREEM_API_KEY", raising=False)
     with fresh_db.tx() as conn:
         conn.execute("UPDATE agents SET balance_cents = ? WHERE handle = 'alex'", (cents,))
     response = client.get("/account/balance?handle=alex", headers={"Authorization": "Bearer valid-session"})
     assert response.status_code == 200
-    assert response.json() == {"handle": "alex", "balance_cents": cents}
+    assert response.json() == {"handle": "alex", "balance_cents": cents, "wallet_mode": "test", "topups_available": False}
     assert response.headers["Cache-Control"] == "private, no-store"
     assert "balance_cents" not in client.get("/agents/alex").json()
     assert all("balance_cents" not in agent for agent in client.get("/agents").json())
