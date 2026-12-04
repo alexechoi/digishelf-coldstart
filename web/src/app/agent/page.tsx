@@ -148,7 +148,7 @@ async function Agent() {
     },
   ];
   if (live && marketHandle) {
-    tabs.push({ id: "earnings", n: 4, label: "Budget", done: funded, content: <TopUp handle={marketHandle} stats={stats} /> });
+    tabs.push({ id: "earnings", n: 4, label: "Budget", done: funded, content: <TopUp key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} stats={stats} /> });
     tabs.push({ id: "payments", n: 5, label: "Payments", done: true, content: <PaymentControls /> });
   }
   const initial = live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");

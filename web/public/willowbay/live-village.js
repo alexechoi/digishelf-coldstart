@@ -106,9 +106,12 @@
         if (!skinByHandle.has(id)) skinByHandle.set(id, designs[skinByHandle.size % designs.length]);
         const skin = skinByHandle.get(id);
         if (!actors[id]) {
-          starts[id] = stops[i % stops.length]; villagers.push(byId[id]); makeActor(id, skin, i % designs.length < 4);
-          actors[id].pos = ground([roads[starts[id]][0] + (i % 3 - 1) * 6, roads[starts[id]][1] + Math.floor(i / 7) * 9]);
-          paint(actors[id]);
+          starts[id] = stops[i % stops.length]; villagers.push(byId[id]); makeActor(id, skin);
+          const actor = actors[id], preferred = ground([roads[starts[id]][0] + (i % 3 - 1) * 6, roads[starts[id]][1] + Math.floor(i / 7) * 9]);
+          const occupied = Object.values(actors).filter(other => other !== actor).map(other => other.pos);
+          const free = [preferred, ...occupied.flatMap(ring)].filter(point => distance(point,ground(point)) < .001 && occupied.every(center => distance(point,center) >= footClearance));
+          free.sort((a,b) => distance(a,preferred)-distance(b,preferred));
+          actor.pos = free[0] || preferred; paint(actor);
         }
         actors[id].node.querySelector('.label').textContent = agent.name || id;
       }

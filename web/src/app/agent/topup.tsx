@@ -1,80 +1,81 @@
 "use client";
 
 import { Skeleton } from "@/components/skeleton";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Package, ShoppingBag, Wallet } from "lucide-react";
 import { AnalyticsBento } from "@/components/ui/analytics-bento";
 import type { MarketAgentStats } from "@/lib/market";
 import { checkTopup, startTopup } from "./topup-actions";
+import { pollTopup, topupStorageKey, type TopupState } from "./topup-state";
 import { TOPUP_AMOUNTS_EUR } from "./topup-amounts";
 import s from "../willowbay.module.css";
 import a from "./agent.module.css";
 
-const KEY = "digishelf:topup";
 const eur = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 
 type Stats = MarketAgentStats | null;
 
-export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
+export function TopUp({ accountId, handle, stats }: { accountId: string; handle: string; stats: Stats }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState<{
-    id: string;
-    amount?: number;
-    status: string;
-    balance?: number;
-  } | null>(null);
-  // Back from Creem: Creem adds ?checkout_id=… to the success URL; we also remember the id ourselves.
-  // Then ask the market (which asks Creem) until the top-up is credited; about 3 minutes at most.
+  const [error, setError] = useState<{ scope: string; message: string } | null>(null);
+  const [checking, setChecking] = useState<{ scope: string; state: TopupState } | null>(null);
+  const [recheck, setRecheck] = useState(0);
+  const scope = topupStorageKey(accountId, handle);
+  const currentScope = useRef(scope);
+  const generation = useRef(0);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    currentScope.current = scope;
+    return () => { mounted.current = false; currentScope.current = ""; };
+  }, [scope]);
+  const visible = checking?.scope === scope ? checking.state : null;
+  const visibleError = error?.scope === scope ? error.message : null;
+
   useEffect(() => {
+    const run = ++generation.current;
+    const controller = new AbortController();
+    const active = () => mounted.current && !controller.signal.aborted && generation.current === run && currentScope.current === scope;
     const params = new URLSearchParams(window.location.search);
-    if (!params.has("topup") && !params.has("checkout_id")) return;
-    const id = params.get("checkout_id") ?? sessionStorage.getItem(KEY);
-    window.history.replaceState(null, "", "/agent#earnings");
-    if (!id) return;
-    let cancelled = false;
-    (async () => {
-      for (let attempt = 0; attempt < 60; attempt++) {
-        if (attempt) await new Promise((r) => setTimeout(r, 3000));
-        if (cancelled) return;
-        const res = await checkTopup(id);
-        if (cancelled) return;
-        if (!res.topup) {
-          setChecking(null);
-          setError(res.error ?? "Couldn't check the payment.");
-          return;
-        }
-        const t = res.topup;
-        setChecking({
-          id,
-          amount: t.amount_cents,
-          status: t.status,
-          balance: t.balance_cents,
-        });
-        if (t.status === "credited") {
-          sessionStorage.removeItem(KEY);
-          router.refresh();
-          return;
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
+    // Do not reuse the former unscoped key across accounts. References grant no access.
+    sessionStorage.removeItem("digishelf:topup");
+    const returned = params.get("checkout_id") ?? params.get("topup_id");
+    const id = returned ?? sessionStorage.getItem(scope);
+    if (params.has("topup") || returned) window.history.replaceState(null, "", "/agent#earnings");
+    if (id) {
+      sessionStorage.setItem(scope, id);
+      void pollTopup({ id, handle, signal: controller.signal,
+        check: reference => checkTopup(reference, accountId, handle),
+        onState: state => {
+          if (!active()) return;
+          setChecking({ scope, state });
+          if (!state.polling && !state.recheck) sessionStorage.removeItem(scope);
+          if (state.success) router.refresh();
+        },
+      });
+    }
+    return () => { controller.abort(); };
+  }, [router, accountId, handle, scope, recheck]);
 
   function topUp(amount: number) {
     setError(null);
+    const run = generation.current;
     start(async () => {
-      const res = await startTopup(amount);
-      if (res.error || !res.url) {
-        setError(res.error ?? "Couldn't start the checkout.");
-        return;
+      try {
+        const res = await startTopup(amount, accountId, handle);
+        if (!mounted.current || generation.current !== run || currentScope.current !== scope) return;
+        if (res.error || !res.url) {
+          setError({ scope, message: res.error ?? "Couldn't start the checkout." });
+          return;
+        }
+        if (res.checkoutId) sessionStorage.setItem(scope, res.checkoutId);
+        window.location.assign(res.url);
+      } catch {
+        if (mounted.current && generation.current === run && currentScope.current === scope)
+          setError({ scope, message: "Couldn't open checkout. Check Payments before trying again." });
       }
-      if (res.checkoutId) sessionStorage.setItem(KEY, res.checkoutId);
-      window.location.assign(res.url);
     });
   }
 
@@ -160,20 +161,16 @@ export function TopUp({ handle, stats }: { handle: string; stats: Stats }) {
           </p>
         </details>
       </div>
-      {checking ? (
-        <p
-          className={`${checking.status === "credited" ? s.success : s.muted} ${s.small}`}
-          role="status"
-        >
-          {checking.status === "credited"
-            ? `${eur(checking.amount ?? 0)} added to @${handle}.`
-            : <Skeleton inline rows={1} label="Confirming payment" />}
-        </p>
+      {visible ? (
+        <div className={`${visible.success ? s.success : s.muted} ${s.small}`}>
+          <p role="status">
+            {visible.polling ? <Skeleton inline rows={1} label="Confirming payment" /> : visible.message}
+          </p>
+          {visible.recheck ? <button type="button" className={s.secondary} onClick={() => setRecheck(value => value + 1)}>Recheck payment</button> : null}
+        </div>
       ) : null}
-      {error ? (
-        <p className={`${s.error} ${s.small}`} role="alert">
-          {error}
-        </p>
+      {visibleError ? (
+        <p className={`${s.error} ${s.small}`} role="alert">{visibleError}</p>
       ) : null}
     </div>
   );

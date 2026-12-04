@@ -122,11 +122,23 @@ urllib.request.urlopen = tracked
     legacy_message = 'Private synthetic legacy owner request.'
     pending_id = '00000000-0000-4000-8000-000000000902'
     old_receipts = root/'web-chat-receipts-v2'; old_receipts.mkdir()
+    hashless_id = '00000000-0000-4000-8000-000000000900'
+    hashless_path = old_receipts/(hashless_id+'.json')
+    hashless_text = 'Private early v2 response without an input hash.'
+    hashless_path.write_text(json.dumps({'status':'completed', 'message':hashless_text}))
     legacy_path = old_receipts/(legacy_id+'.json')
     legacy = {'status': 'completed', 'message': 'Legacy completed task.', 'input_hash': hashlib.sha256(legacy_message.encode()).hexdigest()}
     legacy_path.write_text(json.dumps(legacy))
     old_receipts.joinpath(pending_id+'.pending').write_text(hashlib.sha256(b'Legacy orphaned task.').hexdigest())
     assert run(legacy_id, legacy_message) == legacy and not calls
+    unavailable = run(hashless_id, 'The original input cannot be verified.')
+    assert unavailable['status'] == 'failed' and not calls
+    assert hashless_path.exists(), 'migration must preserve the original private receipt'
+    hashless_path.unlink()
+    assert run(hashless_id, 'A new input cannot reuse a retired UUID.')['status'] == 'failed' and not calls
+    # A missing hash in an old text receipt cannot overwrite a known journal claim.
+    legacy_path.write_text(json.dumps({'status':'completed', 'message':legacy['message']}))
+    assert run(legacy_id, legacy_message)['status'] == 'failed' and not calls
     legacy_path.unlink()
     old = run(legacy_id, legacy_message)
     assert old['status'] == 'failed' and 'previous attempt' in old['error'] and not calls
@@ -224,7 +236,7 @@ urllib.request.urlopen = tracked
         assert len(claims) >= 43 and any(row[0] == oldest for row in claims)
         assert all(len(row[1]) == 64 and isinstance(row[2], (int, float)) for row in claims)
     raw_journal = journal.read_bytes()
-    for private in (b'fixture-local-gateway-key', legacy_message.encode(), b'Create my authorized original listing.', b'One completed authorized task.'):
+    for private in (b'fixture-local-gateway-key', legacy_message.encode(), hashless_text.encode(), b'Create my authorized original listing.', b'One completed authorized task.'):
         assert private not in raw_journal, 'journal must retain hashes, not owner text or credentials'
     clear = subprocess.run([sys.executable, '-c', scripts['clear']], env=env, capture_output=True, text=True, check=True)
     assert json.loads(clear.stdout)['status'] == 'cleared'

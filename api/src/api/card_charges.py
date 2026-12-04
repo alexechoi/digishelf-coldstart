@@ -158,9 +158,9 @@ def _decline(db: Database, row: sqlite3.Row, message: str) -> None:
 def _verify_charge(grant: sqlite3.Row, row: sqlite3.Row, charge: dict[str, Any], *, allow_reversed: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     amount = row["amount_cents"]
     if (charge.get("state") != "charged" or charge.get("customer_id") != grant["customer_id"]
-            or charge.get("currency") != "EUR" or charge.get("price_amount") != amount
+            or charge.get("currency") != "EUR" or type(charge.get("price_amount")) is not int or charge["price_amount"] != amount
             or type(charge.get("tax_amount")) is not int or charge["tax_amount"] < 0
-            or charge.get("amount") != amount + charge["tax_amount"]):
+            or type(charge.get("amount")) is not int or charge["amount"] != amount + charge["tax_amount"]):
         raise creem.CreemError("The saved-card charge does not match the authorized amount and customer")
     checkout_id = charge.get("checkout_id")
     if not isinstance(checkout_id, str) or not re.fullmatch(r"ch_[A-Za-z0-9]+", checkout_id):
@@ -172,7 +172,8 @@ def _verify_charge(grant: sqlite3.Row, row: sqlite3.Row, charge: dict[str, Any],
             or creem._reference(checkout.get("product")) != grant["product_id"]
             or not isinstance(order, dict) or order.get("id") != charge.get("order_id")
             or order.get("status") not in ({"paid"} | (creem.REVERSED_STATUSES if allow_reversed else set()))
-            or order.get("currency") != "EUR" or order.get("amount_paid") != charge["amount"]):
+            or order.get("currency") != "EUR" or type(order.get("amount")) is not int or order["amount"] != amount
+            or order.get("discount_amount", 0) or order.get("amount_paid") != charge["amount"]):
         raise creem.CreemError("The card charge's paid checkout could not be verified")
     transaction_id = creem._reference(order.get("transaction"))
     if not transaction_id:
@@ -184,9 +185,14 @@ def _verify_charge(grant: sqlite3.Row, row: sqlite3.Row, charge: dict[str, Any],
             or transaction.get("amount") != order.get("amount")
             or creem._reference(transaction.get("order")) != order["id"] or (not allow_reversed and transaction.get("refunded_amount"))):
         raise creem.CreemError("The card charge transaction could not be verified")
-    return checkout, {"provider_order_id": order["id"], "transaction_id": transaction_id,
-                      "customer_id": grant["customer_id"], "tax_cents": charge["tax_amount"], "total_paid_cents": charge["amount"],
-                      "provider_amount_cents": transaction["amount"]}
+    receipt = {"provider_order_id": order["id"], "transaction_id": transaction_id,
+               "customer_id": grant["customer_id"], "tax_cents": charge["tax_amount"], "total_paid_cents": charge["amount"],
+               "provider_amount_cents": transaction["amount"]}
+    if allow_reversed:
+        receipt["reversal"] = creem._verified_reversal({**dict(row), **receipt, "currency": "EUR"}, transaction)
+        if order["status"] in creem.REVERSED_STATUSES and not receipt["reversal"]["refunded_cents"]:
+            raise creem.CreemError("The charge order reversal has not been confirmed by its transaction yet")
+    return checkout, receipt
 
 
 def reconcile(db: Database, handle: str, charge_id: str) -> dict[str, Any]:
@@ -228,7 +234,7 @@ def reconcile(db: Database, handle: str, charge_id: str) -> dict[str, Any]:
                 conn.execute("UPDATE card_charges SET provider_charge_id=?, state='processing', updated_at=? WHERE id=? AND state NOT IN ('charged','declined')",
                              (provider_id, now(), row["id"]))
             if charge.get("state") == "charged":
-                checkout, receipt = _verify_charge(grant, row, charge)
+                checkout, receipt = _verify_charge(grant, row, charge, allow_reversed=True)
                 with db.tx() as conn:
                     current = conn.execute("SELECT state FROM card_charges WHERE id=?", (row["id"],)).fetchone()
                     if current["state"] not in ("charged", "declined"):

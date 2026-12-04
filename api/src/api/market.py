@@ -717,12 +717,16 @@ def _creem_or_503() -> None:
 
 
 @router.post("/topups", status_code=201, tags=["payments"])
-def create_topup(body: TopupCheckoutIn, db: Db) -> dict[str, Any]:
+def create_topup(body: TopupCheckoutIn, db: Db, response: Response) -> dict[str, Any]:
     """A human funds a DigiSelf: returns a Creem checkout_url to send them to. Whole euros only.
     The agent is credited once Creem reports the checkout completed (webhook, polling or housekeeping)."""
+    response.headers["Cache-Control"] = "no-store"
     _creem_or_503()
     try:
-        return creem.start_checkout(db, body.handle, body.amount_cents, body.success_url, body.request_id)
+        payment = creem.start_checkout(db, body.handle, body.amount_cents, body.success_url, body.request_id)
+        # Public gifting can create/replay an approval link; it cannot read the
+        # recipient's payment lifecycle or provider receipts, even with its own key.
+        return {key: payment[key] for key in ("checkout_id", "request_id", "checkout_url", "amount_cents", "currency", "provider", "mode")}
     except creem.PaymentConflict as exc:
         raise HTTPException(409, str(exc)) from exc
     except OverflowError as exc:

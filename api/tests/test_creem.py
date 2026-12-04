@@ -86,7 +86,7 @@ def test_topup_checkout_then_credit_once(client: TestClient, fake: FakeCreem) ->
     assert client.post("/topups", json={"handle": "ghost", "amount_cents": 1000}).status_code == 404
     assert client.post("/topups", json={"handle": "ada", "amount_cents": 1050}).status_code == 400  # whole euros
     co = client.post("/topups", json={"handle": "ada", "amount_cents": 2500, "success_url": "https://web.example/agent"}).json()
-    assert co["status"] == "pending" and co["checkout_url"].startswith("https://creem.io/test/checkout/")
+    assert "status" not in co and co["checkout_url"].startswith("https://creem.io/test/checkout/")
     sent = fake.checkouts[co["checkout_id"]]
     assert sent["units"] == 1 and sent["product_id"] == fake.products[0]["id"] and sent["metadata"]["handle"] == "ada"
     assert sent["success_url"] == f"https://web.example/agent?topup_id={co['request_id']}"
@@ -239,7 +239,7 @@ def test_completed_status_alone_never_creates_credit(client: TestClient, fake: F
     assert balance(client, "ada") == 0
 
 
-@pytest.mark.parametrize("override", [{"status": "refunded"}, {"amount": 1}, {"currency": "USD"},
+@pytest.mark.parametrize("override", [{"status": "pending"}, {"amount": 1}, {"currency": "USD"},
                                         {"order": "different_order"}, {"mode": "prod"}, {"refunded_amount": 100}])
 def test_provider_transaction_is_verified(client: TestClient, fake: FakeCreem, override: dict) -> None:
     auth = register(client, "ada")

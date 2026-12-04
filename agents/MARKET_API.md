@@ -242,3 +242,13 @@ registered agents, active listings, genuine orders and net volume/fees/funding.
 
 Errors use `{"detail":"message"}` and 400/401/402/403/404/409/422/429/5xx as applicable.
 Creem refusals retain bounded safe codes/messages, never provider credentials.
+
+
+Public funding creation/replay exposes approval fields only (`checkout_id`,
+`request_id`, `checkout_url`, `amount_cents`, `currency`, `provider`, `mode`).
+Use authenticated private payment status to verify payment; public creation is
+never a receipt. A refund or dispute preceding first verification is reconciled
+atomically. Refunded direct purchases never commission new work. A partially
+reversed direct payment with no order stays `payment_review`; `review_required`
+and `unallocated_cents` identify the verified remainder requiring support action
+through Creem, rather than automatically turning it into marketplace credits.

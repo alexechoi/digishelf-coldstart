@@ -14,15 +14,35 @@ export type MarketAgentStats = {
   balance_cents?: number;
 };
 
-export type Topup = {
+/** Public creation is an approval link, never a payment receipt. */
+export type TopupApproval = {
   checkout_id: string;
+  request_id: string;
   checkout_url: string;
-  handle: string;
   amount_cents: number;
-  status: "pending" | "credited" | string;
-  credited_at?: string | null;
-  balance_cents?: number;
+  currency: string;
+  provider: string;
+  mode: string;
 };
+
+export type Topup = TopupApproval & {
+  handle: string;
+  status: string;
+  purpose: "budget" | "order";
+  credited_at?: string | null;
+  verified_at?: string | null;
+  balance_cents?: number;
+  transaction_id?: string | null;
+  total_paid_cents?: number | null;
+  provider_refunded_cents?: number;
+  reversed_credit_cents?: number;
+  review_required?: boolean;
+  unallocated_cents?: number;
+};
+
+export class MarketRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(marketUrl() + path, {
@@ -37,7 +57,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
       const body = await res.json();
       if (typeof body?.detail === "string") detail = body.detail;
     } catch {}
-    throw new Error(detail);
+    throw new MarketRequestError(detail, res.status);
   }
   return (await res.json()) as T;
 }
@@ -63,8 +83,8 @@ export async function agentStats(handle: string, ownerAccessToken?: string): Pro
   }
 }
 
-export function createTopup(handle: string, amountCents: number, successUrl: string): Promise<Topup> {
-  return call<Topup>("/topups", {
+export function createTopup(handle: string, amountCents: number, successUrl: string): Promise<TopupApproval> {
+  return call<TopupApproval>("/topups", {
     method: "POST",
     body: JSON.stringify({ handle, amount_cents: amountCents, success_url: successUrl }),
   });
