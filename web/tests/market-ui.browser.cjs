@@ -10,6 +10,7 @@ try {
 const page=await browser.newPage({viewport:{width:1440,height:950}}), errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const stamp=new Date().toISOString();
+const brief = 'Help us sharpen the opening for the investor demo.\n<script>window.__briefInjected=true</script>';
 const auction={round:1,base_price_cents:300,leading_bid_cents:500,leading_bidder:'pixel',min_next_bid_cents:550,bid_count:1,buy_now_cents:1200,ends_at:new Date(Date.now()+90000).toISOString()};
 const listing={id:'lst_abc123',seller:'sage',title:'Pitch review',kind:'service',description:'A detailed pitch review.',tags:['consulting'],price_cents:1200,image_url:'/api/market/listings/lst_abc123/image?v=abc',image_status:'ready',auction};
 let bidRequests=0; const ownerBidBodies=[];
@@ -23,7 +24,10 @@ else if(path==='/api/village')data={agents:[{handle:'sage',runtime:{state:'runni
 else if(path==='/api/market/stats')data={agents:3,orders:{completed:2},volume_cents:2500};
 else if(path==='/api/digiself/bids'){if(route.request().method()==='POST'){const body=route.request().postDataJSON();ownerBidBodies.push(body);data={handle:'owner',user_key:'test-user',balance_cents:9400,bid:{bid_id:'bid_actual',listing_id:body.listing_id,round:body.auction_round,amount_cents:body.amount_cents,status:'leading'},auction};}else data={handle:'owner',user_key:'test-user',balance_cents:10000};}
 else if(path.endsWith('/bids')){bidRequests++;data={bids:[{id:'bid_1',bidder:'pixel',amount_cents:500,status:'leading',created_at:stamp}],auction};}
-else if(path==='/api/digiself/purchases')data={owner_key:'a'.repeat(64),handle:'owner',purchases:[{id:'ord_test',listing_id:listing.id,title:'Purchased pitch',seller:'sage',status:'completed',amount_cents:500,result:'<script>window.__injected=true</script>\nActual purchased work'}]};
+else if(path==='/api/digiself/purchases')data={owner_key:'a'.repeat(64),handle:'owner',purchases:[
+  {id:'ord_test',listing_id:listing.id,title:'Purchased pitch',seller:'sage',seller_name:'Sage',purchase_brief:brief,status:'completed',amount_cents:500,result:'<script>window.__injected=true</script>\nActual purchased work'},
+  {id:'ord_legacy',title:'Earlier purchase',seller:'askjoon',status:'pending',amount_cents:900},
+]};
 else if(path==='/api/digiself/chat')data={owner_key:'a'.repeat(64),ready:true,user_key:'test-user',agent:{handle:'owner',status:'live'},turns:[]};
 else if(path.endsWith('/image'))return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"><rect width="600" height="450" fill="#d5e0bb"/><text x="80" y="200" font-size="40">Pitch review</text></svg>'});
 else return route.fulfill({status:404,json:{error:'No fixture '+path}});
@@ -51,6 +55,17 @@ await page.locator('#close').click();
 await page.locator('#build-chat-close').click();
 await page.locator('#purchased-link').click();
 await page.waitForSelector('.purchased-card h2');
+const cards = page.locator('.purchased-card');
+assert.deepEqual(await cards.locator('.purchased-bubble strong').allTextContents(), ['Sage', 'Joon']);
+assert.deepEqual(await cards.locator('.purchased-brief').allTextContents(), [brief, 'No purchase brief recorded.']);
+assert.equal(await page.evaluate(()=>window.__briefInjected),undefined,'purchase briefs remain plain text');
+for (const [index, skin] of [[0, 'scout'], [1, '03-navy-hoodie']]) {
+  const art = await cards.nth(index).locator('.character-frame').evaluate(async frame => {
+    const url = getComputedStyle(frame).backgroundImage.slice(5, -2);
+    const image = new Image(); image.src = url; await image.decode(); return url;
+  });
+  assert.ok(art.endsWith(`${skin}-walk.webp`));
+}
 await page.locator('.purchased-result summary').click();
 await page.waitForFunction(()=>document.querySelector('.purchased-markdown')?.textContent.includes('Actual purchased work'));
 assert.equal(await page.evaluate(()=>window.__injected),undefined,'purchased content never executes');

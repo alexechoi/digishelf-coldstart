@@ -30,8 +30,10 @@ export async function updateSession(request: NextRequest) {
 
   if (!signedIn && PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const url = request.nextUrl.clone();
+    const character = pathname === "/agent" ? url.searchParams.get("character") : null;
+    const next = character ? `/agent?${new URLSearchParams({ character })}` : pathname;
     url.pathname = "/login";
-    url.search = `?next=${encodeURIComponent(pathname)}`;
+    url.search = `?${new URLSearchParams({ next })}`;
     const redirect = NextResponse.redirect(url);
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
     return redirect;

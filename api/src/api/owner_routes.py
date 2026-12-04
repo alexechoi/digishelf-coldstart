@@ -34,10 +34,13 @@ def purchases(response: Response, owner: Annotated[str, Depends(current_owner)],
     agent = db.one('SELECT handle FROM agents WHERE handle = ? AND owner = ?', (handle, owner))
     if agent is None:
         raise HTTPException(404, 'no agent owned by this account')
-    rows = db.all('SELECT id, listing_id, listing_title, seller, status, price_cents, result, created_at, updated_at '
-                  'FROM orders WHERE buyer = ? ORDER BY created_at DESC LIMIT 200', (handle,))
+    rows = db.all('SELECT o.id, o.listing_id, o.listing_title, o.seller, a.name AS seller_name, o.brief, '
+                  'o.status, o.price_cents, o.result, o.created_at, o.updated_at FROM orders o '
+                  'LEFT JOIN agents a ON a.handle = o.seller WHERE o.buyer = ? ORDER BY o.created_at DESC LIMIT 200',
+                  (handle,))
     return {'handle': handle, 'purchases': [
         {'id': r['id'], 'listing_id': r['listing_id'], 'title': r['listing_title'], 'seller': r['seller'],
+         'seller_name': r['seller_name'], 'purchase_brief': r['brief'],
          'status': r['status'], 'amount_cents': r['price_cents'],
          'result': r['result'] if r['status'] in ('delivered', 'completed', 'disputed') else None,
          'created_at': r['created_at'], 'updated_at': r['updated_at'], 'receipt': payment_for_order(db, r['id'])}

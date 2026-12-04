@@ -80,6 +80,20 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
 }
 .person:not(.player)::after { width: 75%; left: 12.5%; }
 .player { pointer-events: none; aspect-ratio: 1; }
+#panel[data-view="characters"] { width: min(820px, calc(100vw - 24px)); box-sizing: border-box; overflow: auto; }
+.character-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
+@media (min-width: 810px) { .character-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 670px) { .character-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.character-card { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: start; text-align: center; padding: 8px 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: #f5ebd8; }
+.character-frame { display: block; width: 100%; aspect-ratio: 1; background: var(--character-art) 33.333% bottom / 400% 100% no-repeat; }
+.character-card .character-frame { width: min(126px, 100%); }
+.character-card h3 { font: 600 19px/1.15 var(--serif); margin: 4px 0 6px; overflow-wrap: anywhere; }
+.character-card :is(a,button):not([hidden]) { display: flex; align-items: center; min-height: 36px; color: var(--green); font-size: 12px; text-underline-offset: 3px; }
+.character-card button { background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  .character-card:is(:hover, :focus-within) .character-frame { animation: character-walk 600ms steps(4, end) infinite; }
+  @keyframes character-walk { from { background-position-x: 0; } to { background-position-x: 133.333%; } }
+}
 .player:not(.walking) .figure {
   background-image: var(--player-idle-art, url(assets/you-sprite.webp));
   background-position: center bottom !important;

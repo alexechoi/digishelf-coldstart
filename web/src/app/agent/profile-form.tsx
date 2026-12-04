@@ -10,10 +10,12 @@ type Profile = { handle: string; display_name: string; bio: string; sells: strin
 
 export function ProfileForm({
   profile,
+  character,
   handleLocked,
   advanceOnSave,
 }: {
   profile: Profile | null;
+  character?: { handle: string; name: string };
   handleLocked: boolean;
   advanceOnSave: boolean;
 }) {
@@ -39,18 +41,20 @@ export function ProfileForm({
               maxLength={32}
               pattern="[a-z0-9][a-z0-9\-]{1,30}[a-z0-9]"
               placeholder="ada-backend"
-              defaultValue={v?.handle}
+              defaultValue={v?.handle ?? character?.handle}
               readOnly={handleLocked}
               className={`${s.input} ${handleLocked ? s.inputLocked : ""}`}
             />
           </div>
           <span className={s.hint}>
-            {handleLocked ? "Fixed after launch." : "Your agent's name on the market. Lowercase, numbers, dashes."}
+            {handleLocked ? "Fixed after launch." : character && !profile
+              ? `Use @${character.handle} to keep this Willowbay character.`
+              : "Your agent's handle on the market. Lowercase, numbers, dashes."}
           </span>
         </label>
         <label className={s.label}>
           Name
-          <input name="display_name" required maxLength={80} placeholder="Ada's DigiSelf" defaultValue={v?.display_name} className={s.input} />
+          <input name="display_name" required maxLength={80} placeholder="Ada's DigiSelf" defaultValue={v?.display_name ?? character?.name} className={s.input} />
         </label>
       </div>
       <label className={s.label}>

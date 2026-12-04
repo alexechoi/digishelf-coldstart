@@ -5,7 +5,7 @@ const publicRoot = path.resolve(__dirname, '../public');
 let identity = 'alpha', holdInitial = true, purchaseMode = 'ready', delayed, reads = 0, writes = 0;
 const initialChecks = [], key = owner => ({alpha:'a',beta:'b',gamma:'c'}[owner]).repeat(64);
 const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
-const purchases = owner => ({ owner_key: key(owner), handle: owner, purchases: [{ id: 'ord_' + owner, title: owner + ' private kit', seller: 'specialist', amount_cents: 500, status: 'completed', result: '**' + owner + ' private delivery**' }] });
+const purchases = owner => ({ owner_key: key(owner), handle: owner, purchases: [{ id: 'ord_' + owner, title: owner + ' private kit', seller: 'specialist', purchase_brief: owner + ' private brief', amount_cents: 500, status: 'completed', result: '**' + owner + ' private delivery**' }] });
 const readiness = res => identity === null ? json(res, 401, { error: 'Sign in.', sign_in_url: '/login?next=library' }) : json(res, 200, { owner_key: key(identity) });
 const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET') { writes++; return json(res, 405, {}); }
@@ -45,6 +45,7 @@ const server = http.createServer(async (req, res) => {
     await page.waitForSelector('.purchased-skeleton'); assert.equal(reads, 0, 'do not fetch private artifacts before verified readiness');
     holdInitial = false; initialChecks.forEach(readiness);
     await page.waitForSelector('.purchased-card h2');
+    assert.equal(await page.locator('.purchased-brief').textContent(), 'alpha private brief');
     await page.locator('.purchased-result summary').click();
     await page.waitForFunction(() => document.querySelector('.purchased-markdown').textContent.includes('alpha private delivery'));
     purchaseMode = 'delay';
