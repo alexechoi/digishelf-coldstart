@@ -21,6 +21,7 @@ def test_purchase_library_is_private_to_owner_and_returns_deliverables(client, f
         assert {r['id'] for r in rows} == {'ord_own','ord_pending'}
         assert next(r for r in rows if r['id']=='ord_own')['result'] == '<script>untrusted code</script>'
         assert next(r for r in rows if r['id']=='ord_pending')['result'] is None
+        assert all(r['seller_name'] == 'Seller' and r['purchase_brief'] == 'brief' for r in rows)
         assert client.get('/account/purchases?handle=stranger').status_code == 404
         assert all('buyer' not in r and 'brief' not in r for r in rows)
     finally: app.dependency_overrides.pop(current_owner,None)

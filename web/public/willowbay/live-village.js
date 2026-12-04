@@ -179,9 +179,8 @@
         const selected = DigiCharacters.skinFor(id);
         if (runtime.has(id) && !skinByHandle.has(id)) skinByHandle.set(id, selected ?? designs[skinByHandle.size % designs.length]);
         const skin = skinByHandle.get(id) ?? selected;
-        const defaultName = selected ? agent.name || DigiCharacters.get(id).name : DigiCharacters.defaultName(skin);
         agent.skin = skin;
-        agent.name = profileNames.get(id) || defaultName || agent.name || id;
+        agent.name = profileNames.get(id) || agent.name || DigiCharacters.get(id)?.name || id;
         byId[id] = {id, name:agent.name};
         // A public roster account is not proof of a running VM. Directory only until Boat maps it.
         if (!runtime.has(id)) continue;

@@ -9,7 +9,8 @@ const originalName = cast[handle].name;
 const renamed = 'Robins’s DigiSelf';
 const observed_at = new Date().toISOString();
 const stock = Array.from({ length: 12 }, (_, index) => ({ handle: `stock-${index + 1}`, name: `Stock ${index + 1}` }));
-const roster = [...stock, { handle, name: originalName }];
+const roster = [...stock, { handle, name: originalName }, { handle: 'askjoon', name: 'Joon' },
+  { handle: 'alexchoi', name: 'Alex’s DigiShelf' }, { handle: 'david', name: 'David' }];
 
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE || undefined, headless: true });
@@ -30,6 +31,7 @@ async function run() {
       return route.fulfill({ json: data[path] ?? {} });
     });
     await page.goto(`${process.env.DIGISHELF_TEST_URL}/willowbay/index.html#village`);
+    await page.locator('[data-person="askjoon"]').waitFor();
     await page.getByRole('button', { name: 'Market menu' }).click();
     await page.getByRole('button', { name: 'Characters', exact: true }).click();
     const gallery = page.getByRole('dialog', { name: 'Willowbay characters' });
@@ -37,7 +39,10 @@ async function run() {
     assert.deepEqual(names, Object.values(cast).map(character => character.name));
     assert.ok(names.every(name => /^\S+$/.test(name)));
     assert.deepEqual(await gallery.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))),
-      Object.keys(cast).map(value => `/agent?character=${value}`));
+      Object.keys(cast).filter(value => !roster.some(agent => agent.handle === value)).map(value => `/agent?character=${value}`));
+    for (const name of [originalName, 'Joon', 'Alex', 'David']) {
+      assert.equal(await gallery.getByRole('button', { name: `View ${name}’s DigiSelf` }).count(), 1);
+    }
     await gallery.locator('.character-frame').evaluateAll(async frames => {
       await Promise.all(frames.map(async frame => {
         const image = new Image();
@@ -50,9 +55,12 @@ async function run() {
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await gallery.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth), true);
     await page.setViewportSize({ width: 1280, height: 840 });
+    await gallery.getByRole('button', { name: 'View Alex’s DigiSelf' }).click();
+    await page.getByRole('heading', { name: 'Alex’s DigiShelf' }).waitFor();
+    const dialog = page.locator('#panel');
     await Promise.all([
-      gallery.evaluate(dialog => new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }))),
-      gallery.getByRole('button', { name: 'Close' }).click(),
+      dialog.evaluate(dialog => new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }))),
+      dialog.getByRole('button', { name: 'Close' }).click(),
     ]);
 
     const actor = page.locator(`[data-person="${handle}"]`);
@@ -60,13 +68,17 @@ async function run() {
     assert.equal(await page.locator('.person:not(.player)').count(), roster.length);
     const stockLabel = number => page.locator(`[data-person="stock-${number}"] .label`).textContent();
     assert.equal(await stockLabel(5), 'Stock 5');
-    for (const [number, name] of [[6,'Cordelia'],[7,'Joon'],[8,'Alex'],[9,'Kirill'],[10,'Arturs'],[11,'Gleb'],[12,'David']]) {
-      assert.equal(await stockLabel(number), name);
+    for (let number = 6; number <= 12; number++) {
+      assert.equal(await stockLabel(number), `Stock ${number}`);
     }
     const arturs = page.locator('[data-person="stock-10"] .figure');
     assert.ok((await arturs.evaluate(figure => getComputedStyle(figure).backgroundImage)).includes('06-black-quarter-zip-walk.webp'));
     assert.equal(await page.locator('.person .figure').evaluateAll(figures => figures.some(figure =>
       getComputedStyle(figure).backgroundImage.includes('07-round-glasses'))), false);
+    for (const key of ['askjoon', 'alexchoi', 'david']) {
+      const art = await page.locator(`[data-person="${key}"] .figure`).evaluate(figure => getComputedStyle(figure).backgroundImage);
+      assert.ok(art.includes(`${cast[key].skin}-walk.webp`));
+    }
     const walkArt = () => actor.locator('.figure').evaluate(figure => getComputedStyle(figure).backgroundImage);
     assert.ok((await walkArt()).includes(`${handle}-walk.webp`));
     await page.getByRole('button', { name: `View ${originalName} activity` }).evaluate(button => button.click());
