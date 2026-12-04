@@ -117,21 +117,6 @@ CREATE TABLE IF NOT EXISTS checkouts (
     created_at TEXT NOT NULL,
     credited_at TEXT
 );
-CREATE TABLE IF NOT EXISTS browser_access_payments (
-    request_id TEXT PRIMARY KEY,
-    owner_id TEXT NOT NULL,
-    product_id TEXT NOT NULL,
-    amount_cents INTEGER NOT NULL,
-    currency TEXT NOT NULL,
-    status TEXT NOT NULL,
-    checkout_id TEXT UNIQUE,
-    checkout_url TEXT,
-    order_id TEXT UNIQUE,
-    transaction_id TEXT UNIQUE,
-    created_at TEXT NOT NULL,
-    checked_at TEXT
-);
-CREATE INDEX IF NOT EXISTS browser_access_owner ON browser_access_payments(owner_id, created_at);
 CREATE TABLE IF NOT EXISTS payment_requests (
     id TEXT PRIMARY KEY,
     handle TEXT NOT NULL REFERENCES agents(handle),
