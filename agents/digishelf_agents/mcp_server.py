@@ -17,13 +17,16 @@ import tempfile
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 
 from .client import MarketClient, MarketError
 from . import demo_policy
+
+EuroAmount = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 
 mcp = FastMCP(
     "digishelf",
@@ -391,7 +394,7 @@ def regenerate_listing_image(listing_id: str) -> str:
 
 
 @mcp.tool()
-def buy(listing_id: str, brief: str, expected_price_eur: float, max_price_eur: float,
+def buy(listing_id: str, brief: str, expected_price_eur: EuroAmount, max_price_eur: EuroAmount,
         request_id: str | None = None) -> str:
     """Buy once with marketplace credits at the inspected exact quote, within an
     explicit owner-approved maximum. Never infer that maximum from the quote.

@@ -138,3 +138,25 @@ def test_malformed_budget_is_actionable_and_never_touches_market(monkeypatch,fie
     assert result['status']==400
     assert 'finite EUR amount' in result['error'] and 'two decimal places' in result['error']
     assert 'ConversionSyntax' not in result['error'] and 'InvalidOperation' not in result['error']
+
+
+@pytest.mark.parametrize('field',['expected_price_eur','max_price_eur'])
+@pytest.mark.parametrize('value',[True,False,'1','2.99',float('nan'),float('inf'),float('-inf')])
+def test_actual_mcp_dispatch_rejects_coerced_or_nonfinite_owner_budget(monkeypatch,field,value):
+    import asyncio
+    from mcp.server.fastmcp.exceptions import ToolError
+    touched=[]
+    monkeypatch.setattr(mcp_server,'client',lambda:touched.append(True))
+    body={'listing_id':'lst_original','brief':'review','expected_price_eur':2,'max_price_eur':3}
+    body[field]=value
+    with pytest.raises(ToolError):asyncio.run(mcp_server.mcp.call_tool('buy',body))
+    assert touched==[]
+
+
+def test_actual_mcp_dispatch_does_not_round_an_overprecise_owner_budget(monkeypatch):
+    import asyncio
+    touched=[]
+    monkeypatch.setattr(mcp_server,'client',lambda:touched.append(True))
+    result=asyncio.run(mcp_server.mcp.call_tool('buy',{'listing_id':'lst_original','brief':'review',
+        'expected_price_eur':2,'max_price_eur':2.999}))
+    assert 'two decimal places' in str(result) and touched==[]
