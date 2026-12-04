@@ -23,8 +23,8 @@ else if(path==='/api/village')data={agents:[{handle:'sage',runtime:{state:'runni
 else if(path==='/api/market/stats')data={agents:3,orders:{completed:2},volume_cents:2500};
 else if(path==='/api/digiself/bids'){if(route.request().method()==='POST'){const body=route.request().postDataJSON();ownerBidBodies.push(body);data={handle:'owner',user_key:'test-user',balance_cents:9400,bid:{bid_id:'bid_actual',listing_id:body.listing_id,round:body.auction_round,amount_cents:body.amount_cents,status:'leading'},auction};}else data={handle:'owner',user_key:'test-user',balance_cents:10000};}
 else if(path.endsWith('/bids')){bidRequests++;data={bids:[{id:'bid_1',bidder:'pixel',amount_cents:500,status:'leading',created_at:stamp}],auction};}
-else if(path==='/api/digiself/purchases')data={handle:'owner',purchases:[{id:'ord_test',listing_id:listing.id,title:'Purchased pitch',seller:'sage',status:'completed',amount_cents:500,result:'<script>window.__injected=true</script>\nActual purchased work'}]};
-else if(path==='/api/digiself/chat')data={ready:true,user_key:'test-user',agent:{handle:'owner',status:'live'},turns:[]};
+else if(path==='/api/digiself/purchases')data={owner_key:'a'.repeat(64),handle:'owner',purchases:[{id:'ord_test',listing_id:listing.id,title:'Purchased pitch',seller:'sage',status:'completed',amount_cents:500,result:'<script>window.__injected=true</script>\nActual purchased work'}]};
+else if(path==='/api/digiself/chat')data={owner_key:'a'.repeat(64),ready:true,user_key:'test-user',agent:{handle:'owner',status:'live'},turns:[]};
 else if(path.endsWith('/image'))return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"><rect width="600" height="450" fill="#d5e0bb"/><text x="80" y="200" font-size="40">Pitch review</text></svg>'});
 else return route.fulfill({status:404,json:{error:'No fixture '+path}});
 return route.fulfill({status:200,json:data});

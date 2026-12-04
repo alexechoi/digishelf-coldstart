@@ -13,6 +13,12 @@
   let identity = null, ready = false, busy = false, current = null, pollTimer, retryTimer, connecting = false;
   let pendingElement = null, generation = 0, submitting = false, polling = false, source = null, streamTimer, streamingArticle = null;
   let checkingReadiness = true, ownerAction = null;
+  let reportedOwner;
+  function reportOwner(user) {
+    if (!(user === null || (typeof user === 'string' && /^[a-f0-9]{64}$/.test(user)))) return;
+    if (reportedOwner === user) return; reportedOwner = user;
+    window.dispatchEvent(new CustomEvent('digishelf:owner', {detail:{owner_key:user}}));
+  }
   const entryKey = 'digishelf-chat-entry';
   const skeleton = () => {
     const node = document.createElement('div'); node.className = 'build-loading-skeleton'; node.setAttribute('aria-label', 'Agent working'); node.setAttribute('role', 'status');
@@ -94,6 +100,7 @@
   }
   function stopStream() { source?.close(); source = null; clearTimeout(streamTimer); }
   function signedOut(error) {
+    reportOwner(null);
     generation++; stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); current = null; identity = null; ready = false; busy = false; checkingReadiness = false; clearMessages(); welcome.hidden = false;
     ownerAction = {kind:'sign-in',href:error?.signIn || '/login?next=%2Fwillowbay%2Findex.html%23village'};
     try { Object.keys(sessionStorage).filter(name => name.startsWith(prefix)).forEach(name => sessionStorage.removeItem(name)); } catch { /* Optional. */ }
@@ -185,6 +192,7 @@
     try {
       const data = await request(api); if (version !== generation) return;
       if (typeof data.user_key !== 'string' || typeof data.ready !== 'boolean') throw new Error('Invalid agent response.');
+      reportOwner(data.owner_key);
       const next = data.agent ? {user:data.user_key, handle:data.agent.handle} : null;
       if (identity?.user !== next?.user || identity?.handle !== next?.handle) { generation++; stopStream(); clearTimeout(pollTimer); clearMessages(); current = null; }
       identity = next; ready = Boolean(data.ready);
@@ -237,6 +245,8 @@
     const version = generation;
     try {
       const data = await request(api); if (version !== generation) return;
+      if (typeof data.user_key !== 'string') throw new Error('Invalid agent response.');
+      reportOwner(data.owner_key);
       if (data.user_key !== identity?.user || data.agent?.handle !== identity?.handle) {
         generation++; stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); current = null; busy = false; ready = false; identity = null;
         clearMessages(); welcome.hidden = false; update(); void connect();

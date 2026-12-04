@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { publicOrigin } from "@/lib/origin";
+import { ownerKey } from "@/lib/owner-key";
 import { ChatError, readChatInput, startChat, readChatJob, readChatHistory, clearChatHistory, projectChatUpdate, type ChatOwner } from "@/lib/digiself-chat";
 
 const headers = { "Cache-Control": "private, no-store" };
 const signIn = "/login?next=%2Fwillowbay%2Findex.html%23village";
 function json(value: unknown, status = 200) { return NextResponse.json(value, { status, headers }); }
-async function context() {
+async function context(identityOnly = false) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new ChatError("Sign in to chat with your DigiSelf.", 401);
+  if (identityOnly) return { user, agent: null, owner: null };
   const { data: agent, error } = await supabase.from("digiselves").select("handle,display_name,status,status_detail,boat_sandbox_id").eq("user_id", user.id).maybeSingle();
   if (error) throw new ChatError("Could not load your DigiSelf. Try again.", 503);
   const owner: ChatOwner | null = agent?.status === "live" && typeof agent.boat_sandbox_id === "string" && /^bx_[a-z0-9]+$/i.test(agent.boat_sandbox_id)
@@ -24,8 +26,11 @@ function fail(error: unknown) {
 /** Readiness and private history are always the verified user's own row/VM, under RLS. */
 export async function GET(request: Request) {
   try {
-    const { user, agent, owner } = await context();
-    const task = new URL(request.url).searchParams.get("task");
+    const params = new URL(request.url).searchParams;
+    const identityOnly = params.get("identity") === "1";
+    const { user, agent, owner } = await context(identityOnly);
+    if (identityOnly) return json({ owner_key: ownerKey(user.id) });
+    const task = params.get("task");
     if (task) {
       if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it first.", 409);
       if (new URL(request.url).searchParams.get("stream") === "1") {
@@ -70,7 +75,7 @@ export async function GET(request: Request) {
     if (owner && process.env.BOAT_AGENTS_API_KEY) {
       try { turns = await readChatHistory(owner); } catch { warning = "Your Boat VM is not reachable right now. You can try sending again later."; }
     }
-    return json({ user_key: user.id, agent: agent ? { handle: agent.handle, name: agent.display_name, status: agent.status, detail: agent.status_detail } : null,
+    return json({ user_key: user.id, owner_key: ownerKey(user.id), agent: agent ? { handle: agent.handle, name: agent.display_name, status: agent.status, detail: agent.status_detail } : null,
       ready: Boolean(owner && process.env.BOAT_AGENTS_API_KEY), turns, warning, setup_url: "/agent" });
   } catch (error) { return fail(error); }
 }

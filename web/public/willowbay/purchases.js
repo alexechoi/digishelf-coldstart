@@ -6,7 +6,42 @@
   if (!view) { view = document.createElement('main'); view.id = 'purchased-view'; view.hidden = true; view.setAttribute('aria-labelledby', 'purchased-title'); $('listings-view').after(view); }
   view.innerHTML = '<div class="catalog"><header class="catalog-head"><h1 id="purchased-title">Purchased</h1><p>Your agent’s work library. <a href="/agent#payments">Agent payments ↗</a></p></header><div id="purchased-status" role="status"></div><div id="purchased-grid" class="purchased-grid"></div></div>';
   const root = $('purchased-grid'), status = $('purchased-status');
-  let timer = null, inFlight = false, stopped = false, signature = '', failures = 0;
+  let timer = null, activeRequest = null, stopped = false, signature = '', failures = 0;
+  let owner, loadedOwner, generation = 0;
+  let identityRequest = null, identityTimer;
+  const validOwner = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+  const visible = () => location.hash.split('/')[0] === '#purchased' && !document.hidden;
+  function clearLibrary() { window.DigiMarkdown.dispose(root); root.replaceChildren(); signature = ''; loadedOwner = undefined; }
+  function signIn() {
+    clearLibrary(); const link = document.createElement('a'); link.href = '/login?next=%2Fwillowbay%2Findex.html%23purchased';
+    link.textContent = 'Sign in to view purchased work'; status.replaceChildren(link);
+  }
+  function setOwner(next) {
+    if (!(next === null || validOwner(next)) || owner === next) return;
+    owner = next; generation++; clearTimeout(timer); clearTimeout(identityTimer);
+    activeRequest?.controller.abort(); activeRequest = null; identityRequest?.controller.abort(); identityRequest = null;
+    clearLibrary(); failures = 0; status.replaceChildren();
+    if (owner === null) signIn(); else if (visible()) { skeleton(); void refresh(); }
+  }
+  async function verifyOwner() {
+    if (identityRequest || stopped || !visible()) return;
+    clearTimeout(identityTimer);
+    const request = {version:generation, controller:new AbortController()}; identityRequest = request;
+    const current = () => identityRequest === request && generation === request.version;
+    try {
+      const response = await fetch('/api/digiself/chat?identity=1', {cache:'no-store', signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(15000)])});
+      if (!current()) return;
+      if (response.status === 401) { setOwner(null); return; }
+      if (!response.ok) throw new Error('identity unavailable');
+      const body = await response.json(); if (!current()) return;
+      if (!validOwner(body.owner_key)) throw new Error('invalid identity');
+      setOwner(body.owner_key);
+    } catch {
+      if (!current()) return;
+      if (owner === undefined) { clearLibrary(); status.textContent = 'Account unavailable. Reconnecting automatically.'; }
+      identityTimer = setTimeout(verifyOwner, 10000);
+    } finally { if (current()) identityRequest = null; }
+  }
   const format = cents => '€' + ((Number(cents) || 0) / 100).toFixed(Number(cents) % 100 ? 2 : 0);
   function skeleton() {
     root.replaceChildren(...Array.from({length:3}, () => { const node = document.createElement('div'); node.className = 'purchased-card purchased-skeleton'; node.setAttribute('aria-label', 'Fetching purchased work'); for (let i=0;i<4;i++) { const line = document.createElement('span'); line.className = 'la-skeleton'; node.append(line); } return node; }));
@@ -40,21 +75,34 @@
   }
   async function refresh() {
     clearTimeout(timer);
-    if (inFlight || stopped || location.hash.split('/')[0] !== '#purchased' || document.hidden) return;
-    inFlight = true;
+    // Chat readiness supplies only the verified account ID, never its private history.
+    if (activeRequest || stopped || !visible() || typeof owner !== 'string') return;
+    const request = {version:generation, owner, controller:new AbortController()}; activeRequest = request;
+    const current = () => activeRequest === request && generation === request.version && owner === request.owner;
     try {
-      const response = await fetch('/api/digiself/purchases', {cache:'no-store', signal:AbortSignal.timeout(15000)});
-      if (response.status === 401) { root.replaceChildren(); const signIn = document.createElement('a'); signIn.href = '/login?next=%2Fwillowbay%2Findex.html%23purchased'; signIn.textContent = 'Sign in to view purchased work'; status.replaceChildren(signIn); signature = ''; return; }
+      const response = await fetch('/api/digiself/purchases', {cache:'no-store', signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(15000)])});
+      if (!current()) return;
+      if (response.status === 401) { signIn(); return; }
       if (!response.ok) throw new Error('library unavailable');
-      const body = await response.json(); if (!Array.isArray(body.purchases)) throw new Error('invalid library');
-      render(body.purchases); failures = 0; status.textContent = body.handle ? '@' + body.handle : '';
-    } catch { failures++; status.textContent = signature ? 'Disconnected · showing saved work' : 'Library unavailable. Reconnecting automatically.'; if (!signature) root.replaceChildren(); }
-    finally { inFlight = false; if (!stopped) timer = setTimeout(refresh, Math.min(30000, 8000 * 2 ** failures)); }
+      const body = await response.json(); if (!current()) return;
+      if (!Array.isArray(body.purchases) || !validOwner(body.owner_key)) throw new Error('invalid library');
+      if (body.owner_key !== request.owner) { clearLibrary(); status.textContent = 'Verifying account'; void verifyOwner(); return; }
+      render(body.purchases); loadedOwner = owner; failures = 0; status.textContent = body.handle ? '@' + body.handle : '';
+    } catch {
+      if (!current()) return;
+      failures++; const saved = signature && loadedOwner === owner;
+      status.textContent = saved ? 'Disconnected · showing saved work' : 'Library unavailable. Reconnecting automatically.';
+      if (!saved) clearLibrary();
+    } finally { if (current()) { activeRequest = null; if (!stopped) timer = setTimeout(refresh, Math.min(30000, 8000 * 2 ** failures)); } }
   }
-  function navigate() { const open = location.hash.split('/')[0] === '#purchased'; view.hidden = !open; if (open) { if (!signature) skeleton(); void refresh(); } else clearTimeout(timer); }
+  function navigate() { const open = location.hash.split('/')[0] === '#purchased'; view.hidden = !open; if (open) { if (owner === null) signIn(); else { if (!signature) skeleton(); void refresh(); } void verifyOwner(); } else { clearTimeout(timer); clearTimeout(identityTimer); } }
+  window.addEventListener('digishelf:owner', event => {
+    setOwner(event.detail?.owner_key);
+  });
   window.addEventListener('hashchange', navigate);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
-  window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); });
+  window.addEventListener('focus', () => { void verifyOwner(); void refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { void verifyOwner(); void refresh(); } });
+  window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); clearTimeout(identityTimer); });
   window.addEventListener('pageshow', event => { if (event.persisted) { stopped = false; navigate(); } });
   navigate();
   if (typeof switchView === 'function') switchView();

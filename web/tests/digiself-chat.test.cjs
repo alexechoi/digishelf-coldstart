@@ -15,6 +15,8 @@ const context = vm.createContext({ module: moduleBox, exports: moduleBox.exports
 const file = path.join(__dirname,'../src/lib/digiself-chat.ts');
 vm.runInContext(ts.transpileModule(fs.readFileSync(file,'utf8'), { compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 } }).outputText, context);
 const chat = moduleBox.exports;
+const ownerKeys = {exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/lib/owner-key.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:ownerKeys,exports:ownerKeys.exports,require});
 const owner = { userId:'user-a', sandboxId:'bx_owner', handle:'owner' };
 
 test('input is bounded and cannot select another sandbox, command, system prompt or history', () => {
@@ -88,6 +90,7 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
       if(name==='next/server')return {NextResponse:{json:(body,opts)=>new Response(JSON.stringify(body),{...opts,headers:{'content-type':'application/json',...opts?.headers}})}};
       if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}})},from(table){assert.equal(table,'digiselves');return query;}})};
       if(name==='@/lib/origin')return {publicOrigin:()=> 'https://digishelf.test'};
+      if(name==='@/lib/owner-key')return ownerKeys.exports;
       if(name==='@/lib/digiself-chat')return chat;
       throw Error(name);
     },
@@ -103,6 +106,11 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   assert.equal((await post({message:'hello'},'https://evil.test')).status,403);
   assert.equal((await post({message:'hello'})).status,401);
   user={id:'own-user'};agent={handle:'own-agent',display_name:'Own',status:'draft',boat_sandbox_id:null};
+  eqValue=null;
+  const identity=await route.GET(new Request('https://digishelf.test/api/digiself/chat?identity=1'));
+  const privateKey=await identity.json(); assert.equal(privateKey.owner_key,ownerKeys.exports.ownerKey(user.id));
+  assert.match(privateKey.owner_key,/^[a-f0-9]{64}$/);assert.doesNotMatch(JSON.stringify(privateKey),/own-user/);
+  assert.equal(eqValue,null,'identity-only readiness does not read an agent row or private chat history');
   const ready=await route.GET(new Request('https://digishelf.test/api/digiself/chat'));
   assert.equal(eqValue,'own-user');assert.equal((await ready.json()).ready,false);
   assert.equal((await post({message:'hello'})).status,409);
