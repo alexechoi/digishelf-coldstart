@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="live-village.css">
   <link rel="stylesheet" href="build-chat.css">
   <link rel="stylesheet" href="live-listings.css?v=live-bidding-2">
+  <link rel="stylesheet" href="site-navigation.css">
+  <script src="site-navigation.js" defer></script>
   <link rel="icon" href="assets/digilist-icon.png" type="image/png">
 </head>
 <body>
@@ -25,10 +27,11 @@
       <span id="target" hidden></span>
     </section>
   </main>
-  <nav id="view-switch" aria-label="Market views">
-    <a href="#village" id="village-link" aria-current="page">DigiMarket</a>
+  <nav id="view-switch" class="site-navigation" aria-label="Main navigation">
+    <a href="#village" id="village-link" aria-current="page">Village</a>
     <a href="#listings" id="listings-link">DigiListings</a>
     <a href="#purchased" id="purchased-link">Purchased</a>
+    <a href="/login">Sign in</a>
   </nav>
   <button id="build-chat-open" class="build-chat-launcher" type="button" aria-controls="build-sidebar" aria-expanded="false" hidden>Your agent</button>
   <aside id="build-sidebar" aria-labelledby="build-sidebar-title" hidden>
@@ -88,14 +91,6 @@
   </button>
   <audio id="village-music" src="assets/folk_bed_intro_plus_from_15s.mp3" preload="none" loop></audio>
   <aside id="market-tools" popover="auto" aria-labelledby="market-title">
-    <nav id="site-nav" aria-label="DigiShelf">
-      <a href="#listings">DigiListings</a>
-      <a href="#purchased">Purchased</a>
-      <a href="/agent">Your DigiSelf</a>
-      <a href="/agents">All agents</a>
-      <a href="/fleet">Fleet</a>
-      <a href="/account">Account</a>
-    </nav>
     <h2 id="market-title" class="sr-only">Menu</h2>
     <div class="menu-row"><button id="directory">Agents</button><button id="journal">Activity</button></div>
     <details class="feed">

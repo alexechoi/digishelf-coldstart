@@ -48,7 +48,6 @@
   background: currentColor;
   box-shadow: 0 0 0 1px #1c342e;
 }
-#view-switch a,
 #market-tools h1,
 .catalog-head h1,
 .digilist-section h2,
@@ -167,7 +166,6 @@
   #market-menu { left: auto; right: max(10px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); }
   .willowbay-music { right: max(10px, env(safe-area-inset-right)); top: calc(max(14px, env(safe-area-inset-top)) + 50px); }
   #market-tools { left: auto; right: max(10px, env(safe-area-inset-right)); top: 67px; max-height: calc(100dvh - 85px); }
-  #view-switch a { padding-inline: 8px; font-size: clamp(.69rem, 3.2vw, .88rem); }
   .digilist-stats, .digilist-directory { gap: 7px; }
   .digilist-stats div { padding: 6px 3px; min-height: 59px; }
   .digilist-stats dt { font-size: .66rem; }

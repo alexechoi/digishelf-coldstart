@@ -41,12 +41,13 @@ body[data-build-chat-open="true"] { --build-sidebar-offset: var(--build-sidebar-
 }
 .player .label { background: #663d2c; }
 #view-switch {
-  left: calc(50% + var(--build-sidebar-offset) / 2);
-  background: #fffaf3f5;
-  border-color: #b4866f;
-  box-shadow: 0 2px 6px #4023161f;
+  --nav-left: max(196px, calc(var(--build-sidebar-offset) + 10px));
+  left: var(--nav-left);
+  right: 118px;
+  width: max-content;
+  max-width: calc(100% - var(--nav-left) - 118px);
+  margin-inline: auto;
 }
-#view-switch a[aria-current] { background: var(--build-terracotta); color: #fffaf1; }
 .digilist-brand { z-index: 6; border-color: #f0dfc6; box-shadow: 0 2px 6px #432b1830; }
 #market-menu {
   z-index: 6;
@@ -337,8 +338,6 @@ dialog::backdrop { background: #3e271e67; }
 .build-chat-status .build-loading-skeleton { border: 0; margin: 0; padding: 4px; grid-template-columns: 1fr; }
 .build-chat-status .build-loading-skeleton span:first-child { grid-row: auto; height: 7px; }
 .build-chat-status .build-loading-skeleton span:nth-child(n+3) { display: none; }
-#view-switch { max-width: calc(100vw - 120px); white-space: nowrap; }
-#view-switch a { min-height: 44px; display: inline-flex; align-items: center; padding-inline: 14px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 760px) {
   #build-sidebar { height: min(76dvh, 640px); z-index: 20; }
@@ -346,8 +345,7 @@ dialog::backdrop { background: #3e271e67; }
   #build-sidebar .build-scroll { min-height: 80px; }
   #build-sidebar .build-sidebar-header { padding-top: 8px; }
   #build-form { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-  #view-switch { left: 50%; top: max(82px, calc(env(safe-area-inset-top) + 70px)); max-width: calc(100vw - 24px); }
-  #view-switch a { padding-inline: 15px; font-size: 13px; }
+  #view-switch { left: 12px; right: 12px; top: max(82px, calc(env(safe-area-inset-top) + 70px)); max-width: calc(100vw - 24px); }
   #listings-view, #purchased-view { padding-top: 130px; }
   .digilist-brand { width: 48px; height: 48px; }
   .digilist-brand img { width: 48px; height: 48px; }

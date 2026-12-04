@@ -41,72 +41,6 @@
   box-shadow: 0 2px 6px #432b1830;
 }
 
-/* The pill, like Willowbay's DigiMarket / DigiListings switch. */
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  padding: 4px;
-  border: 1px solid #b4866f;
-  border-radius: 26px;
-  background: #fffaf3f5;
-  box-shadow: 0 2px 6px #4023161f;
-}
-
-.link {
-  height: 36px;
-  padding: 0 16px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 22px;
-  color: #322219;
-  font-family: var(--digilist-display), "Iowan Old Style", Georgia, serif;
-  font-size: 0.95rem;
-  font-weight: 400;
-  white-space: nowrap;
-  text-decoration: none;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.link:hover {
-  background: #eed9c5;
-}
-
-.active,
-.active:hover {
-  background: #a14327;
-  color: #fffaf1;
-}
-
-.account {
-  max-width: 15rem;
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: #685144;
-}
-
-.cta {
-  height: 36px;
-  padding: 0 18px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 22px;
-  background: #a14327;
-  color: #fffaf1;
-  font-family: var(--digilist-display), "Iowan Old Style", Georgia, serif;
-  font-size: 0.95rem;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-.cta:hover {
-  background: #80331e;
-}
-
-.link:focus-visible,
-.cta:focus-visible,
 .brand:focus-visible {
   outline: 3px solid #ad6d23;
   outline-offset: 3px;
@@ -126,37 +60,7 @@
 @keyframes header-shimmer { to { background-position: -220% 0; } }
 @media (prefers-reduced-motion: reduce) { .pending { animation:none; } }
 
-.ellipsis {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media (max-width: 760px) {
-  .account {
-    display: none;
-  }
-}
-
-@media (max-width: 560px) {
-  .header {
-    gap: 8px;
-    padding-inline: 10px;
-  }
-
-  .brand {
-    font-size: 0;
-  }
-
-  .nav {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .link,
-  .cta {
-    padding: 0 11px;
-    font-size: 0.82rem;
-  }
+  .header { gap: 8px; padding-inline: 10px; }
+  .brand { font-size: 0; gap: 0; }
 }

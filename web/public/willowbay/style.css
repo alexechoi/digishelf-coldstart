@@ -114,10 +114,6 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
 
 /* Hamburger menu: plain site links, then the few village tools worth keeping.
    The canned demo controls are hidden, not removed, so the village scripts still find them. */
-#site-nav { display: grid; margin: -6px -6px 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-#site-nav a { padding: 9px 10px; border-radius: 9px; color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 600; }
-#site-nav a[hidden] { display: none; }
-#site-nav a:hover, #site-nav a:focus-visible { background: #f1e7d8; outline: none; }
 #market-tools #market-title { margin: 4px 4px 0; font: 600 12px/1.2 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 #market-tools .wallet, #market-tools #hire-account, #market-tools > details:not(.feed), #market-tools .menu-row.playback { display: none; }
 #market-tools .menu-row { margin-top: 8px; }

@@ -1,7 +1,5 @@
-#view-switch{position:fixed;z-index:3;top:max(15px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;padding:4px;border:1px solid #9fa997;border-radius:26px;background:#fffcf1f5;box-shadow:0 2px 6px #263b321f}
-#view-switch a{display:block;color:var(--ink);text-decoration:none;font-weight:650;font-size:15px;line-height:1.2;padding:9px 19px;border-radius:22px}
-#view-switch a[aria-current]{background:var(--green);color:#fff8e4}
-#view-switch a:focus-visible,.listing-open:focus-visible{outline:3px solid #ad6d23;outline-offset:3px}
+#view-switch{position:fixed;z-index:3;top:max(15px,env(safe-area-inset-top))}
+.listing-open:focus-visible{outline:3px solid #ad6d23;outline-offset:3px}
 #market-menu{z-index:3}
 #listings-view{position:fixed;inset:0;z-index:2;overflow:auto;overscroll-behavior:contain;background:#f8f4e7;color:var(--ink)}
 .catalog{width:min(1360px,100%);margin:auto;padding:82px clamp(18px,4.2vw,68px) 48px}

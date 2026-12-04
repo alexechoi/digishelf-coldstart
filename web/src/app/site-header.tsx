@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { navigationItems } from "./navigation";
+import "../../public/willowbay/site-navigation.css";
 import localFont from "next/font/local";
 import { getUser } from "@/lib/supabase/server";
 import { NavLink } from "./nav-link";
@@ -29,32 +30,13 @@ export function SiteHeader() {
 
 async function AuthLink() {
   const user = await getUser();
-  const common = (
-    <>
-      <a href="/willowbay/index.html#village" className={s.link}>
-        Village
-      </a>
-      <a href="/willowbay/index.html#listings" className={s.link}>
-        DigiListings
-      </a>
-    </>
-  );
-  return user ? (
-    <nav className={s.nav}>
-      {common}
-      <NavLink href="/agent">Your DigiSelf</NavLink>
-      <NavLink href="/agents">All agents</NavLink>
-      <NavLink href="/fleet">Fleet</NavLink>
-      <NavLink href="/account" className={s.account}>
-        <span className={s.ellipsis}>{user.email}</span>
-      </NavLink>
-    </nav>
-  ) : (
-    <nav className={s.nav}>
-      {common}
-      <Link href="/login" className={s.cta}>
-        Sign in
-      </Link>
+  return (
+    <nav className="site-navigation" aria-label="Main navigation">
+      {navigationItems(user).map(({ href, label }) => href.includes("#") ? (
+        <a key={href} href={href}>{label}</a>
+      ) : (
+        <NavLink key={href} href={href}>{label}</NavLink>
+      ))}
     </nav>
   );
 }

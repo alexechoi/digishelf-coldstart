@@ -1,0 +1,37 @@
+.site-navigation {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+  border: 1px solid #b4866f;
+  border-radius: 26px;
+  background: #fffaf3f5;
+  box-shadow: 0 2px 6px #4023161f;
+}
+.site-navigation a {
+  display: block;
+  flex: none;
+  padding: 0 16px;
+  border-radius: 22px;
+  color: #322219;
+  font: 400 15px/36px var(--digilist-display), Georgia, serif;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.site-navigation a[href="/account"] {
+  max-width: 15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 14px/36px system-ui, sans-serif;
+  color: #685144;
+}
+.site-navigation a:hover { background: #eed9c5; }
+.site-navigation a[aria-current="page"] { color: #fffaf1; background: #a14327; }
+.site-navigation a:focus-visible { outline: 2px solid #ad6d23; outline-offset: -2px; }
+@media (max-width: 760px) {
+  .site-navigation a { padding-inline: 11px; font-size: 13px; }
+}
