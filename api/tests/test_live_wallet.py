@@ -53,8 +53,9 @@ def test_live_payment_is_owner_bound_and_funds_only_live_orders(client, monkeypa
             assert request.headers["x-api-key"] == "creem_fake_live"
             assert request.url.host == "api.creem.io"
             if request.url.path == "/v1/products":
-                assert request.method == "GET" and request.url.params["product_id"] == "prod_live25"
-                return httpx.Response(200, json=self.products[0])
+                assert request.method == "GET"
+                product = next(item for item in self.products if item["id"] == request.url.params["product_id"])
+                return httpx.Response(200, json=product)
             request.headers["x-api-key"] = "creem_test_fake"
             return super().__call__(request)
 
@@ -117,3 +118,18 @@ def test_live_payment_is_owner_bound_and_funds_only_live_orders(client, monkeypa
     live.transaction_override.update(status="refunded", refunded_amount=2500)
     assert client.get(url).json()["status"] == "refunded"
     assert client.get(url).json()["balance_cents"] == -live_listing["price_cents"]
+
+    wallet_path = "/account/wallet"
+    assert client.get(wallet_path).json()["topup_amounts_cents"] == [100, 200, 500, 1000]
+    larger_products = {str(amount): f"prod_live{amount // 100}" for amount in (1000, 1500, 2000)}
+    for amount, product_id in larger_products.items():
+        live.products.append({**live.products[0], "id": product_id, "price": int(amount)})
+    monkeypatch.setenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", json.dumps({**json.loads(products), **larger_products}))
+    assert client.get(wallet_path).json()["topup_amounts_cents"] == [100, 200, 500, 1000, 1500, 2000]
+    live.status = "pending"
+    for amount, product_id in larger_products.items():
+        response = client.post(f"{wallet_path}/topups", json={"amount_cents": int(amount), "request_id": f"wallet-{amount}"})
+        assert response.status_code == 201, response.text
+        approval = response.json()
+        assert (approval["amount_cents"], approval["currency"], approval["mode"]) == (int(amount), "EUR", "live")
+        assert live.checkouts[approval["checkout_id"]]["product_id"] == product_id

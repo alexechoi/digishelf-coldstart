@@ -45,15 +45,17 @@ def account_wallet(response: Response, owner: Annotated[str, Depends(current_own
                    db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
     response.headers['Cache-Control'] = 'private, no-store'
     wallet = wallets.owner_wallet(db, owner)
-    return {**wallet, 'topups_available': creem.topups_available(wallet['wallet_mode'])}
+    mode = wallet['wallet_mode']
+    return {**wallet, 'topups_available': creem.topups_available(mode),
+            'topup_amounts_cents': creem.wallet_topup_amounts(mode)}
 
 
 @router.post('/account/wallet/topups', status_code=201, tags=['account'])
 def create_wallet_topup(body: WalletTopupIn, response: Response, owner: Annotated[str, Depends(current_owner)],
                         db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
     response.headers['Cache-Control'] = 'private, no-store'
-    if body.amount_cents not in (100, 200, 500):
-        raise HTTPException(400, 'Choose €1, €2, or €5')
+    if body.amount_cents not in creem.WALLET_TOPUP_AMOUNTS:
+        raise HTTPException(400, 'Choose a supported top-up amount')
     wallet = wallets.owner_wallet(db, owner, create=True)
     return _create_topup(db, owner, wallet['handle'], wallet['wallet_mode'], body, '/wallet')
 

@@ -30,7 +30,9 @@ UNIT_CENTS = 100
 MAX_PENDING = 5
 BASE_URL = "https://test-api.creem.io/v1"
 LIVE_BASE_URL = "https://api.creem.io/v1"
-LIVE_AMOUNTS = (100, 200, 500, 1000, 2500)
+WALLET_TOPUP_AMOUNTS = (100, 200, 500, 1000, 1500, 2000)
+REQUIRED_LIVE_AMOUNTS = (100, 200, 500, 1000, 2500)
+LIVE_AMOUNTS = frozenset(REQUIRED_LIVE_AMOUNTS + WALLET_TOPUP_AMOUNTS)
 REVERSED_STATUSES = {"refunded", "partialRefund", "partially_refunded", "chargedBack", "chargeback"}
 
 
@@ -239,7 +241,9 @@ def _live_products() -> dict[str, str]:
         products = json.loads(os.getenv("CREEM_LIVE_TOPUP_PRODUCT_IDS") or "{}")
     except ValueError:
         return {}
-    if not isinstance(products, dict) or set(products) != {str(amount) for amount in LIVE_AMOUNTS}:
+    if not isinstance(products, dict):
+        return {}
+    if not {str(amount) for amount in REQUIRED_LIVE_AMOUNTS} <= products.keys() <= {str(amount) for amount in LIVE_AMOUNTS}:
         return {}
     if not all(isinstance(value, str) and re.fullmatch(r"prod_[A-Za-z0-9]+", value) for value in products.values()):
         return {}
@@ -248,6 +252,13 @@ def _live_products() -> dict[str, str]:
 
 def topups_available(mode: str) -> bool:
     return enabled(mode) and (mode != wallets.LIVE or bool(_live_products()))
+
+
+def wallet_topup_amounts(mode: str) -> tuple[int, ...]:
+    if mode == wallets.TEST:
+        return WALLET_TOPUP_AMOUNTS
+    products = _live_products()
+    return tuple(amount for amount in WALLET_TOPUP_AMOUNTS if str(amount) in products)
 
 
 def _live_product(api: Creem, amount_cents: int) -> str:

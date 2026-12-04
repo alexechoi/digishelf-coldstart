@@ -22,6 +22,7 @@ export type AccountWallet = {
   wallet_mode: "test" | "live";
   balance_cents: number;
   topups_available: boolean;
+  topup_amounts_cents?: number[];
 };
 
 /** Public creation is an approval link, never a payment receipt. */
