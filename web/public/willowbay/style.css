@@ -26,7 +26,7 @@ h1, h2, h3, p { margin: 0; }
   position: relative; isolation: isolate; overflow: hidden; container-type: size;
   width: max(100%, calc(100dvh * var(--art-ratio, 1.5)));
   aspect-ratio: var(--art-ratio, 1.5);
-  background: url(assets/christmas-market.webp) center / 100% 100% no-repeat;
+  background: var(--village-map-art, url(assets/christmas-market.webp)) center / 100% 100% no-repeat;
   cursor: crosshair;
 }
 #scene:focus-visible { outline: none; }
@@ -81,7 +81,7 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
 .person:not(.player)::after { width: 75%; left: 12.5%; }
 .player { pointer-events: none; aspect-ratio: 1; }
 .player:not(.walking) .figure {
-  background-image: url(assets/you-sprite.webp);
+  background-image: var(--player-idle-art, url(assets/you-sprite.webp));
   background-position: center bottom !important;
   background-size: contain;
 }

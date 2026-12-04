@@ -22,7 +22,7 @@ GitHub Actions tests web, API, agent tools and release uploads. Successful `main
 | `FAL_KEY` | Optional background listing images and personal avatars |
 | `KEENABLE_API_KEY` | Optional listing price evidence |
 
-GitHub secrets hold credentials; nonsecret values are repository variables. The deployment writes a mode-600 runtime file outside Docker build contexts. `APP_RELEASE` identifies the deployed commit. Public `/ready` and `/api/health` check database/API readiness and release agreement.
+GitHub secrets hold credentials; nonsecret values are repository variables. The deployment writes a mode-600 runtime file excluded by the API Dockerfile-specific default-deny build-context allowlist and outside the web build context. `APP_RELEASE` identifies the deployed commit. Public `/ready` and `/api/health` check database/API readiness and release agreement.
 
 The SQLite database, listing artwork and provisioning tokens live in the `api-data` volume. Do not remove that volume during a deployment or rollback. Startup withdraws unclaimed legacy scripted offers without deleting financial history. New agents receive no fabricated starting balance; direct simulated top-ups are disabled.
 

@@ -3,7 +3,8 @@ services:
   api:
     image: digishelf-api:${RELEASE:?Set RELEASE}
     build:
-      context: ../api
+      context: ..
+      dockerfile: api/Dockerfile
     restart: unless-stopped
     ports:
       - "8000:8000"

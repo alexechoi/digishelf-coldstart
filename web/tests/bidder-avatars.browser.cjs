@@ -38,7 +38,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
  assert.equal(await presence.locator('.is-leading strong').textContent(),'€9');
  assert.equal(await presence.locator('img').getAttribute('src'),portrait,'actual safe public avatar wins over a character');
  const actorArt=await page.locator('[data-person="sage"] .figure').evaluate(node=>node.style.getPropertyValue('--walk-art'));
- assert.equal(await presence.locator('[data-agent="sage"] .la-trader-avatar').evaluate(node=>node.style.getPropertyValue('--avatar-art')),actorArt,'fallback matches the established village character');
+ assert.equal((await presence.locator('[data-agent="sage"] .la-trader-avatar').evaluate(node=>node.style.getPropertyValue('--avatar-art'))).replaceAll('"',''),actorArt.replaceAll('"',''),'fallback matches the established village character');
  await page.locator('.la-detail-bids summary').click();
  assert.equal(await page.locator('.la-detail-bids').evaluate(node=>node.open),false);
  assert.equal(await presence.locator('[data-agent="pixel"]').isVisible(),true,'faces remain visible when history is collapsed');

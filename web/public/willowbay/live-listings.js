@@ -26,16 +26,28 @@
   function character(handle) {
     // Match the character already walking the village when Boat has mapped this agent.
     const actor = typeof actors === 'object' ? actors[handle] : null;
-    const skin = actor?.figure?.style.getPropertyValue('--walk-art').match(/assets\/([a-z0-9-]+)-walk\.webp/)?.[1];
+    const skin = actor?.skin || actor?.figure?.style.getPropertyValue('--walk-art').match(/(?:assets\/|village-art\/[a-f0-9]{64}\/)([a-z0-9-]+)-walk\.webp/)?.[1];
     if (designs.includes(skin)) return skin;
     let hash = 0; for (const letter of String(handle)) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
     return designs[hash % designs.length];
   }
   function avatar(handle) {
-    const url = safeUrl(agents.get(handle)?.avatar_url);
-    return '<span class="la-trader-avatar la-character-avatar" aria-hidden="true" style="--avatar-art:url(assets/' + character(handle) + '-walk.webp)">' +
+    const url = safeUrl(agents.get(handle)?.avatar_url), name = character(handle) + '-walk.webp';
+    // The shared probe owns remote attempts and fallbacks. Direct CSS here
+    // would bypass it for bidders who have no mapped village actor.
+    const initial = window.DigiVillageArt?.background ? 'none' : 'url(assets/' + name + ')';
+    return '<span class="la-trader-avatar la-character-avatar" data-avatar-art="' + esc(name) + '" aria-hidden="true" style="--avatar-art:' + initial + '">' +
       (url && !failedAvatars.has(url) ? '<img class="la-agent-photo" src="' + esc(url) + '" alt="" decoding="async" referrerpolicy="no-referrer">' : '') + '</span>';
   }
+  const boundAvatars = new WeakSet();
+  new MutationObserver(() => {
+    if (!window.DigiVillageArt?.background) return;
+    for (const node of $('content').querySelectorAll('[data-avatar-art]')) {
+      if (boundAvatars.has(node)) continue;
+      boundAvatars.add(node);
+      DigiVillageArt.background(node, '--avatar-art', node.dataset.avatarArt);
+    }
+  }).observe($('content'), {childList:true, subtree:true});
   function currentBids(item) {
     const data = bidsCache.get(item.id);
     return data?.auction?.round === item.auction?.round ? data : null;

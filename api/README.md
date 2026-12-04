@@ -257,3 +257,20 @@ Public `POST /topups`, including identical request replays, returns only the
 approval link/reference, approved amount, currency, provider and mode. It never
 returns paid/refund lifecycle state or transaction/order receipts. Verified owners
 and authenticated agents use the private payment status routes for those details.
+
+
+Village artwork is a fixed 20-file public pack served at
+`/village-art/{sha256}/{basename}`. Exact bytes receive immutable caching, a
+content ETag and `nosniff`; unknown names/hashes and private paths return uncached
+404s. The API image now builds from the repository root with
+`docker build -f api/Dockerfile .`. Its Dockerfile-specific default-deny ignore
+file admits only API Python/dependency files and those public WebP assets;
+`deploy/runtime.env`, `.env` files, Git/coord state and other private files stay
+outside the build context.
+
+The web prebuild emits a public-only asset/hash manifest using
+`NEXT_PUBLIC_API_URL`, loaded before CSS/player creation. It reuses the same map
+for village and listing headers, preserves the existing artwork and decodes
+thinking poses before displaying them. Missing API configuration uses local
+bundled files; failed/old immutable URLs fall back once (bounded at 8 seconds),
+without proxy state, paid generation or data-volume caches.
