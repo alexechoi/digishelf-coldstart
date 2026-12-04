@@ -26,6 +26,7 @@ from typing import Any
 
 import httpx
 
+from ..wallets import provisioning_signature
 from ..agent_registration import payload_hash, proof_bytes, registration_token
 from .avatar import AvatarError, Redraw, fal_redraw
 from .boat import Boat, BoatError
@@ -211,7 +212,12 @@ class Worker:
         })
         payload, proof = intent["payload"], intent["proof"]
         # Canonical route only: an older server must fail before creating an identity.
-        resp = self.market.post("/agents/register", json=payload | {"registration_proof": proof})
+        registration = payload | {"registration_proof": proof}
+        if os.getenv("CREEM_LIVE_FROM"):
+            signature = provisioning_signature(payload_hash(payload), proof)
+            resp = self.market.post("/agents/register", json=registration, headers={"X-DigiShelf-Provisioner": signature})
+        else:
+            resp = self.market.post("/agents/register", json=registration)
         if resp.status_code == 409:
             raise Failed("This market handle is already taken or its registration changed. Contact support before relaunching.")
         if resp.status_code not in (200, 201):

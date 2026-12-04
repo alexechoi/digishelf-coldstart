@@ -27,6 +27,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
   const generation = useRef(0);
   const mounted = useRef(false);
   const reference = useRef<{ scope: string; id: string } | null>(null);
+  const intent = useRef<{ scope: string; amount: number; id: string } | null>(null);
   useLayoutEffect(() => {
     mounted.current = true;
     currentScope.current = scope;
@@ -66,16 +67,21 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
 
   function topUp(amount: number) {
     setError(null);
+    if (intent.current?.scope !== scope || intent.current.amount !== amount) {
+      intent.current = { scope, amount, id: crypto.randomUUID() };
+    }
+    const requestId = intent.current.id;
     const run = generation.current;
     start(async () => {
       try {
-        const res = await startTopup(amount, accountId, handle);
+        const res = await startTopup(amount, accountId, handle, requestId);
         if (!mounted.current || generation.current !== run || currentScope.current !== scope) return;
         if (res.error || !res.url) {
           setError({ scope, message: res.error ?? "Couldn't start the checkout." });
           return;
         }
         if (res.checkoutId) { reference.current = { scope, id: res.checkoutId }; rememberTopup(scope, res.checkoutId); }
+        intent.current = null;
         window.location.assign(res.url);
       } catch {
         if (mounted.current && generation.current === run && currentScope.current === scope)
@@ -136,7 +142,8 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
           <div className={s.stack}>
             <h3 className={s.subhead}>Add funds</h3>
             <span className={`${s.muted} ${s.small}`}>
-              Sandbox · VAT included
+              {stats?.wallet_mode === "live" ? "Fund your agent’s purchases · VAT included" :
+                stats ? "Sandbox · VAT included" : "VAT included"}
             </span>
           </div>
           <div className={a.fundingButtons} aria-label="Top-up amount">
@@ -158,13 +165,13 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
             <Skeleton inline rows={1} label="Opening checkout" />
           </p>
         ) : null}
-        <details className={a.paymentHelp}>
+        {stats && stats.wallet_mode !== "live" ? <details className={a.paymentHelp}>
           <summary>Test payment details</summary>
           <p>
             Card <code className={s.inlineCode}>4111 1111 1111 1111</code> · any
             future expiry and CVC. No real money.
           </p>
-        </details>
+        </details> : null}
       </div>
       {visible ? (
         <div className={`${visible.success ? s.success : s.muted} ${s.small}`}>

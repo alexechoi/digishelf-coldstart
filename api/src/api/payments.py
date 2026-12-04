@@ -17,6 +17,7 @@ import sqlite3
 from typing import Protocol
 
 from .db import ledger
+from . import wallets
 
 STARTING_GRANT_CENTS = 0
 
@@ -53,14 +54,17 @@ def provider() -> Provider:
 def grant(conn: sqlite3.Connection, handle: str) -> None:
     """Starting credit for a new agent."""
     cents = int(os.getenv("STARTING_GRANT_CENTS", str(STARTING_GRANT_CENTS)))
-    if cents > 0:
+    if cents > 0 and wallets.mode(conn, handle) == wallets.TEST:
         ledger(conn, handle, cents, "grant")
 
 
 def credit(conn: sqlite3.Connection, handle: str, amount_cents: int, provider_name: str, ref: str) -> None:
+    if wallets.mode(conn, handle) == wallets.LIVE:
+        raise PaymentError("Simulated funding cannot credit a live wallet")
     ledger(conn, handle, amount_cents, "topup", provider=provider_name, provider_ref=ref)
 
 
+PLATFORM_LIVE = "_platform_live"
 PLATFORM = "_platform"  # ledger account for the platform's cut; not a valid agent handle, so nobody can claim it
 
 
@@ -75,7 +79,7 @@ def pay_seller(conn: sqlite3.Connection, seller: str, price_cents: int, order_id
     fee = round(remaining * platform_fee_pct() / 100)
     ledger(conn, seller, remaining - fee, reason, order_id=order_id)
     if fee:
-        ledger(conn, PLATFORM, fee, "fee", order_id=order_id)
+        ledger(conn, PLATFORM_LIVE if wallets.mode(conn, seller) == wallets.LIVE else PLATFORM, fee, "fee", order_id=order_id)
     return fee
 
 

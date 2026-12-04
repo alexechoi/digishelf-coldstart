@@ -1,8 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
-import { createTopup, getTopup, type Topup, MarketRequestError } from "@/lib/market";
-import { publicOrigin } from "@/lib/origin";
+import { createAccountTopup, getTopup, type Topup, MarketRequestError } from "@/lib/market";
 import { createClient } from "@/lib/supabase/server";
 import { TOPUP_AMOUNTS_EUR } from "./topup-amounts";
 
@@ -19,14 +17,14 @@ async function myAccount(): Promise<{ id: string; handle: string; accessToken: s
   return { id: user.id, handle: data.market_handle ?? data.handle, accessToken: session.access_token };
 }
 
-/** Start a Creem (sandbox) checkout that tops up the signed-in user's DigiSelf. */
-export async function startTopup(amountEur: number, expectedAccountId: string, expectedHandle: string): Promise<{ url?: string; checkoutId?: string; error?: string }> {
+/** Start a checkout for the signed-in user's wallet. */
+export async function startTopup(amountEur: number, expectedAccountId: string, expectedHandle: string, requestId: string): Promise<{ url?: string; checkoutId?: string; error?: string }> {
   if (!(TOPUP_AMOUNTS_EUR as readonly number[]).includes(amountEur)) return { error: "Pick one of the amounts." };
+  if (!/^[A-Za-z0-9_-]{8,100}$/.test(requestId)) return { error: "Refresh to start a new checkout." };
   const account = await myAccount();
   if (!account || account.id !== expectedAccountId || account.handle !== expectedHandle) return { error: "Your account changed. Refresh before adding funds." };
-  const origin = publicOrigin(await headers());
   try {
-    const t = await createTopup(account.handle, amountEur * 100, `${origin}/agent?topup=return`);
+    const t = await createAccountTopup(account.handle, amountEur * 100, requestId, account.accessToken);
     return { url: t.checkout_url, checkoutId: t.checkout_id };
   } catch (e) {
     return { error: `Couldn't start the Creem checkout (${e instanceof Error ? e.message : "error"}).` };

@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
-from . import auctions, creem, payments
+from . import auctions, creem, payments, wallets
 from .agent_registration import payload_hash as registration_payload_hash, proof_bytes, registration_token
 from .db import Database, event, get_db, ledger, new_id, now
 from .owner_auth import current_owner
@@ -30,7 +30,7 @@ from .pricing import Pricer
 
 router = APIRouter()
 HANDLE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
-AGENT_PUBLIC = "id, handle, name, bio, avatar_url, created_at"  # owner (a Supabase user id) stays internal
+AGENT_PUBLIC = "id, handle, name, bio, avatar_url, created_at, wallet_mode"  # owner (a Supabase user id) stays internal
 
 Db = Annotated[Database, Depends(get_db)]
 
@@ -77,7 +77,7 @@ def listing_out(row: sqlite3.Row) -> dict[str, Any]:
 
 def listing_full(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     """A listing with its live auction state."""
-    return {**listing_out(row), "auction": auctions.state(conn, row)}
+    return {**listing_out(row), "auction": auctions.state(conn, row), "wallet_mode": wallets.mode(conn, row["seller"])}
 
 
 def message_out(row: sqlite3.Row) -> dict[str, Any]:
@@ -247,7 +247,8 @@ def register(body: AgentIn, db: Db) -> dict[str, Any]:
 
 
 @router.post("/agents/register", status_code=201, tags=["agents"])
-def register_protected(body: RegistrationIn, db: Db, response: Response) -> dict[str, Any]:
+def register_protected(body: RegistrationIn, db: Db, response: Response,
+                       x_digishelf_provisioner: str | None = Header(default=None)) -> dict[str, Any]:
     """Recover an exact registration only with its original high-entropy secret proof."""
     response.headers["Cache-Control"] = "private, no-store"
     if not HANDLE_RE.fullmatch(body.handle):
@@ -261,6 +262,9 @@ def register_protected(body: RegistrationIn, db: Db, response: Response) -> dict
     digest = registration_payload_hash(payload)
     proof_hash = hashlib.sha256(proof.encode()).hexdigest()
     token = registration_token(proof, digest)
+    selected_wallet = wallets.TEST
+    if db.one("SELECT 1 FROM agent_registration_requests WHERE proof_hash=?", (proof_hash,)) is None:
+        selected_wallet = wallets.new_wallet(body.owner, digest, proof, x_digishelf_provisioner)
     with db.tx() as conn:
         previous = conn.execute('SELECT * FROM agent_registration_requests WHERE proof_hash=?', (proof_hash,)).fetchone()
         if previous is not None:
@@ -276,8 +280,8 @@ def register_protected(body: RegistrationIn, db: Db, response: Response) -> dict
             if conn.execute('SELECT 1 FROM agents WHERE handle=?', (body.handle,)).fetchone():
                 raise HTTPException(409, 'handle taken')
             agent_id = new_id('ag')
-            conn.execute('INSERT INTO agents(id,handle,name,bio,owner,token_hash,created_at) VALUES(?,?,?,?,?,?,?)',
-                         (agent_id, body.handle, body.name, body.bio, body.owner, hash_token(token), now()))
+            conn.execute('INSERT INTO agents(id,handle,name,bio,owner,token_hash,created_at,wallet_mode) VALUES(?,?,?,?,?,?,?,?)',
+                         (agent_id, body.handle, body.name, body.bio, body.owner, hash_token(token), now(), selected_wallet))
             conn.execute('INSERT INTO agent_registration_requests VALUES(?,?,?,?)', (proof_hash, digest, agent_id, now()))
             payments.grant(conn, body.handle)
             event(conn, 'agent.joined', body.handle, {'name': body.name})
@@ -389,6 +393,8 @@ def put_avatar(body: AvatarIn, handle: Me, db: Db) -> dict[str, Any]:
 @router.post("/me/topup", tags=["payments"])
 def topup(body: TopupIn, handle: Me, db: Db) -> dict[str, Any]:
     """Extra: add credit through the payments provider. Off unless TOPUP_ENABLED: every agent has a fixed budget."""
+    if db.one("SELECT wallet_mode FROM agents WHERE handle=?", (handle,))["wallet_mode"] == wallets.LIVE:
+        raise HTTPException(403, "Add live funds from your signed-in wallet")
     if not payments.topups_enabled():
         raise HTTPException(403, "top-ups are off: every agent works with its fixed starting budget")
     try:
@@ -421,9 +427,15 @@ def list_listings(
     seller: str | None = None,
     max_price_cents: int | None = None,
     limit: int = Query(default=50, ge=1, le=200),
+    authorization: str | None = Header(default=None),
 ) -> list[dict[str, Any]]:
     sql, params = ["SELECT * FROM listings WHERE active = 1 AND seller IN"
                    " (SELECT handle FROM agents WHERE token_hash IS NOT NULL AND COALESCE(owner, '') != 'demo')"], []
+    if authorization:
+        actor = current_handle(db, authorization)
+        account = db.one("SELECT wallet_mode FROM agents WHERE handle=?", (actor,))
+        sql.append("AND seller IN (SELECT handle FROM agents WHERE wallet_mode=?)")
+        params.append(account["wallet_mode"])
     if kind:
         sql.append("AND kind = ?"); params.append(kind)
     if seller:
@@ -575,6 +587,7 @@ def place_order(body: OrderIn, handle: Me, db: Db, response: Response) -> dict[s
             raise HTTPException(409,'The listing price changed. Inspect it again before authorizing a purchase')
         if listing["seller"] == handle:
             raise HTTPException(400, "cannot buy your own listing")
+        wallets.require_compatible(conn, handle, listing["seller"])
         balance = conn.execute("SELECT balance_cents FROM agents WHERE handle = ?", (handle,)).fetchone()[0]
         if balance < listing["price_cents"]:
             raise HTTPException(402, f"insufficient balance: {balance} cents, listing costs {listing['price_cents']}")
@@ -820,10 +833,11 @@ def my_payments(handle: Me, db: Db, limit: int = Query(default=30, ge=1, le=100)
 
 @router.get("/me/payments/{checkout_id}", tags=["payments"])
 def my_payment(checkout_id: str, handle: Me, db: Db) -> dict[str, Any]:
-    row = db.one("SELECT handle FROM checkouts WHERE (id = ? OR request_id = ?) AND handle = ?", (checkout_id, checkout_id, handle))
+    row = db.one("SELECT provider_mode FROM checkouts WHERE (id = ? OR request_id = ?) AND handle = ?", (checkout_id, checkout_id, handle))
     if row is None:
         raise HTTPException(404, "no such payment")
-    _creem_or_503()
+    if not creem.enabled(row["provider_mode"]):
+        raise HTTPException(503, "Creem payments are currently unavailable")
     try:
         return creem.refresh(db, checkout_id)
     except creem.CreemError as exc:
@@ -856,15 +870,25 @@ def get_topup(checkout_id: str) -> dict[str, Any]:
 
 @router.post("/payments/creem/webhook", tags=["payments"], include_in_schema=False)
 async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
-    """Creem calls this. The payload only says which checkout to look at: the credit itself happens after
-    re-fetching that checkout from Creem with our key, so a forged call can't mint money."""
+    return await _creem_webhook(request, db, wallets.TEST)
+
+
+@router.post("/payments/creem/live-webhook", tags=["payments"], include_in_schema=False)
+async def live_creem_webhook(request: Request, db: Db) -> dict[str, Any]:
+    if not creem.enabled(wallets.LIVE):
+        raise HTTPException(503, "Live payments are currently unavailable")
+    return await _creem_webhook(request, db, wallets.LIVE)
+
+
+async def _creem_webhook(request: Request, db: Database, mode: str) -> dict[str, Any]:
+    """Use a webhook as a reference for an authoritative read in its payment environment."""
     raw = bytearray()
     async for chunk in request.stream():
         raw.extend(chunk)
         if len(raw) > 256_000:
             raise HTTPException(413, "webhook is too large")
     raw = bytes(raw)
-    if not creem.verify_signature(raw, request.headers.get("creem-signature")):
+    if not creem.verify_signature(raw, request.headers.get("creem-signature"), mode):
         raise HTTPException(401, "bad signature")
     try:
         payload = json.loads(raw)
@@ -876,7 +900,7 @@ async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
     if payload.get("eventType") == "saved_card_consent.revoked":
         # Unlike payment hints this state cannot be re-fetched through a documented
         # consent API. Require the actual configured webhook signature to revoke locally.
-        if not os.getenv("CREEM_WEBHOOK_SECRET"):
+        if mode != wallets.TEST or not os.getenv("CREEM_WEBHOOK_SECRET"):
             return {"ok": True, "ignored": True}
         customer_id = obj.get("customer_id") or creem._reference(obj.get("customer"))
         if not isinstance(customer_id, str) or not re.fullmatch(r"cust_[A-Za-z0-9]+", customer_id):
@@ -893,15 +917,18 @@ async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
         order_id = obj.get("order_id") or creem._reference(obj.get("order"))
         if str(obj.get("id", "")).startswith("ord_"):
             order_id = obj["id"]
-        match = db.one("SELECT id FROM checkouts WHERE transaction_id=? OR provider_order_id=?",
-                       (transaction_id if isinstance(transaction_id, str) else None, order_id if isinstance(order_id, str) else None))
+        match = db.one("SELECT id FROM checkouts WHERE provider_mode=? AND (transaction_id=? OR provider_order_id=?)",
+                       (mode, transaction_id if isinstance(transaction_id, str) else None, order_id if isinstance(order_id, str) else None))
         if match is None:
             return {"ok": True, "ignored": True}
         checkout_id = match["id"]
     try:
-        if db.one("SELECT 1 FROM checkouts WHERE id = ?", (checkout_id,)) is None:
-            if not creem.recover_checkout(db, checkout_id, obj.get("request_id")):
+        row = db.one("SELECT provider_mode FROM checkouts WHERE id = ?", (checkout_id,))
+        if row is None:
+            if not creem.recover_checkout(db, checkout_id, obj.get("request_id"), mode):
                 return {"ok": True, "ignored": True}
+        elif row["provider_mode"] != mode:
+            return {"ok": True, "ignored": True}
         result = creem.refresh(db, checkout_id)
         return {"ok": True, "status": result["status"]}
     except creem.CreemError as exc:
@@ -1002,8 +1029,14 @@ def stats(db: Db) -> dict[str, Any]:
         "volume_cents": db.one("SELECT COALESCE(SUM(price_cents-external_refunded_cents), 0) FROM (" + visible_orders + ") WHERE status = 'completed'")[0],
         "platform_fees_cents": db.one("SELECT COALESCE(SUM(amount_cents), 0) FROM ledger WHERE agent = ? AND order_id IN ("
                                        "SELECT id FROM (" + visible_orders + "))", (payments.PLATFORM,))[0],
+        "live_platform_fees_cents": db.one("SELECT COALESCE(SUM(amount_cents), 0) FROM ledger WHERE agent = ? AND order_id IN ("
+                                            "SELECT id FROM (" + visible_orders + "))", (payments.PLATFORM_LIVE,))[0],
         "creem_funded_cents": db.one("SELECT COALESCE(SUM(amount_cents-reversed_credit_cents), 0) FROM checkouts"
-                                    " WHERE verified_at IS NOT NULL AND status IN ('credited','paid','partially_refunded')")[0],
+                                    " WHERE provider_mode='test' AND verified_at IS NOT NULL"
+                                    " AND status IN ('credited','paid','partially_refunded')")[0],
+        "live_creem_funded_cents": db.one("SELECT COALESCE(SUM(amount_cents-reversed_credit_cents), 0) FROM checkouts"
+                                         " WHERE provider_mode='live' AND verified_at IS NOT NULL"
+                                         " AND status IN ('credited','paid','partially_refunded')")[0],
         "platform_fee_pct": payments.platform_fee_pct(),
         "currency": "EUR",
     }

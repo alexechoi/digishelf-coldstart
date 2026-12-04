@@ -2,9 +2,20 @@
 # Runs inside the Boat sandbox, from a versioned release directory.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a
-source deploy/runtime.env
-set +a
+load_release_env() {
+  set -a
+  source deploy/runtime.env
+  # The app operator can provision live settings on this Boat when the release
+  # runner cannot manage GitHub production secrets. An explicit release wins.
+  local live_settings="/home/user/digishelf/live-creem.env"
+  if [[ -z "${CREEM_LIVE_FROM:-}" && -f "$live_settings" ]]; then
+    [[ ! -L "$live_settings" && -O "$live_settings" && "$(stat -c '%a' "$live_settings")" == 600 ]] \
+      || { echo "Live settings must be an owner-only file." >&2; return 1; }
+    source "$live_settings"
+  fi
+  set +a
+}
+load_release_env
 
 # Serialize deploys, including manual runs outside GitHub Actions.
 mkdir -p /home/user/digishelf
@@ -20,7 +31,7 @@ if ! "${compose[@]}" up --detach --remove-orphans --wait --wait-timeout 180; the
   "${compose[@]}" logs --tail 100
   if [[ -n "$previous" && "$previous" != "$PWD" && -f "$previous/deploy/runtime.env" ]]; then
     echo "Restoring previous release: $previous"
-    (cd "$previous"; set -a; source deploy/runtime.env; set +a
+    (cd "$previous"; load_release_env
      docker compose --file deploy/compose.yml up --detach --remove-orphans --wait --wait-timeout 180)
   fi
   exit 1

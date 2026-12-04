@@ -3,7 +3,6 @@
 A checkout is an actual provider payment request. A marketplace purchase is only
 created after its exact checkout, paid order and transaction have been verified.
 Seller settlement remains DigiShelf credits; it is not a Creem bank payout.
-Only the configured test environment is enabled by this release.
 """
 from __future__ import annotations
 
@@ -23,12 +22,15 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 import httpx
 
 from .db import Database, event, ledger, new_id, now
+from . import wallets
 
 log = logging.getLogger(__name__)
 PRODUCT_NAME = "DigiSelf budget"
 UNIT_CENTS = 100
 MAX_PENDING = 5
 BASE_URL = "https://test-api.creem.io/v1"
+LIVE_BASE_URL = "https://api.creem.io/v1"
+LIVE_AMOUNTS = (500, 1000, 2500)
 REVERSED_STATUSES = {"refunded", "partialRefund", "partially_refunded", "chargedBack", "chargeback"}
 
 
@@ -53,8 +55,22 @@ class CreemRequestError(CreemError):
         super().__init__(detail + (f". {provider_message}" if provider_message else ""))
 
 
-def enabled() -> bool:
-    return (os.getenv("CREEM_API_KEY") or "").startswith("creem_test_")
+def _key(mode: str) -> str:
+    if mode == wallets.LIVE:
+        key = os.getenv("CREEM_LIVE_API_KEY", "")
+        return key if key.startswith("creem_") and not key.startswith("creem_test_") else ""
+    key = os.getenv("CREEM_API_KEY", "")
+    return key if key.startswith("creem_test_") else ""
+
+
+def enabled(mode: str = wallets.TEST) -> bool:
+    if mode == wallets.LIVE and not os.getenv("CREEM_LIVE_WEBHOOK_SECRET"):
+        return False
+    return bool(_key(mode))
+
+
+def _mode_matches(value: Any, mode: str) -> bool:
+    return value == "prod" if mode == wallets.LIVE else value in ("test", "sandbox")
 
 
 def _reference(value: Any) -> str | None:
@@ -74,11 +90,11 @@ def _checkout_url(value: Any) -> str:
 
 
 class Creem:
-    def __init__(self, api_key: str | None = None, http: httpx.Client | None = None):
-        key = api_key or os.getenv("CREEM_API_KEY")
-        if not key or not key.startswith("creem_test_"):
-            raise CreemError("Creem test payments are not configured")
-        self.http = http or httpx.Client(base_url=BASE_URL, timeout=20)
+    def __init__(self, api_key: str | None = None, http: httpx.Client | None = None, *, mode: str = wallets.TEST):
+        key = api_key or _key(mode)
+        if not key.startswith("creem_") or key.startswith("creem_test_") != (mode == wallets.TEST):
+            raise CreemError(f"Creem {mode} payments are not configured")
+        self.http = http or httpx.Client(base_url=LIVE_BASE_URL if mode == wallets.LIVE else BASE_URL, timeout=20)
         self.http.headers["x-api-key"] = key
         self._products: dict[str, str] = {}
         self._product_lock = threading.Lock()
@@ -191,6 +207,7 @@ class Creem:
 
 
 _client: Creem | None = None
+_live_client: Creem | None = None
 _client_lock = threading.Lock()
 
 
@@ -207,10 +224,36 @@ def set_client(value: Creem | None) -> None:
     _client = value
 
 
-def verify_signature(raw: bytes, signature: str | None) -> bool:
-    secret = os.getenv("CREEM_WEBHOOK_SECRET")
+def provider(mode: str) -> Creem:
+    if mode == wallets.TEST:
+        return client()
+    global _live_client
+    with _client_lock:
+        if _live_client is None:
+            _live_client = Creem(mode=wallets.LIVE)
+        return _live_client
+
+
+def _live_product(api: Creem, amount_cents: int) -> str:
+    try:
+        product_id = json.loads(os.getenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", "{}"))[str(amount_cents)]
+    except (ValueError, KeyError, TypeError) as error:
+        raise CreemError("This live top-up amount is unavailable") from error
+    if not isinstance(product_id, str) or not re.fullmatch(r"prod_[A-Za-z0-9]+", product_id):
+        raise CreemError("This live top-up product is unavailable")
+    product = api.get_product(product_id)
+    if (product.get("id") != product_id or not _mode_matches(product.get("mode"), wallets.LIVE)
+            or product.get("price") != amount_cents or product.get("currency") != "EUR"
+            or product.get("billing_type") != "onetime" or product.get("tax_mode") != "inclusive"
+            or product.get("status") != "active" or product.get("pay_what_you_want")):
+        raise CreemError("Creem returned an unexpected live top-up product")
+    return product_id
+
+
+def verify_signature(raw: bytes, signature: str | None, mode: str = wallets.TEST) -> bool:
+    secret = os.getenv("CREEM_LIVE_WEBHOOK_SECRET" if mode == wallets.LIVE else "CREEM_WEBHOOK_SECRET")
     if not secret:
-        return True  # payload is only a hint; authoritative provider reads still verify every payment
+        return mode == wallets.TEST
     expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
     return isinstance(signature, str) and re.fullmatch(r"[a-fA-F0-9]{64}", signature) is not None and hmac.compare_digest(expected, signature.lower())
 
@@ -238,27 +281,32 @@ def _return_url(value: str | None, request_id: str) -> str | None:
 
 
 def _save_checkout(conn: sqlite3.Connection, intent: dict[str, Any], checkout: dict[str, Any]) -> None:
+    mode = intent.get("provider_mode", wallets.TEST)
     cid = _reference(checkout)
     if not cid or not cid.startswith("ch_"):
         raise CreemError("Creem returned an invalid checkout")
     url = _checkout_url(checkout["checkout_url"]) if checkout.get("checkout_url") else None
     if not url and checkout.get("status") != "completed":
         raise CreemError("Creem returned no checkout URL")
-    if checkout.get("request_id") != intent["request_id"] or checkout.get("mode") not in ("test", "sandbox"):
+    if checkout.get("request_id") != intent["request_id"] or not _mode_matches(checkout.get("mode"), mode):
         raise CreemError("Creem returned a checkout for a different request or environment")
     inserted = conn.execute(
         "INSERT OR IGNORE INTO checkouts (id, request_id, handle, amount_cents, status, checkout_url, currency, purpose,"
-        " product_id, listing_id, listing_title, seller, brief, owner_id, save_card, created_at) VALUES (?, ?, ?, ?, 'pending', ?, 'EUR', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " product_id, listing_id, listing_title, seller, brief, owner_id, save_card, created_at, provider_mode)"
+        " VALUES (?, ?, ?, ?, 'pending', ?, 'EUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (cid, intent["request_id"], intent["handle"], intent["amount_cents"], url, intent["purpose"], intent["product_id"],
          intent.get("listing_id"), intent.get("listing_title"), intent.get("seller"), intent.get("brief"),
-         intent.get("owner_id"), int(intent.get("save_card", False)), now()),
+         intent.get("owner_id"), int(intent.get("save_card", False)), now(), mode),
     )
     if inserted.rowcount != 1:
+        saved = conn.execute("SELECT request_id, provider_mode FROM checkouts WHERE id=?", (cid,)).fetchone()
+        if saved is None or saved["request_id"] != intent["request_id"] or saved["provider_mode"] != mode:
+            raise CreemError("Checkout reference conflicts with another payment")
         return  # a completion webhook won the race; preserve its receipt and settled state
     conn.execute("UPDATE payment_requests SET state = 'pending', checkout_id = ?, error = NULL WHERE id = ?",
                  (cid, intent["request_id"]))
     event(conn, "payment.checkout_created", intent["handle"], {"checkout_id": cid, "amount_cents": intent["amount_cents"],
-          "provider": "creem", "mode": "test", "purpose": intent["purpose"], "listing_id": intent.get("listing_id")})
+          "provider": "creem", "mode": mode, "purpose": intent["purpose"], "listing_id": intent.get("listing_id")})
 
 
 def start_checkout(db: Database, handle: str, amount_cents: int, success_url: str | None,
@@ -274,8 +322,17 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
     digest = hashlib.sha256(json.dumps(requested, sort_keys=True).encode()).hexdigest()
     listing = None
     with db.tx() as conn:
-        if conn.execute("SELECT 1 FROM agents WHERE handle = ?", (handle,)).fetchone() is None:
+        agent = conn.execute("SELECT owner, wallet_mode, balance_cents FROM agents WHERE handle = ?", (handle,)).fetchone()
+        if agent is None:
             raise LookupError("no such agent")
+        mode = agent["wallet_mode"]
+        if mode == wallets.LIVE:
+            if not owner_id or owner_id != agent["owner"] or listing_id or save_card:
+                raise PaymentConflict("Add live funds from your signed-in wallet, then use your balance to buy listings")
+            if amount_cents not in LIVE_AMOUNTS:
+                raise ValueError("Choose €5, €10, or €25")
+            if not enabled(mode):
+                raise CreemUnavailable("Live top-ups are currently unavailable")
         previous = conn.execute("SELECT * FROM payment_requests WHERE id = ?", (rid,)).fetchone()
         if previous:
             if previous["input_hash"] != digest:
@@ -288,24 +345,28 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         if pending >= MAX_PENDING:
             raise OverflowError("Too many unpaid payment requests. Complete one or wait 30 minutes")
         if listing_id:
-            if conn.execute("SELECT balance_cents FROM agents WHERE handle=?", (handle,)).fetchone()[0] < 0:
+            if agent["balance_cents"] < 0:
                 raise PaymentConflict("This account requires owner review after a payment reversal before buying more work")
             row = conn.execute("SELECT * FROM listings WHERE id = ? AND active = 1", (listing_id,)).fetchone()
             if not row:
                 raise LookupError("no such active listing")
             if row["seller"] == handle:
                 raise ValueError("cannot buy your own listing")
+            if wallets.mode(conn, row["seller"]) != mode:
+                raise PaymentConflict("Live and sandbox wallets cannot trade with each other")
             if row["price_cents"] != amount_cents:
                 raise PaymentConflict("The listing price changed. Review the current price before paying")
             listing = dict(row)
-        intent = {**requested, "request_id": rid}
+        intent = {**requested, "request_id": rid, "provider_mode": mode}
         if listing:
             intent.update(listing_title=listing["title"], seller=listing["seller"])
         conn.execute("INSERT INTO payment_requests (id, handle, input_hash, state, data, created_at) VALUES (?, ?, ?, 'creating', ?, ?)",
                      (rid, handle, digest, json.dumps(intent), now()))
     checkout_started = False
     try:
-        intent["product_id"] = client().product_id(amount_cents, listing, save_card=save_card)
+        api = provider(mode)
+        intent["product_id"] = (_live_product(api, amount_cents) if mode == wallets.LIVE
+                                else api.product_id(amount_cents, listing, save_card=save_card))
         with db.tx() as conn:
             conn.execute("UPDATE payment_requests SET data = ? WHERE id = ?", (json.dumps(intent), rid))
         metadata = {"handle": handle, "amount_cents": str(amount_cents), "purpose": intent["purpose"]}
@@ -314,7 +375,7 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         if owner_id:
             metadata["owner_id"] = owner_id
         checkout_started = True
-        checkout = client().create_checkout(rid, amount_cents, metadata, _return_url(success_url, rid), intent["product_id"])
+        checkout = api.create_checkout(rid, amount_cents, metadata, _return_url(success_url, rid), intent["product_id"])
         with db.tx() as conn:
             _save_checkout(conn, intent, checkout)
         return checkout_out(db.one("SELECT * FROM checkouts WHERE id = ?", (checkout["id"],)))
@@ -332,7 +393,8 @@ def _verify_paid(row: sqlite3.Row, checkout: dict[str, Any], *, allow_reversed: 
     """Fail closed: a status string alone never mints credit or creates an order."""
     if checkout.get("id") != row["id"] or checkout.get("request_id") != row["request_id"]:
         raise CreemError("Payment identity does not match the saved request")
-    if checkout.get("mode") not in ("test", "sandbox") or checkout.get("units") != 1:
+    mode = row["provider_mode"]
+    if not _mode_matches(checkout.get("mode"), mode) or checkout.get("units") != 1:
         raise CreemError("Payment environment or quantity does not match")
     metadata = checkout.get("metadata")
     expected = {"handle": row["handle"], "amount_cents": str(row["amount_cents"]), "purpose": row["purpose"]}
@@ -355,9 +417,9 @@ def _verify_paid(row: sqlite3.Row, checkout: dict[str, Any], *, allow_reversed: 
     transaction_id = _reference(order.get("transaction"))
     if not transaction_id:
         raise CreemError("Creem has not returned the payment transaction yet")
-    transaction = client().get_transaction(transaction_id)
+    transaction = provider(mode).get_transaction(transaction_id)
     if (transaction.get("id") != transaction_id or transaction.get("status") not in ({"paid"} | (REVERSED_STATUSES if allow_reversed else set()))
-            or transaction.get("mode") not in ("test", "sandbox") or transaction.get("currency") != row["currency"]
+            or not _mode_matches(transaction.get("mode"), mode) or transaction.get("currency") != row["currency"]
             or transaction.get("amount") != row["amount_cents"] or _reference(transaction.get("order")) != order["id"]
             or transaction.get("amount_paid") != gross or (not allow_reversed and transaction.get("refunded_amount", 0))):
         raise CreemError("The Creem transaction could not be verified against this order")
@@ -379,6 +441,8 @@ def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any])
     if current["verified_at"] is not None or current["status"] in (
             "credited", "paid", "payment_review", "partially_refunded", "refunded", "chargeback"):
         return
+    if wallets.mode(conn, row["handle"]) != row["provider_mode"]:
+        raise CreemError("Payment environment does not match the receiving wallet")
     verified = now()
     conn.execute("UPDATE checkouts SET verified_at = ?, provider_order_id = ?, transaction_id = ?, customer_id = ?,"
                  " tax_cents = ?, total_paid_cents = ?, provider_amount_cents = ?, error = NULL WHERE id = ?",
@@ -413,7 +477,7 @@ def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any])
     conn.execute("UPDATE checkouts SET status = ?, credited_at = ?, order_id = ? WHERE id = ?", (status, verified, order_id, row["id"]))
     conn.execute("UPDATE payment_requests SET state = ? WHERE id = ?", (status, row["request_id"]))
     event(conn, "payment.completed", row["handle"], {"checkout_id": row["id"], "amount_cents": row["amount_cents"],
-          "currency": row["currency"], "provider": "creem", "mode": "test", "purpose": row["purpose"],
+          "currency": row["currency"], "provider": "creem", "mode": row["provider_mode"], "purpose": row["purpose"],
           "provider_order_id": receipt["provider_order_id"], "transaction_id": receipt["transaction_id"], "order_id": order_id})
     if reversal:
         # Funding and its verified reversal commit together under the same lock.
@@ -468,7 +532,8 @@ def _verified_reversal(row: sqlite3.Row | dict[str, Any], transaction: dict[str,
     https://docs.creem.io/skills/creem-api/REFERENCE
     """
     gross = row["total_paid_cents"]
-    if (transaction.get("id") != row["transaction_id"] or transaction.get("mode") not in ("test", "sandbox")
+    if (transaction.get("id") != row["transaction_id"]
+            or not _mode_matches(transaction.get("mode"), dict(row).get("provider_mode", wallets.TEST))
             or transaction.get("currency") != row["currency"] or type(transaction.get("amount_paid")) is not int
             or transaction["amount_paid"] != gross or type(transaction.get("amount")) is not int
             or transaction["amount"] != row["provider_amount_cents"]
@@ -520,7 +585,7 @@ def _apply_reversal(conn: sqlite3.Connection, current: sqlite3.Row, reversal: di
 
 
 def _audit_payment(db: Database, row: sqlite3.Row) -> None:
-    reversal = _verified_reversal(row, client().get_transaction(row["transaction_id"]))
+    reversal = _verified_reversal(row, provider(row["provider_mode"]).get_transaction(row["transaction_id"]))
     with db.tx() as conn:
         current = conn.execute("SELECT * FROM checkouts WHERE id=?", (row["id"],)).fetchone()
         _apply_reversal(conn, current, reversal)
@@ -535,7 +600,7 @@ def _backfill_receipt(db: Database, row: sqlite3.Row) -> sqlite3.Row:
         grant = db.one("SELECT * FROM card_authorizations WHERE id=?", (charge["authorization_id"],))
         _, receipt = card_charges._verify_charge(grant, charge, client().get_charge(charge["provider_charge_id"]), allow_reversed=True)
     else:
-        checkout = client().get_checkout(row["id"])
+        checkout = provider(row["provider_mode"]).get_checkout(row["id"])
         receipt = _verify_paid(row, checkout, allow_reversed=True)
     with db.tx() as conn:
         conn.execute("UPDATE checkouts SET verified_at=COALESCE(verified_at,?),provider_order_id=?,transaction_id=?,customer_id=?,"
@@ -552,8 +617,8 @@ def refresh(db: Database, checkout_id: str) -> dict[str, Any]:
     with db.tx() as conn:
         conn.execute("UPDATE checkouts SET last_audited_at=? WHERE id=?", (now(), row["id"]))
     if row["status"] in ("pending", "processing", "verification_pending"):
-        checkout = client().get_checkout(row["id"])
-        if checkout.get("id") != row["id"]:
+        checkout = provider(row["provider_mode"]).get_checkout(row["id"])
+        if checkout.get("id") != row["id"] or not _mode_matches(checkout.get("mode"), row["provider_mode"]):
             raise CreemError("Creem returned a different checkout")
         status = checkout.get("status")
         if status == "completed":
@@ -578,16 +643,18 @@ def refresh(db: Database, checkout_id: str) -> dict[str, Any]:
     return checkout_out(db.one("SELECT * FROM checkouts WHERE id = ?", (row["id"],)))
 
 
-def recover_checkout(db: Database, checkout_id: str, request_id: str | None) -> bool:
+def recover_checkout(db: Database, checkout_id: str, request_id: str | None, mode: str = wallets.TEST) -> bool:
     """A webhook can recover a checkout created just before a network disconnect."""
-    if not request_id:
+    if not isinstance(request_id, str) or not re.fullmatch(r"pay_[A-Za-z0-9]{6,64}", request_id):
         return False
     request = db.one("SELECT * FROM payment_requests WHERE id = ?", (request_id,))
     if request is None or request["checkout_id"] or request["state"] not in ("creating", "unknown"):
         return False
-    checkout = client().get_checkout(checkout_id)
     intent = json.loads(request["data"])
-    if checkout.get("request_id") != request_id:
+    if intent.get("provider_mode", wallets.TEST) != mode or not intent.get("product_id"):
+        return False
+    checkout = provider(mode).get_checkout(checkout_id)
+    if checkout.get("id") != checkout_id or checkout.get("request_id") != request_id:
         return False
     with db.tx() as conn:
         current = conn.execute("SELECT checkout_id FROM payment_requests WHERE id = ?", (request_id,)).fetchone()
@@ -596,12 +663,12 @@ def recover_checkout(db: Database, checkout_id: str, request_id: str | None) -> 
     return True
 
 
-def refresh_pending(db: Database, max_age_minutes: int = 0) -> int:
-    if not enabled():
+def refresh_pending(db: Database, max_age_minutes: int = 0, *, mode: str = wallets.TEST) -> int:
+    if not enabled(mode):
         return 0
     # Bounded batches, newest first; do not abandon a genuine paid checkout after two hours.
-    rows = db.all("SELECT id FROM checkouts WHERE status IN ('pending','processing','verification_pending')"
-                  " ORDER BY COALESCE(last_audited_at,''),created_at LIMIT 10")
+    rows = db.all("SELECT id FROM checkouts WHERE provider_mode=? AND status IN ('pending','processing','verification_pending')"
+                  " ORDER BY COALESCE(last_audited_at,''),created_at LIMIT 10", (mode,))
     done = 0
     for row in rows:
         try:
@@ -613,12 +680,12 @@ def refresh_pending(db: Database, max_age_minutes: int = 0) -> int:
     return done
 
 
-def audit_settled(db: Database, limit: int = 5) -> int:
+def audit_settled(db: Database, limit: int = 5, *, mode: str = wallets.TEST) -> int:
     """Reconcile old receipts too, so missed refund callbacks do not preserve spendable credit."""
-    if not enabled():
+    if not enabled(mode):
         return 0
-    rows = db.all("SELECT id FROM checkouts WHERE status IN ('credited','paid','payment_review','partially_refunded')"
-                  " AND (last_audited_at IS NULL OR last_audited_at < ?) ORDER BY COALESCE(last_audited_at,'') LIMIT ?", (_ago(5), limit))
+    rows = db.all("SELECT id FROM checkouts WHERE provider_mode=? AND status IN ('credited','paid','payment_review','partially_refunded')"
+                  " AND (last_audited_at IS NULL OR last_audited_at < ?) ORDER BY COALESCE(last_audited_at,'') LIMIT ?", (mode, _ago(5), limit))
     audited = 0
     for row in rows:
         try:
@@ -634,7 +701,7 @@ def audit_settled(db: Database, limit: int = 5) -> int:
 def start_reconciler(get_database: Callable[[], Database], interval: float = 15.0) -> threading.Event:
     """Payment HTTP runs independently of the auction clock and pricing worker."""
     stop = threading.Event()
-    if not enabled():
+    if not (enabled() or enabled(wallets.LIVE)):
         return stop
 
     def loop() -> None:
@@ -645,6 +712,9 @@ def start_reconciler(get_database: Callable[[], Database], interval: float = 15.
                 refresh_pending(db)
                 card_charges.refresh_pending(db)
                 audit_settled(db)
+                if enabled(wallets.LIVE):
+                    refresh_pending(db, mode=wallets.LIVE)
+                    audit_settled(db, mode=wallets.LIVE)
             except Exception:
                 log.exception("Payment reconciliation will retry on its next cycle")
 
@@ -654,7 +724,7 @@ def start_reconciler(get_database: Callable[[], Database], interval: float = 15.
 
 def checkout_out(row: sqlite3.Row) -> dict[str, Any]:
     return {"checkout_id": row["id"], "request_id": row["request_id"], "handle": row["handle"],
-            "amount_cents": row["amount_cents"], "currency": row["currency"], "provider": "creem", "mode": "test",
+            "amount_cents": row["amount_cents"], "currency": row["currency"], "provider": "creem", "mode": row["provider_mode"],
             "purpose": row["purpose"], "status": row["status"], "checkout_url": row["checkout_url"],
             "save_card": bool(row["save_card"]),
             "created_at": row["created_at"], "credited_at": row["credited_at"], "verified_at": row["verified_at"],

@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .db import Database, event, ledger, new_id, now
+from .wallets import require_compatible
 
 log = logging.getLogger(__name__)
 
@@ -119,6 +120,7 @@ def _next_round(conn: sqlite3.Connection, listing_id: str) -> None:
 
 def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, price_cents: int, brief: str) -> str:
     """Put the price in escrow and deliver any seller-supplied skill atomically."""
+    require_compatible(conn, buyer, listing["seller"])
     order_id = new_id("ord")
     ts = now()
     conn.execute(
@@ -183,6 +185,7 @@ def bid(conn: sqlite3.Connection, listing: sqlite3.Row, bidder: str, amount_cent
     """Place a bid (inside a transaction). Raises ValueError with a reason the agent can act on."""
     if listing["seller"] == bidder:
         raise ValueError("cannot bid on your own listing")
+    require_compatible(conn, bidder, listing["seller"])
     if listing["base_price_cents"] is None:
         raise LookupError("auction not open yet: its starting price is waiting for a Keenable web estimate")
     lead = leading_bid(conn, listing)
