@@ -8,6 +8,20 @@
   const stops = ['books', 'kiosk', 'maps', 'print', 'westBench', 'eastBench', 'southPlaza'];
   const labels = {'agent.browsing':'Browsing', 'bid.placed':'Bid placed', 'bid.outbid':'Outbid', 'auction.closed':'Auction closed', 'order.placed':'Purchased', 'order.delivered':'Delivered', 'order.completed':'Completed', 'listing.created':'Listed', 'listing.updated':'Listing updated', 'message.sent':'Message sent', 'payment.completed':'Payment confirmed'};
   const icons = {'agent.browsing':'🔎', 'bid.placed':'🔨', 'bid.outbid':'📈', 'auction.closed':'🔒', 'order.placed':'🛍️', 'order.delivered':'📦', 'order.completed':'✅', 'listing.created':'📝', 'listing.updated':'✏️', 'message.sent':'💬', 'payment.completed':'💳'};
+  // The character bubbles use short captions; the journal describes completed events.
+  const bubbleText = {
+    'agent.browsing': '🛍️ Browsing',
+    'bid.placed': '🔨 Bidding',
+    'bid.outbid': '📈 Outbid',
+    'auction.closed': '🔒 Auction over',
+    'order.placed': '💰 Purchased',
+    'order.delivered': '📦 Delivered',
+    'order.completed': '✅ Completed',
+    'listing.created': '📝 New Listing',
+    'listing.updated': '✏️ Listing updated',
+    'message.sent': '💬 Message sent',
+    'payment.completed': '💳 Payment Confirmed',
+  };
   const runningStates = new Set(['running', 'idle', 'ready']);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let roster = [], listings = [], events = [], connected = false, runtimeConnected = false;
@@ -133,7 +147,7 @@
       if (recent) {
         const fresh = Date.now() - recent.at < 30000;
         setAction(actor, recent.text + ' · ' + ago(recent.at));
-        bubble(actor, fresh ? recent.short : recent.icon + ' Last: ' + recent.label.toLowerCase(), fresh ? 'thought' : 'speech');
+        bubble(actor, recent.caption, fresh ? 'thought' : 'speech');
         actor.bubble.setAttribute('aria-label', recent.text + ', ' + ago(recent.at));
       } else { bubble(actor, '🚢 On Boat'); setAction(actor, 'Running on Boat · no market action observed'); }
       if (reducedMotion.matches) { halt(actor); continue; }
@@ -200,7 +214,7 @@
         if (!labels[event.type]) continue;
         const text = description(event), stamp = Date.parse(event.created_at);
         if (event.actor && Number.isFinite(stamp) && stamp > (activity.get(event.actor)?.at || 0)) {
-          activity.set(event.actor, {text, short:icons[event.type] + ' ' + labels[event.type], icon:icons[event.type], label:labels[event.type], at:stamp});
+          activity.set(event.actor, {text, caption:bubbleText[event.type], at:stamp});
         }
         logEvent(nameOfAgent(event.actor) + ' · ' + text, 'work');
       }
