@@ -68,16 +68,39 @@ test('tool activity accepts only fixed labels, preserves answer text, and never 
   }
 });
 test('private history can contain only user and assistant text', async () => {
-  response={exitCode:0,stdout:JSON.stringify({turns:[{role:'user',text:'Hi'},{role:'system',text:'secret'},{role:'assistant',text:'Hello'}]})};
-  const result=await chat.readChatHistory(owner);
-  assert.deepEqual(JSON.parse(JSON.stringify(result)),[{role:'user',text:'Hi'},{role:'assistant',text:'Hello'}]);
+  response={exitCode:0,stdout:JSON.stringify({working:true,turns:[{role:'user',text:'Hi'},{role:'system',text:'secret'},{role:'assistant',text:'Hello'}]})};
+  const result=await chat.readChatSnapshot(owner);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),{working:true,turns:[{role:'user',text:'Hi'},{role:'assistant',text:'Hello'}]});
+});
+
+test('village observes a turn running in another session until its VM lock is released', {skip: process.platform !== 'linux'}, async () => {
+  response={exitCode:0,stdout:'{"turns":[]}'};
+  await chat.readChatSnapshot(owner);
+  const {command}=JSON.parse(calls.at(-1).init.body);
+  const runner=`
+import fcntl, json, os, subprocess, sys, tempfile
+from pathlib import Path
+command = sys.stdin.read()
+with tempfile.TemporaryDirectory() as home:
+    state = Path(home)/".digishelf"
+    state.mkdir()
+    def working():
+        raw = subprocess.check_output(["sh", "-c", command], env={**os.environ, "HOME":home})
+        return json.loads(raw)["working"]
+    assert not working()
+    with (state/"web-chat.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert working()
+    assert not working()
+`;
+  require('node:child_process').execFileSync('python3',['-c',runner],{input:command, timeout:5000});
 });
 
 test('removed demo presentation cannot appear in real chat responses or history', async () => {
   response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Actual reply',view:'social_post',influencer:'alex'})};
   assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'completed',message:'Actual reply'});
   response={exitCode:0,stdout:JSON.stringify({turns:[{role:'assistant',text:'Reply',view:'social_offering',influencer:'alex'}]})};
-  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatHistory(owner))),[{role:'assistant',text:'Reply'}]);
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatSnapshot(owner))),{working:false,turns:[{role:'assistant',text:'Reply'}]});
 });
 
 test('route verifies auth, uses own RLS row, rejects CSRF and client identity selection', async () => {
@@ -105,7 +128,7 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   const post=(body,origin='https://digishelf.test',extraHeaders={})=>route.POST(new Request('https://digishelf.test/api/digiself/chat',{method:'POST',headers:{origin,'content-type':'application/json',...extraHeaders},body:JSON.stringify(body)}));
   assert.equal((await post({message:'hello'},'https://evil.test')).status,403);
   assert.equal((await post({message:'hello'})).status,401);
-  user={id:'own-user'};agent={handle:'own-agent',display_name:'Own',status:'draft',boat_sandbox_id:null};
+  user={id:'own-user'};agent={handle:'own-agent',market_handle:'own-agent-market',display_name:'Own',status:'draft',boat_sandbox_id:null};
   const wrongOwner=await post({message:'Private draft'},'https://digishelf.test',{'x-digishelf-owner':ownerKeys.exports.ownerKey('other-user')});
   assert.equal(wrongOwner.status,409);assert.match((await wrongOwner.json()).error,/account changed/);
   eqValue=null;
@@ -114,7 +137,8 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   assert.match(privateKey.owner_key,/^[a-f0-9]{64}$/);assert.doesNotMatch(JSON.stringify(privateKey),/own-user/);
   assert.equal(eqValue,null,'identity-only readiness does not read an agent row or private chat history');
   const ready=await route.GET(new Request('https://digishelf.test/api/digiself/chat'));
-  assert.equal(eqValue,'own-user');assert.equal((await ready.json()).ready,false);
+  const profile=await ready.json();
+  assert.equal(eqValue,'own-user');assert.equal(profile.ready,false);assert.equal(profile.agent.market_handle,'own-agent-market');
   assert.equal((await post({message:'hello'})).status,409);
   assert.equal((await clear()).status,409);
   agent={...agent,status:'live',boat_sandbox_id:'bx_private'};

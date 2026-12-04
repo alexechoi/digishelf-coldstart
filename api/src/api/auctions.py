@@ -139,7 +139,7 @@ def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, pric
             conn.execute("UPDATE orders SET status = 'delivered', result = ? WHERE id = ?",
                          (artifact["content"], order_id))
             event(conn, "order.delivered", listing["seller"], {"order_id": order_id, "buyer": buyer,
-                                                              "title": listing["title"]})
+                                                              "title": listing["title"], "via": "stored_skill"})
     return order_id
 
 

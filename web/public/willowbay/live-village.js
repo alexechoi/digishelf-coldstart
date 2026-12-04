@@ -137,25 +137,192 @@
     if (listing) openListing(listing.dataset.liveListing);
     else if (agent) conversation(agent.dataset.liveAgent);
   });
+  // Browsing telemetry can repeat while an agent reads the same market. Only a
+  // new episode gets a cart; polling the existing feed never extends its life.
+  const browsingPause = 60_000, activityDuration = 10_000;
+  let ownerAvatar = null;
+  const agentOperations = new Set(['bid.placed', 'listing.created', 'listing.updated', 'order.delivered', 'order.completed', 'message.sent']);
+  const workByHandle = new Map();
+  const conversationChecks = new Map();
+  let conversationRequest = null, conversationRetry = null, conversationUntil = 0;
+  function resetConversationChecks() {
+    conversationRequest?.controller.abort(); conversationRequest = null;
+    clearTimeout(conversationRetry); conversationRetry = null;
+    conversationChecks.clear(); conversationUntil = 0;
+  }
+  async function checkConversation(retry = false) {
+    if (conversationRequest || !ownerAvatar || stopped || document.hidden) return;
+    const now = Date.now();
+    for (const [id, check] of conversationChecks) if (check.until <= now) conversationChecks.delete(id);
+    // Public events identify only the sender. A fresh message is a reason to check
+    // this owner's inbox timestamp, never a reason to assume they were its recipient.
+    const cues = events.filter(event => {
+      if (event.type !== 'message.sent' || !event.actor || event.actor === ownerAvatar.id) return false;
+      const at = Date.parse(event.created_at), tried = conversationChecks.get(event.id);
+      return at <= now && at + activityDuration > now && (!tried || (retry && tried.attempts < 2));
+    });
+    if (!cues.length) return;
+    for (const cue of cues) conversationChecks.set(cue.id, {
+      attempts: (conversationChecks.get(cue.id)?.attempts || 0) + 1, until: Date.parse(cue.created_at) + activityDuration,
+    });
+    const request = {key:ownerAvatar.key, id:ownerAvatar.id, controller:new AbortController()};
+    conversationRequest = request;
+    const current = () => conversationRequest === request && ownerAvatar?.key === request.key && ownerAvatar.id === request.id;
+    try {
+      const response = await fetch('/api/digiself/village-conversation?' + new URLSearchParams({handle:request.id}), {
+        cache:'no-store', headers:{'x-digishelf-owner':request.key},
+        signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(3500)]),
+      });
+      if (!current()) return;
+      if (!response.ok) {
+        if (response.status === 429 || response.status >= 500) throw Error('Conversation status unavailable');
+        return;
+      }
+      const result = await response.json();
+      if (!current() || result.owner_key !== request.key || result.handle !== request.id) return;
+      const stamp = typeof result.last_message_at === 'string' ? Date.parse(result.last_message_at) : NaN;
+      if (Number.isFinite(stamp) && stamp <= Date.now()) {
+        conversationUntil = Math.max(conversationUntil, stamp + activityDuration);
+        applyControl(playerActor);
+      }
+    } catch {
+      if (current() && cues.some(cue => {
+        const check = conversationChecks.get(cue.id);
+        return check?.attempts < 2 && check.until > Date.now() + 1000;
+      })) {
+        clearTimeout(conversationRetry);
+        conversationRetry = setTimeout(() => { void checkConversation(true); }, 1000);
+      }
+    } finally {
+      if (current()) {
+        conversationRequest = null;
+        void checkConversation(); // A newer signal may have arrived while this request was in flight.
+      }
+    }
+  }
+  function controlHint() {
+    if (ownerAvatar.working) return 'Working';
+    if (conversationUntil > Date.now()) return 'In conversation';
+    const work = workByHandle.get(ownerAvatar.id);
+    return work?.until > Date.now() ? work.label : '';
+  }
+  function applyControl(actor, name) {
+    const hint = ownerAvatar ? controlHint() : '';
+    if (!name && actor.controlHint === hint) return;
+    setPlayerActor(actor, Boolean(ownerAvatar), !hint);
+    if (actor.controlHint !== hint) {
+      actor.controlHint = hint;
+      actor.controlHintUntil = hint ? Date.now() + 2500 : 0;
+    }
+    const label = name || actor.node.querySelector('.label').textContent;
+    const description = hint ? label + (hint === 'In conversation' ? ' is in a conversation.' : ' is working on a task.')
+      + ' Movement will resume afterward.' : ownerAvatar ? label : '';
+    if (description && actor.node.getAttribute('aria-description') !== description) {
+      actor.node.setAttribute('aria-description', description); actor.node.title = description;
+    } else if (!description && actor.node.hasAttribute('aria-description')) {
+      actor.node.removeAttribute('aria-description'); actor.node.removeAttribute('title');
+    }
+  }
+  function ownerSkin() {
+    return DigiCharacters.skinFor(ownerAvatar.handle) || skinByHandle.get(ownerAvatar.id)
+      || DigiCharacters.skinFor(ownerAvatar.id) || DigiCharacters.defaultSkin(ownerAvatar.id);
+  }
+  function placeActor(actor, preferred, replacing = null) {
+    const occupied = Object.values(actors).filter(other => other !== actor && other !== replacing).map(other => other.pos);
+    const free = [preferred, ...occupied.flatMap(ring)].filter(point =>
+      distance(point,ground(point)) < .001 && occupied.every(center => distance(point,center) >= footClearance));
+    free.sort((a,b) => distance(a,preferred)-distance(b,preferred));
+    actor.pos = free[0] || preferred; paint(actor);
+  }
+  function reconcilePlayer() {
+    const previous = playerActor, id = ownerAvatar?.id || 'you';
+    const skin = ownerAvatar ? ownerSkin() : 'you';
+    let actor = actors[id];
+    if (!actor) {
+      actor = makeActor(id, skin);
+      placeActor(actor, roads.gate, previous?.id === 'you' ? previous : null);
+    } else {
+      if (id === 'you' && actor.owned !== Boolean(ownerAvatar)) {
+        stopManualWalk(); bubble(actor, ''); placeActor(actor, roads.gate);
+      }
+      setActorSkin(actor, skin);
+    }
+    const publicAgent = roster.find(agent => agent.handle === id);
+    const name = ownerAvatar ? ownerAvatar.name || publicAgent?.name || DigiCharacters.get(ownerAvatar.handle)?.name || id : 'You';
+    applyControl(actor, name);
+    if (actor.node.querySelector('.label').textContent !== name) actor.node.querySelector('.label').textContent = name;
+    if (previous && previous !== actor) {
+      const previousAgent = roster.find(agent => agent.handle === previous.id);
+      if (previousAgent && runtime.has(previous.id)) {
+        const original = skinByHandle.get(previous.id) || DigiCharacters.skinFor(previous.id) || previous.skin;
+        setActorSkin(previous, original);
+        previousAgent.skin = original;
+        previous.node.querySelector('.label').textContent = previousAgent.name;
+      } else {
+        previous.node.remove(); delete actors[previous.id];
+      }
+    }
+    if (publicAgent) publicAgent.skin = skin;
+  }
+  window.addEventListener('digishelf:avatar', event => {
+    const data = event.detail;
+    if (!data) return;
+    if (data.handle == null || data.owner_key === null) {
+      resetConversationChecks(); ownerAvatar = null;
+    } else {
+      const valid = value => typeof value === 'string' && /^[a-zA-Z0-9_-]+$/.test(value);
+      if (!valid(data.handle) || !/^[a-f0-9]{64}$/.test(data.owner_key)) return;
+      const id = valid(data.market_handle) ? data.market_handle : data.handle;
+      // Changing accounts must also cancel a pending click or held movement key
+      // when the two snapshots happen to resolve to the same drawn character.
+      if (ownerAvatar && (ownerAvatar.key !== data.owner_key || ownerAvatar.id !== id || ownerAvatar.handle !== data.handle)) {
+        stopManualWalk(); resetConversationChecks();
+      }
+      ownerAvatar = {
+        key:data.owner_key, id, handle:data.handle,
+        name:data.name, working:data.working === true,
+      };
+    }
+    reconcilePlayer(); void checkConversation();
+  });
+  function showMarketBubble(actor, recent) {
+    if (actor.listener) return;
+    const now = Date.now();
+    if (!recent || now < recent.at || now >= recent.visibleUntil) {
+      if (actor.controlHint && now < actor.controlHintUntil) {
+        if (actor.bubble.hidden || actor.bubble.textContent !== actor.controlHint) bubble(actor, actor.controlHint, 'thought');
+        return;
+      }
+      if (!actor.bubble.hidden) bubble(actor, '');
+      return;
+    }
+    if (actor.bubble.hidden || actor.bubble.textContent !== recent.caption || actor.bubble.dataset.kind !== 'thought') {
+      bubble(actor, recent.caption, 'thought');
+    }
+    const label = recent.spoken + ', ' + ago(recent.at);
+    if (actor.bubble.getAttribute('aria-label') !== label) actor.bubble.setAttribute('aria-label', label);
+  }
   marketTick = dt => {
+    if (ownerAvatar) applyControl(playerActor);
     ambientElapsed += dt;
     if (ambientElapsed < (reducedMotion.matches ? 1 : 1 / 12)) return;
     dt = ambientElapsed; ambientElapsed = 0;
+    if (ownerAvatar && !villagers.some(villager => villager.id === ownerAvatar.id)) {
+      showMarketBubble(playerActor, activity.get(ownerAvatar.id));
+    }
     for (const villager of villagers) {
-      const actor = actors[villager.id]; if (!actor || busyWithPlayer(villager.id)) continue;
+      const actor = actors[villager.id]; if (!actor) continue;
       const sample = runtime.get(villager.id), recent = activity.get(villager.id);
       if (!runtimeAvailable(villager.id) || !runningStates.has(sample?.state)) {
         const state = connected ? runtimeLabel(villager.id) : 'Market unavailable';
-        halt(actor); bubble(actor, '⚠️ ' + state); setAction(actor, state);
+        if (actor !== playerActor) halt(actor);
+        bubble(actor, '⚠️ ' + state); setAction(actor, state);
         actor.node.classList.add('runtime-unavailable'); continue;
       }
       actor.node.classList.remove('runtime-unavailable');
-      if (recent) {
-        const fresh = Date.now() - recent.at < 30000;
-        setAction(actor, recent.text + ' · ' + ago(recent.at));
-        bubble(actor, recent.caption, fresh ? 'thought' : 'speech');
-        actor.bubble.setAttribute('aria-label', recent.spoken + ', ' + ago(recent.at));
-      } else { bubble(actor, '🚢 On Boat'); setAction(actor, 'Running on Boat · no market action observed'); }
+      showMarketBubble(actor, recent);
+      setAction(actor, recent ? recent.text + ' · ' + ago(recent.at) : 'Running on Boat · no market action observed');
+      if (actor === playerActor || busyWithPlayer(villager.id)) continue;
       if (reducedMotion.matches) { halt(actor); continue; }
       if (!actor.route.length && (actor.rest -= dt) <= 0) {
         travel(actor, roads[stops[Math.floor(Math.random() * stops.length)]]); actor.rest = 5 + Math.random() * 6;
@@ -177,7 +344,7 @@
       const [agents, shelf, feed, boats] = await Promise.all([get('/api/market/agents'), get('/api/market/listings?limit=100'), get('/api/market/events?limit=100'), get('/api/village').catch(() => null)]);
       if (![agents, shelf, feed].every(Array.isArray)) throw new Error('invalid market response');
       roster = [...new Map(agents.filter(a => a && a.handle !== 'you' && /^[a-zA-Z0-9_-]+$/.test(a.handle)).map(agent => [agent.handle, agent])).values()];
-      listings = shelf; events = feed.filter(event => event && typeof event.type === 'string' && Object.hasOwn(eventCopy, event.type) && (!event.actor || roster.some(agent => agent.handle === event.actor))).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)); connected = true; failures = 0;
+      listings = shelf; events = feed.filter(event => event && typeof event.type === 'string' && Object.hasOwn(eventCopy, event.type) && (!event.actor || roster.some(agent => agent.handle === event.actor) || (event.actor === 'you' && ownerAvatar?.id === 'you'))).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)); connected = true; failures = 0;
       runtimeConnected = Array.isArray(boats?.agents) && !boats.stale;
       if (runtimeConnected) {
         profileNames.clear();
@@ -192,29 +359,35 @@
       const handles = new Set(roster.map(a => a.handle));
       for (let i = villagers.length - 1; i >= 0; i--) {
         const id = villagers[i].id;
-        if (!handles.has(id)) { actors[id]?.node.remove(); delete actors[id]; delete byId[id]; villagers.splice(i, 1); skinByHandle.delete(id); }
+        if (!handles.has(id)) {
+          if (actors[id] !== playerActor) { actors[id]?.node.remove(); delete actors[id]; }
+          else { playerActor.node.classList.remove('runtime-unavailable'); bubble(playerActor, ''); }
+          delete byId[id]; villagers.splice(i, 1); skinByHandle.delete(id); runtime.delete(id);
+        }
       }
       for (const [i, agent] of roster.entries()) {
         const id = agent.handle;
         const selected = DigiCharacters.skinFor(id);
         if (runtime.has(id) && !skinByHandle.has(id)) skinByHandle.set(id, selected ?? designs[skinByHandle.size % designs.length]);
-        const skin = skinByHandle.get(id) ?? selected;
+        const skin = ownerAvatar?.id === id ? ownerSkin() : skinByHandle.get(id) ?? selected;
         agent.skin = skin;
         agent.name = profileNames.get(id) || agent.name || DigiCharacters.get(id)?.name || id;
         byId[id] = {id, name:agent.name};
         // A public roster account is not proof of a running VM. Directory only until Boat maps it.
         if (!runtime.has(id)) continue;
+        if (!villagers.some(villager => villager.id === id)) villagers.push(byId[id]);
         if (!actors[id]) {
-          starts[id] = stops[i % stops.length]; villagers.push(byId[id]); makeActor(id, skin);
-          const actor = actors[id], preferred = ground([roads[starts[id]][0] + (i % 3 - 1) * 6, roads[starts[id]][1] + Math.floor(i / 7) * 9]);
-          const occupied = Object.values(actors).filter(other => other !== actor).map(other => other.pos);
-          const free = [preferred, ...occupied.flatMap(ring)].filter(point => distance(point,ground(point)) < .001 && occupied.every(center => distance(point,center) >= footClearance));
-          free.sort((a,b) => distance(a,preferred)-distance(b,preferred));
-          actor.pos = free[0] || preferred; paint(actor);
+          starts[id] = stops[i % stops.length];
+          const actor = makeActor(id, skin), start = roads[starts[id]];
+          placeActor(actor, ground([start[0] + (i % 3 - 1) * 6, start[1] + Math.floor(i / 7) * 9]));
         }
-        actors[id].node.querySelector('.label').textContent = nameOf(id);
-        actors[id].node.setAttribute('aria-label', 'View ' + nameOf(id) + ' activity');
+        if (actors[id] !== playerActor) {
+          actors[id].node.querySelector('.label').textContent = nameOf(id);
+          actors[id].node.setAttribute('aria-label', 'View ' + nameOf(id) + ' activity');
+        }
       }
+      const now = Date.now();
+      for (const [id, work] of workByHandle) if (work.until <= now) workByHandle.delete(id);
       for (const event of events) {
         if (seen.has(event.id)) continue; seen.add(event.id);
         const {icon, label, iconOnly} = eventCopy[event.type];
@@ -222,12 +395,24 @@
         const details = eventDetails(event);
         const text = [caption, details].filter(Boolean).join(' · ');
         const stamp = Date.parse(event.created_at);
-        if (event.actor && Number.isFinite(stamp) && stamp > (activity.get(event.actor)?.at || 0)) {
+        const until = stamp + activityDuration;
+        const automaticDelivery = event.type === 'order.delivered' && event.data?.via === 'stored_skill';
+        if (agentOperations.has(event.type) && !automaticDelivery && stamp <= now && until > now) {
+          if (typeof event.actor === 'string' && until >= (workByHandle.get(event.actor)?.until || 0)) {
+            workByHandle.set(event.actor, {until, label:event.type === 'message.sent' ? 'In conversation' : 'Working'});
+          }
+        }
+        const previous = activity.get(event.actor);
+        if (event.actor && Number.isFinite(stamp) && stamp > (previous?.at ?? 0)) {
+          const browsing = event.type === 'agent.browsing';
+          const continuing = browsing && previous?.type === event.type && stamp - previous.at < browsingPause;
+          const visibleUntil = continuing ? previous.visibleUntil : stamp + (browsing ? 6_000 : activityDuration);
           const spoken = [label, details].filter(Boolean).join(' · ');
-          activity.set(event.actor, {caption, text, spoken, at:stamp});
+          activity.set(event.actor, {type:event.type, caption, text, spoken, at:stamp, visibleUntil});
         }
         logEvent(nameOfAgent(event.actor) + ' · ' + text, 'work');
       }
+      reconcilePlayer(); void checkConversation();
       if (seen.size > 500) { seen.clear(); for (const event of events) seen.add(event.id); }
       $('live').textContent = runtimeConnected ? 'Live' : 'Boat unavailable';
       announce(roster.length + ' agents · ' + listings.length + ' listings');
@@ -244,7 +429,7 @@
     }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
-  window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); });
+  window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); resetConversationChecks(); });
   window.addEventListener('pageshow', event => { if (event.persisted) { stopped = false; void refresh(); } });
   void refresh();
 })();

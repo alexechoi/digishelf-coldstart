@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { publicOrigin } from "@/lib/origin";
 import { ownerKey } from "@/lib/owner-key";
-import { ChatError, readChatInput, startChat, openChatBrowser, readChatJob, readChatHistory, clearChatHistory, projectChatUpdate, type ChatOwner } from "@/lib/digiself-chat";
+import { ChatError, readChatInput, startChat, openChatBrowser, readChatJob, readChatSnapshot, clearChatHistory, projectChatUpdate, type ChatOwner } from "@/lib/digiself-chat";
 
 const headers = { "Cache-Control": "private, no-store" };
 const signIn = "/login?next=%2Fwillowbay%2Findex.html%23village";
@@ -12,7 +12,7 @@ async function context(identityOnly = false) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new ChatError("Sign in to chat with your DigiSelf.", 401);
   if (identityOnly) return { user, agent: null, owner: null };
-  const { data: agent, error } = await supabase.from("digiselves").select("handle,display_name,status,status_detail,boat_sandbox_id").eq("user_id", user.id).maybeSingle();
+  const { data: agent, error } = await supabase.from("digiselves").select("handle,market_handle,display_name,status,status_detail,boat_sandbox_id").eq("user_id", user.id).maybeSingle();
   if (error) throw new ChatError("Could not load your DigiSelf. Try again.", 503);
   const owner: ChatOwner | null = agent?.status === "live" && typeof agent.boat_sandbox_id === "string" && /^bx_[a-z0-9]+$/i.test(agent.boat_sandbox_id)
     ? { userId: user.id, sandboxId: agent.boat_sandbox_id, handle: agent.handle } : null;
@@ -70,13 +70,13 @@ export async function GET(request: Request) {
       }
       return json(projectChatUpdate(await readChatJob(owner, task)));
     }
-    let turns = [];
+    let snapshot: Awaited<ReturnType<typeof readChatSnapshot>> = { turns: [], working: false };
     let warning: string | null = null;
     if (owner && process.env.BOAT_AGENTS_API_KEY) {
-      try { turns = await readChatHistory(owner); } catch { warning = "Your Boat VM is not reachable right now. You can try sending again later."; }
+      try { snapshot = await readChatSnapshot(owner); } catch { warning = "Your Boat VM is not reachable right now. You can try sending again later."; }
     }
-    return json({ user_key: user.id, owner_key: ownerKey(user.id), agent: agent ? { handle: agent.handle, name: agent.display_name, status: agent.status, detail: agent.status_detail } : null,
-      ready: Boolean(owner && process.env.BOAT_AGENTS_API_KEY), turns, warning, setup_url: "/agent" });
+    return json({ user_key: user.id, owner_key: ownerKey(user.id), agent: agent ? { handle: agent.handle, market_handle: agent.market_handle ?? null, name: agent.display_name, status: agent.status, detail: agent.status_detail } : null,
+      ready: Boolean(owner && process.env.BOAT_AGENTS_API_KEY), ...snapshot, warning, setup_url: "/agent" });
   } catch (error) { return fail(error); }
 }
 

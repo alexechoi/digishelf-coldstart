@@ -94,7 +94,7 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
   .character-card:is(:hover, :focus-within) .character-frame { animation: character-walk 600ms steps(4, end) infinite; }
   @keyframes character-walk { from { background-position-x: 0; } to { background-position-x: 133.333%; } }
 }
-.player:not(.walking) .figure {
+.player[data-skin="you"]:not(.walking) .figure {
   background-image: var(--player-idle-art, url(assets/you-sprite.webp));
   background-position: center bottom !important;
   background-size: contain;

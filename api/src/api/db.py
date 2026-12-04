@@ -220,6 +220,7 @@ CREATE TABLE IF NOT EXISTS pricing_cache (
 );
 CREATE INDEX IF NOT EXISTS orders_buyer ON orders(buyer);
 CREATE INDEX IF NOT EXISTS orders_seller ON orders(seller);
+CREATE INDEX IF NOT EXISTS messages_recipient_created ON messages(recipient, created_at);
 CREATE INDEX IF NOT EXISTS events_created ON events(created_at);
 """
 

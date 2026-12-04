@@ -28,3 +28,53 @@ test('purchased responses bind to the verified owner, overwrite upstream identit
   assert.equal(calls,2);assert.equal(lookups,3);
   user=null;assert.equal((await route.GET()).status,401);assert.equal(calls,2);assert.equal(lookups,3);
 });
+
+test('village conversation is bound to the verified user and returns only their latest inbound time', async () => {
+  const agentHandles = {first:'first-market', second:'second-market'};
+  let user = {id:'first'}, marketCalls = 0, timestamp = null, upstreamHandle = null, upstreamStatus = 200;
+  const route = load('app/api/digiself/village-conversation/route.ts', name => {
+    if (name === 'next/server') return {NextResponse:{json:(body,options)=>new Response(JSON.stringify(body),options)}};
+    if (name === '@/lib/owner-key') return keys;
+    if (name === '@/lib/market') return {marketUrl:()=> 'https://market.invalid'};
+    if (name === '@/lib/supabase/server') return {createClient: async()=>({
+      auth: {
+        getUser:async()=>({data:{user}}),
+        getSession:async()=>({data:{session:{user,access_token:'token-'+user.id}}}),
+      },
+      from(table) {
+        assert.equal(table,'digiselves');
+        return {select:()=>({eq:(column,id)=>{
+          assert.equal(column,'user_id');assert.equal(id,user.id);
+          return {maybeSingle:async()=>({data:{handle:id+'-setup',market_handle:agentHandles[id]},error:null})};
+        }})};
+      },
+    })};
+    throw Error(name);
+  }, {Response,URL,AbortSignal,fetch:async(url,init)=>{
+    marketCalls++;
+    assert.equal(url,'https://market.invalid/account/village-conversation?handle='+agentHandles[user.id]);
+    assert.equal(init.headers.Authorization,'Bearer token-'+user.id);
+    assert.equal(init.cache,'no-store');
+    return Response.json({handle:upstreamHandle || agentHandles[user.id], last_message_at:timestamp,
+      owner_key:'upstream-key', sender:'private-counterpart', body:'private text', id:'private-id'}, {status:upstreamStatus});
+  }});
+  const read=(handle,sessionKey)=>route.GET(new Request('https://digishelf.test/api/digiself/village-conversation?handle='+handle,
+    {headers:sessionKey ? {'x-digishelf-owner':sessionKey} : {}}));
+  const firstKey=keys.ownerKey('first');
+  assert.equal((await read('second-market')).status,404);
+  assert.equal((await read('first-setup')).status,404);
+  assert.equal((await read('first-market',keys.ownerKey('second'))).status,409);
+  assert.equal(marketCalls,0);
+  const empty=await read('first-market',firstKey);
+  assert.equal(empty.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(await empty.json(),{owner_key:firstKey,handle:'first-market',last_message_at:null});
+  timestamp='2026-12-03T11:22:33.123456+00:00';
+  user={id:'second'};
+  assert.equal((await read('first-market')).status,404);
+  const result=await read('second-market');
+  assert.deepEqual(await result.json(),{owner_key:keys.ownerKey('second'),handle:'second-market',last_message_at:'2026-12-03T11:22:33.123Z'});
+  upstreamHandle='first-market'; assert.equal((await read('second-market')).status,503);
+  upstreamHandle=null;timestamp='not a timestamp';assert.equal((await read('second-market')).status,503);
+  upstreamStatus=404;assert.equal((await read('second-market')).status,404);
+  user=null;const before=marketCalls;assert.equal((await read('second-market')).status,401);assert.equal(marketCalls,before);
+});

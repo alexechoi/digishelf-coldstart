@@ -8,12 +8,14 @@
     const character = get(handle);
     return character ? character.skin ?? handle : null;
   };
-  function agentSkin(handle) {
-    const skin = skinFor(handle) ?? (Object.hasOwn(actors, handle) ? actors[handle].skin : null);
-    if (skin) return skin;
+  function defaultSkin(handle) {
     let hash = 0;
     for (const letter of String(handle)) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
     return defaultSkins[hash % defaultSkins.length];
+  }
+  function agentSkin(handle) {
+    if (actors[handle]?.owned) return actors[handle].skin;
+    return skinFor(handle) ?? actors[handle]?.skin ?? defaultSkin(handle);
   }
   function paintFrame(node, name) {
     if (window.DigiVillageArt) DigiVillageArt.background(node, '--character-art', name);
@@ -56,5 +58,5 @@
   const menu = $('characters');
   menu.hidden = Object.keys(characters).length === 0;
   menu.onclick = openGallery;
-  window.DigiCharacters = Object.freeze({get, skinFor, agentSkin, paintFrame, frame, defaultSkins});
+  window.DigiCharacters = Object.freeze({get, skinFor, agentSkin, paintFrame, frame, defaultSkin, defaultSkins});
 })();

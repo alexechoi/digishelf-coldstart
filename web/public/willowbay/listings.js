@@ -4,9 +4,6 @@ function switchView() {
   const browsing = section === '#listings' || section === '#purchased';
   if ($('panel').open) $('panel').close();
   if ($('market-tools')?.matches(':popover-open')) $('market-tools').hidePopover();
-  keys.clear(); pending = null;
-  if (actors.you) halt(actors.you);
-  $('target').hidden = true;
   $('camera').inert = browsing;
   $('camera').setAttribute('aria-hidden', String(browsing));
   listingsView.hidden = section !== '#listings';

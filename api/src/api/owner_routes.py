@@ -1,4 +1,4 @@
-"""Private wallet and purchase endpoints for the verified Supabase owner."""
+"""Private market endpoints for the verified Supabase owner."""
 import os
 from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -86,6 +86,23 @@ def payment_status(checkout_id: str, response: Response, owner: Annotated[str, D
                                     'ON target.handle=COALESCE(source.wallet_target,source.handle) WHERE source.handle=?',
                                     (row['handle'],))[0]
     return result
+
+
+@router.get('/account/village-conversation', tags=['account'])
+def village_conversation(response: Response, owner: Annotated[str, Depends(current_owner)],
+                         db: Annotated[Database, Depends(get_db)],
+                         handle: str = Query(min_length=2, max_length=40)) -> dict[str, str | None]:
+    headers = {'Cache-Control': 'private, no-store'}
+    row = db.one(
+        'SELECT a.handle, (SELECT m.created_at FROM messages AS m WHERE m.recipient = a.handle '
+        'ORDER BY m.created_at DESC LIMIT 1) AS last_message_at '
+        'FROM agents AS a WHERE a.handle = ? AND a.owner = ?',
+        (handle, owner),
+    )
+    if row is None:
+        raise HTTPException(404, 'no agent owned by this account', headers=headers)
+    response.headers.update(headers)
+    return {'handle': row['handle'], 'last_message_at': row['last_message_at']}
 
 
 @router.get('/account/purchases', tags=['account'])

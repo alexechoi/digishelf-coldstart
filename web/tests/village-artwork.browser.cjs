@@ -39,6 +39,7 @@ const server = http.createServer(async(req,res) => {
         return result;
       };
     });
+    await page.clock.setFixedTime(new Date(observed));
     await page.goto('http://127.0.0.1:'+server.address().port+'/willowbay/index.html#village',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(() => document.querySelectorAll('.person').length === 13 && document.querySelector('[data-person="live-0"] .bubble')?.hidden === false);
     await page.waitForFunction(() => typeof window.releaseThinkingDecode === 'function');
@@ -61,8 +62,11 @@ const server = http.createServer(async(req,res) => {
     const clearance = await page.evaluate(() => {const people=Object.values(actors);return people.flatMap((a,i) => people.slice(i+1).map(b => Math.hypot((a.pos[0]-b.pos[0])*1.55,a.pos[1]-b.pos[1])));});
     assert.ok(clearance.every(value => value >= 10-.00001),'initial actors, including Moomin, retain the established foot clearance in reduced motion');
     assert.equal(await page.locator('.person .bubble').evaluateAll(nodes => nodes.filter(node => !node.hidden).length),12,'asset failure never removes genuine observed bubbles');
+    await page.clock.setFixedTime(new Date(Date.parse(observed)+7000));
+    await page.waitForFunction(()=>document.querySelectorAll('.person.thinking').length===0 && [...document.querySelectorAll('.person .bubble')].every(node=>node.hidden));
+    assert.equal((await snapshot('live-0')).figureVisibility,'visible','expiring a cart restores the walking artwork');
     assert.equal(writes,0);assert.deepEqual(errors,[]);
     await page.screenshot({path:path.join(process.env.DIGISHELF_TEST_OUTPUT || '/tmp','digishelf-village-artwork-mobile.png'),fullPage:false});
-    console.log(JSON.stringify({passed:true,liveActors:12,rosterHoles:4,delayedLoadFallback:true,decodedBeforeSwitch:true,failedPoseFallback:true,unsupportedPoseRequests:0,spawnClearance:true,bubbles:12,writes,errors}));
+    console.log(JSON.stringify({passed:true,liveActors:12,rosterHoles:4,delayedLoadFallback:true,decodedBeforeSwitch:true,failedPoseFallback:true,unsupportedPoseRequests:0,spawnClearance:true,freshBubbles:12,expiredBubbles:0,writes,errors}));
   } finally {await browser.close();server.closeAllConnections();await new Promise(resolve => server.close(resolve));}
 })().catch(error => {console.error(error);server.closeAllConnections();server.close();process.exit(1);});

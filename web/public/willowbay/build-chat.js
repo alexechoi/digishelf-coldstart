@@ -163,9 +163,33 @@
     } finally { if (browserLoad === controller) browserLoad = null; }
   }
   watchButton.addEventListener('click', () => { setActions(false,true); if (viewer.hidden) void openBrowser(); else closeBrowser(); });
+  let avatarVerified = false, avatarEpoch = 0, avatarTimer;
+  let previousAvatar;
+  function publishAvatar() {
+    const owner = avatarVerified && identity?.key && identity.key === reportedOwner ? identity : null;
+    const detail = owner ? {
+      owner_key: owner.key, handle: owner.handle, market_handle: owner.marketHandle, name: owner.name,
+      working: current ? !current.paused : owner.working,
+    } : {owner_key:null, handle:null};
+    const signature = JSON.stringify(detail);
+    if (signature !== previousAvatar) {
+      previousAvatar = signature;
+      window.dispatchEvent(new CustomEvent('digishelf:avatar', {detail}));
+    }
+  }
+  function observeAvatar(data, epoch) {
+    if (cardsPaused || epoch !== avatarEpoch || !identity) return;
+    avatarVerified = true;
+    identity.marketHandle = data.agent?.market_handle ?? null;
+    identity.name = data.agent?.name || identity.handle;
+    identity.working = data.working === true && !current;
+    clearTimeout(avatarTimer);
+    // A task started in another session can finish while this village stays open.
+    if (identity.working && !document.hidden) avatarTimer = setTimeout(checkConnection, 5000);
+  }
   function paintPortrait() {
     const portrait = sidebar.querySelector('.build-chat-portrait');
-    const skin = identity?.handle && window.DigiCharacters?.agentSkin(identity.handle);
+    const skin = identity?.handle && window.DigiCharacters && (DigiCharacters.skinFor(identity.handle) || DigiCharacters.agentSkin(identity.marketHandle || identity.handle));
     if (skin) {
       if (portrait.dataset.skin === skin) return;
       const frame = document.createElement('span'); frame.className = 'build-chat-portrait character-frame'; frame.setAttribute('aria-hidden','true');
@@ -179,7 +203,7 @@
     return !purchasedDraftOwner || (purchasedDraftOwner === reportedOwner && purchasedDraftOwner === identity?.key);
   }
   function update() {
-    paintPortrait();
+    publishAvatar(); paintPortrait();
     watchButton.hidden = !ready || !identity?.key;
     if (!ready && !viewer.hidden) closeBrowser();
     send.disabled = checkingReadiness || !ready || busy || !input.value.trim() || !canSendDraft(); clear.disabled = checkingReadiness || !ready || busy;
@@ -398,6 +422,7 @@
   }
   function receive(data, job, version) {
     if (version !== generation || current !== job) return;
+    if (identity) identity.working = false;
     showActivity(['working', 'streaming'].includes(data.status) ? data.activity : null);
     if (viewedJob !== job && !sidebar.hidden && ['working', 'streaming'].includes(data.status) &&
         ['Inspecting the browser', 'Filling the form', 'Navigating the form'].includes(data.activity)) {
@@ -454,7 +479,7 @@
         pendingElement?.remove(); pendingElement = null; current.paused = true; save(); showStatus(error.message);
         const check = document.createElement('button'); check.type = 'button'; check.textContent = 'Check again';
         const dismiss = document.createElement('button'); dismiss.type = 'button'; dismiss.textContent = 'Dismiss task';
-        check.onclick = () => { if (!current) return; current.paused = false; save(); if (!streamingArticle) pending(); showStatus(''); watch(); };
+        check.onclick = () => { if (!current) return; current.paused = false; publishAvatar(); save(); if (!streamingArticle) pending(); showStatus(''); watch(); };
         dismiss.onclick = () => { stopStream(); current = null; busy = false; save(); showStatus(''); update(); void connect(); };
         status.append(' ', check, ' ', dismiss); update(); return;
       }
@@ -480,11 +505,14 @@
   }
   async function sendMessage(text) {
     const message = text.trim(); if (checkingReadiness || !ready || busy || !message || message.length > 1600 || !canSendDraft()) return false;
+    identity.working = false;
     followLatest(); busy = true; showActivity(null); streamingArticle = null; add('user', message); clearDraft();
     current = {requestId:crypto.randomUUID(), message, started:Date.now(), ownerKey:identity?.key}; save(); pending(); update(); void submitCurrent(); return true;
   }
   async function connect() {
-    if (connecting || busy) return; connecting = true; checkingReadiness = true; ownerAction = null; update(); const version = generation; if (!identity) { status.replaceChildren(skeleton()); status.hidden = false; }
+    if (connecting || busy) return;
+    const epoch = avatarEpoch;
+    connecting = true; checkingReadiness = true; ownerAction = null; update(); const version = generation; if (!identity) { status.replaceChildren(skeleton()); status.hidden = false; }
     try {
       const data = await request(api); if (version !== generation) return;
       if (typeof data.user_key !== 'string' || typeof data.ready !== 'boolean') throw new Error('Invalid agent response.');
@@ -492,6 +520,7 @@
       const next = data.agent ? {user:data.user_key, handle:data.agent.handle, key:data.owner_key} : null;
       if (identity?.user !== next?.user || identity?.handle !== next?.handle) { if (identity) clearDraft(); followLatest(); generation++; closeBrowser(); stopStream(); clearTimeout(pollTimer); clearMessages(); current = null; }
       identity = next; ready = Boolean(data.ready);
+      observeAvatar(data, epoch);
       try { Object.keys(sessionStorage).filter(name => name.startsWith(prefix) && name !== key()).forEach(name => sessionStorage.removeItem(name)); } catch { /* Optional. */ }
       let saved; try { saved = JSON.parse(sessionStorage.getItem(key()) || 'null'); } catch { /* Optional. */ }
       let turns = Array.isArray(data.turns) ? data.turns : [];
@@ -513,6 +542,7 @@
     } finally {
       connecting = false; checkingReadiness = false; update();
       if (reconnectAfterOwnerChange) { reconnectAfterOwnerChange = false; void connect(); }
+      else if (!cardsPaused && epoch !== avatarEpoch) void checkConnection();
     }
   }
   clear.addEventListener('click', async () => {
@@ -563,6 +593,7 @@
   async function checkConnection() {
     if (!busy) { void connect(); return; }
     if (checkingIdentity) return; checkingIdentity = true;
+    const epoch = avatarEpoch;
     const version = generation;
     try {
       const data = await request(api); if (version !== generation) return;
@@ -571,15 +602,18 @@
       if (data.user_key !== identity?.user || data.agent?.handle !== identity?.handle) {
         clearDraft(); followLatest(); generation++; closeBrowser(); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); current = null; busy = false; ready = false; identity = null;
         clearMessages(); welcome.hidden = false; update(); void connect();
-      }
+      } else { observeAvatar(data, epoch); publishAvatar(); }
     } catch (error) { if (version === generation && error.status === 401) signedOut(error); }
-    finally { checkingIdentity = false; }
+    finally {
+      checkingIdentity = false;
+      if (!cardsPaused && epoch !== avatarEpoch) void checkConnection();
+    }
   }
   window.addEventListener('focus', () => { void checkConnection(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleRecommendations(); void checkConnection(); } else { clearTimeout(cardsTimer); cardsTimer = null; } });
   window.addEventListener('online', () => { clearTimeout(retryTimer); if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); });
-  window.addEventListener('pagehide', () => { closeBrowser(); cardsPaused = true; clearTimeout(cardsTimer); cardsTimer = null; for (const entry of listingCache.values()) entry.controller?.abort(); showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
-  window.addEventListener('pageshow', event => { if (event.persisted) { cardsPaused = false; scheduleRecommendations(); if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); } });
+  window.addEventListener('pagehide', () => { avatarVerified = false; avatarEpoch++; clearTimeout(avatarTimer); publishAvatar(); closeBrowser(); cardsPaused = true; clearTimeout(cardsTimer); cardsTimer = null; for (const entry of listingCache.values()) entry.controller?.abort(); showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
+  window.addEventListener('pageshow', event => { if (event.persisted) { cardsPaused = false; scheduleRecommendations(); void checkConnection(); if (current?.task) watch(); else if (current) void submitCurrent(); } });
   function syncViewport() {
     const viewport = window.visualViewport;
     if (!viewport || !matchMedia('(max-width: 760px)').matches) { sidebar.style.removeProperty('--build-visible-height'); sidebar.style.removeProperty('--build-keyboard-inset'); return; }

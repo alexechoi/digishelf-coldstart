@@ -473,7 +473,19 @@ try:
     rows = json.loads((root/"web-chat-history-v2.json").read_text())[-12:]
 except (OSError, ValueError):
     rows = []
-print(json.dumps({"turns":[{"role":x["role"],"text":clean(x["text"][:12000])} for x in rows if x.get("role") in ("user","assistant") and isinstance(x.get("text"),str)]}))
+# Inspect the live Linux lock without taking it away from a starting agent turn.
+working = False
+try:
+    lock = (root/"web-chat.lock").stat()
+    device_inode = f"{os.major(lock.st_dev):02x}:{os.minor(lock.st_dev):02x}:{lock.st_ino}"
+    for line in Path("/proc/locks").read_text().splitlines():
+        fields = line.split()
+        if len(fields) >= 6 and fields[1:4] == ["FLOCK", "ADVISORY", "WRITE"] and fields[5] == device_inode:
+            working = True
+            break
+except OSError:
+    pass
+print(json.dumps({"working":working, "turns":[{"role":x["role"],"text":clean(x["text"][:12000])} for x in rows if x.get("role") in ("user","assistant") and isinstance(x.get("text"),str)]}))
 `;
 
 /** Clears only the owner's web-chat context; the same lock prevents racing an active turn. */
@@ -591,12 +603,19 @@ export async function readChatJob(owner: ChatOwner, taskId: string) {
   if (result.exitCode !== 0) return { status: "failed", error: "Your DigiSelf’s chat process stopped. Check its VM and try again." };
   return output(result.stdout);
 }
-export async function readChatHistory(owner: ChatOwner) {
+export async function readChatSnapshot(owner: ChatOwner) {
   const result = await boat(`/sandboxes/${encodeURIComponent(owner.sandboxId)}/commands`, { method: "POST", body: JSON.stringify({ command: `python3 -c ${shellQuote(HISTORY_SCRIPT)}`, timeoutSeconds: 10 }) });
   if (result.exitCode !== 0 || typeof result.stdout !== "string" || result.stdout.length > 600000) throw new ChatError("Your agent’s conversation is unavailable. Reconnect before sending a task.", 503);
   try {
     const parsed = JSON.parse(result.stdout);
-    if (!Array.isArray(parsed.turns)) return [];
-    return parsed.turns.filter((x: { role?: unknown; text?: unknown }) => ["user", "assistant"].includes(String(x?.role)) && typeof x?.text === "string").slice(-12).map((x: { role: string; text: string }) => ({ role: x.role, text: x.text.slice(0, MAX_OUTPUT) }));
-  } catch { return []; }
+    const rows = Array.isArray(parsed.turns) ? parsed.turns : [];
+    const turns = rows
+      .filter((row: { role?: unknown; text?: unknown }) =>
+        (row?.role === "user" || row?.role === "assistant") && typeof row.text === "string")
+      .slice(-12)
+      .map((row: { role: string; text: string }) => ({ role: row.role, text: row.text.slice(0, MAX_OUTPUT) }));
+    return { turns, working: parsed.working === true };
+  } catch {
+    return { turns: [], working: false };
+  }
 }

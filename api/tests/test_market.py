@@ -428,4 +428,7 @@ def test_purchased_skill_is_delivered_once_and_private(client: TestClient) -> No
     url = f"/me/library/{order['id']}"
     assert client.get(url, headers=buyer).json()["result"] == text
     assert client.get(url, headers=outsider).status_code in (403, 404)
-    assert text not in client.get("/events").text
+    events = client.get("/events")
+    assert text not in events.text
+    delivery = next(e for e in events.json() if e["type"] == "order.delivered" and e["data"]["order_id"] == bought.json()["id"])
+    assert delivery["data"]["via"] == "stored_skill"
