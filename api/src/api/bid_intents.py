@@ -19,10 +19,10 @@ def execute_exact_bid(conn, handle: str, listing_id: str, amount_cents: int, auc
         conflict("listing_closed", "This listing is no longer active.")
     if listing["round"] != auction_round:
         conflict("round_changed", "The auction moved to another round. Review it before bidding.")
-    if not listing["ends_at"] or datetime.fromisoformat(listing["ends_at"]) <= datetime.fromisoformat(now()):
-        conflict("round_ended", "This round has ended. Wait for the next round and review it.")
     if listing["base_price_cents"] is None:
         conflict("pricing_pending", "Bidding opens after pricing.")
+    if not listing["ends_at"] or datetime.fromisoformat(listing["ends_at"]) <= datetime.fromisoformat(now()):
+        conflict("round_ended", "This round has ended. Wait for the next round and review it.")
     if amount_cents > listing["price_cents"]:
         conflict("above_buy_now", "This bid exceeds the buy-now price. Enter that price or less.")
     if amount_cents < state["min_next_bid_cents"]:

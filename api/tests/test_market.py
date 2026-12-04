@@ -211,7 +211,8 @@ def test_without_web_prices_the_auction_waits_for_keenable(client: TestClient, f
     assert listing["benchmark"] is None and listing["auction"]["base_price_basis"] == "pending"
     assert listing["auction"]["ends_at"] is None and listing["auction"]["min_next_bid_cents"] is None
     resp = client.post(f"/listings/{listing['id']}/bids", json=bid_intent(client, listing['id'], 2000), headers=remy)
-    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "round_ended"
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "pricing_pending"
+    assert resp.json()["detail"]["error"] == "Bidding opens after pricing."
 
     # Keenable comes back: the background housekeeping opens the auction with a web-estimated base
     from tests.conftest import fake_search
