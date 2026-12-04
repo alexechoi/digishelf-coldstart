@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import a from "./agent.module.css";
 
 export type Tab = { id: string; label: string; n: number; done: boolean; content: ReactNode };
-export const AdvanceSetupStep = createContext<((from: "profile" | "sessions") => void) | null>(null);
+export const AdvanceSetupStep = createContext<((from: "profile" | "sessions" | "skills") => void) | null>(null);
 
 /** Step tabs. The open tab follows the URL hash (#sessions), so reloads and links keep it. */
 export function StepTabs({
@@ -31,12 +31,13 @@ export function StepTabs({
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${id}`);
   }, []);
 
-  const advance = useCallback((from: "profile" | "sessions") => {
+  const advance = useCallback((from: "profile" | "sessions" | "skills") => {
     if (activeStep.current !== from) return;
-    const next = from === "profile" ? "sessions" : "launch";
-    open(next);
-    document.getElementById(`tab-${next}`)?.focus({ preventScroll: true });
-  }, [open]);
+    const next = from === "profile" ? "sessions" : from === "sessions" ? "skills" : "launch";
+    const target = tabs.some((t) => t.id === next) ? next : "launch";
+    open(target);
+    document.getElementById(`tab-${target}`)?.focus({ preventScroll: true });
+  }, [open, tabs]);
 
   useEffect(() => {
     const fromUrl = () => {
@@ -128,7 +129,7 @@ export function StepTabs({
           id={`panel-${t.id}`}
           aria-labelledby={`tab-${t.id}`}
           hidden={active !== t.id}
-          className={`${a.panel} ${t.id === "earnings" ? a.earningsPanel : ""}`}
+          className={`${a.panel} ${t.id === "earnings" || t.id === "skills" ? a.earningsPanel : ""}`}
         >
           <AdvanceSetupStep.Provider value={advance}>{t.content}</AdvanceSetupStep.Provider>
         </section>

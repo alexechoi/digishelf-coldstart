@@ -1,0 +1,475 @@
+/* Signature motion language for DigiShelf Hosted Specialists:
+   staggered editorial card entrances, dark scanning viewport with sweeping #5099f9 lens,
+   orange-coral-pink spark bar, and shimmer thinking interstitial. */
+
+@keyframes spec-rise {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes spec-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes spec-pop {
+  from {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.spec-rise {
+  animation: spec-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.spec-stagger > * {
+  animation: spec-rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.spec-stagger > :nth-child(2) {
+  animation-delay: 75ms;
+}
+
+.spec-stagger > :nth-child(3) {
+  animation-delay: 150ms;
+}
+
+.spec-stagger > :nth-child(4) {
+  animation-delay: 225ms;
+}
+
+.spec-stagger > :nth-child(n + 5) {
+  animation-delay: 300ms;
+}
+
+.spec-bar-grow {
+  transform-origin: left;
+  animation: spec-grow-x 1100ms cubic-bezier(0.2, 0.8, 0.2, 1) 180ms both;
+}
+
+/* Dark Transcript-Scanning Stage */
+.spec-scan-viewport {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent 0%, #000 15% 85%, transparent 100%);
+  mask-image: linear-gradient(transparent 0%, #000 15% 85%, transparent 100%);
+}
+
+@keyframes spec-scan-scroll {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-50%);
+  }
+}
+
+.spec-scan-track {
+  animation: 11s linear infinite spec-scan-scroll;
+}
+
+@keyframes spec-scan-sweep {
+  0% {
+    top: 8%;
+  }
+  100% {
+    top: 92%;
+  }
+}
+
+.spec-scanline {
+  top: 8%;
+  animation: 1.35s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate spec-scan-sweep;
+}
+
+@keyframes spec-scan-lens {
+  0% {
+    clip-path: inset(calc(8% - 42px) -8% calc(92% - 42px));
+  }
+  100% {
+    clip-path: inset(calc(92% - 42px) -8% calc(8% - 42px));
+  }
+}
+
+.spec-scan-lens {
+  pointer-events: none;
+  animation: 1.35s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate spec-scan-lens;
+}
+
+.spec-scan-lit {
+  transform: scale(1.03);
+  box-shadow:
+    0 0 0 2px #5099f9,
+    0 8px 22px -6px rgba(80, 153, 249, 0.65);
+}
+
+@keyframes spec-rider-sway {
+  0% {
+    transform: translateX(-26px);
+  }
+  100% {
+    transform: translateX(26px);
+  }
+}
+
+@keyframes spec-rider-drift {
+  0% {
+    transform: translateY(-8px) rotate(-5deg);
+  }
+  100% {
+    transform: translateY(10px) rotate(5deg);
+  }
+}
+
+.spec-rider-sway {
+  animation: 3.1s ease-in-out infinite alternate spec-rider-sway;
+}
+
+.spec-rider {
+  animation: 2s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate spec-rider-drift;
+}
+
+/* Progress bar pop, land, shine & burst sparks */
+@keyframes spec-bar-pop {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  40% {
+    transform: scaleY(1.42);
+  }
+}
+
+@keyframes spec-bar-land {
+  0% {
+    transform: scale(1);
+  }
+  16% {
+    transform: scale(1.03, 0.6);
+  }
+  38% {
+    transform: scale(0.99, 1.75);
+  }
+  58% {
+    transform: scale(1.005, 0.88);
+  }
+  78% {
+    transform: scaleY(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes spec-bar-shine {
+  0% {
+    inset-inline-start: -45%;
+  }
+  100% {
+    inset-inline-start: 115%;
+  }
+}
+
+@keyframes spec-counter-land {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes spec-spark {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateX(30px) scale(0.3);
+  }
+}
+
+@keyframes spec-burst {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateX(0) scale(1.2);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateX(60px) translateY(8px) scale(0.2);
+  }
+}
+
+.spec-bar-pop {
+  animation: 0.42s cubic-bezier(0.3, 1.6, 0.5, 1) spec-bar-pop;
+}
+
+.spec-bar-land {
+  transform-origin: 100%;
+  animation: 0.6s ease-out spec-bar-land;
+}
+
+.spec-bar-shine {
+  position: absolute;
+  inset-block: 0;
+  width: 42%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  animation: 0.65s ease-in-out 80ms both spec-bar-shine;
+}
+
+.spec-counter-land {
+  display: inline-block;
+  animation: 0.46s cubic-bezier(0.3, 1.6, 0.5, 1) 60ms spec-counter-land;
+}
+
+.spec-spark,
+.spec-burst {
+  position: absolute;
+  border-radius: 9999px;
+  background: var(--c, #ffd166);
+}
+
+.spec-spark {
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  animation: 0.65s ease-out both spec-spark;
+}
+
+.spec-burst {
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  animation: 0.78s cubic-bezier(0.15, 0.8, 0.3, 1) both spec-burst;
+}
+
+/* Shimmer Thinking Interstitial */
+@keyframes spec-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes spec-think-tilt {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  25%,
+  50% {
+    transform: rotate(-4deg) scale(1.015);
+  }
+  75% {
+    transform: rotate(3deg) scale(1);
+  }
+}
+
+@keyframes spec-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+@keyframes spec-text-shimmer {
+  to {
+    background-position: 0%;
+  }
+}
+
+@keyframes spec-rainbow {
+  to {
+    background-position: 200% 0;
+  }
+}
+
+.spec-orbit-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 13.5rem;
+  height: 13.5rem;
+  animation: spec-pop 650ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.spec-orbit-glow {
+  position: absolute;
+  inset: 1.75rem;
+  border-radius: 9999px;
+  background: conic-gradient(#ff4242, #a0ff42, #40a1ff, #43d0ff, #a142fe, #ff4242);
+  filter: blur(1.75rem);
+  opacity: 0.38;
+  animation: 17s linear infinite spec-spin;
+}
+
+.spec-orbit-head {
+  position: relative;
+  z-index: 2;
+  width: 7.25rem;
+  height: 7.25rem;
+  border-radius: 9999px;
+  border: 2px solid #e5e5e5;
+  background: #ffffff;
+  box-shadow: 0 6px 0 0 #e5e5e5;
+  padding: 5px;
+  transform-origin: 50% 85%;
+  animation: 6.4s ease-in-out infinite spec-think-tilt;
+}
+
+.spec-orbit-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.spec-orbit-dot {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 9999px;
+  border: 2px solid var(--edge);
+  background: var(--fill);
+  box-shadow: 0 2px 0 0 var(--edge);
+  width: var(--size);
+  height: var(--size);
+  top: var(--top);
+}
+
+.spec-orbit-0 {
+  animation: 11s linear infinite spec-spin;
+}
+.spec-orbit-1 {
+  rotate: 140deg;
+  animation: 13s linear infinite reverse spec-spin;
+}
+.spec-orbit-2 {
+  rotate: 250deg;
+  animation: 19s linear infinite spec-spin;
+}
+.spec-orbit-3 {
+  rotate: 70deg;
+  animation: 23s linear infinite reverse spec-spin;
+}
+.spec-orbit-4 {
+  rotate: 200deg;
+  animation: 29s linear infinite spec-spin;
+}
+
+.spec-thought-badge {
+  position: absolute;
+  top: 0.85rem;
+  inset-inline-end: 0.85rem;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 1rem;
+  border: 2px solid #e5e5e5;
+  background: #ffffff;
+  box-shadow: 0 3px 0 0 #e5e5e5;
+  animation: 4.2s ease-in-out infinite spec-float;
+}
+
+.spec-shimmer-text {
+  color: transparent;
+  background-image:
+    linear-gradient(90deg, transparent calc(50% - 58px), #ffffff, transparent calc(50% + 58px)),
+    linear-gradient(#525252, #525252);
+  background-position: 100%;
+  background-repeat: no-repeat;
+  background-size: 250% 100%, auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: spec-text-shimmer 1.75s linear infinite;
+}
+
+.spec-rainbow-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #ff4242, #a0ff42, #40a1ff, #43d0ff, #a142fe, #ff4242);
+  background-size: 200% 100%;
+  animation: 3s linear infinite spec-rainbow;
+  transition: width 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spec-rainbow-fill::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  inset-inline: 6px;
+  height: 3px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.42);
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .spec-rise,
+  .spec-stagger > *,
+  .spec-bar-grow,
+  .spec-scan-track,
+  .spec-rider,
+  .spec-rider-sway,
+  .spec-bar-pop,
+  .spec-bar-land,
+  .spec-counter-land,
+  .spec-orbit-stage,
+  .spec-orbit-glow,
+  .spec-orbit-head,
+  .spec-orbit-0,
+  .spec-orbit-1,
+  .spec-orbit-2,
+  .spec-orbit-3,
+  .spec-orbit-4,
+  .spec-thought-badge,
+  .spec-rainbow-fill {
+    animation: none !important;
+  }
+
+  .spec-scanline {
+    animation: none !important;
+    top: 50%;
+  }
+
+  .spec-scan-lens {
+    animation: none !important;
+    clip-path: inset(calc(50% - 42px) -8%);
+  }
+
+  .spec-bar-shine,
+  .spec-spark,
+  .spec-burst {
+    display: none;
+  }
+
+  .spec-shimmer-text {
+    color: #525252;
+    background-image: none;
+    animation: none;
+  }
+}

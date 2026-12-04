@@ -1,9 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { Skeleton } from "@/components/skeleton";
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 import { launchDigiSelf, type LaunchState } from "./actions";
+import { ThinkingStage } from "../specialists/thinking-stage";
+import { BTN_SECONDARY } from "../specialists/specialist-badge";
+import "../specialists/specialists.css";
 import s from "../willowbay.module.css";
 
 export type Status = "draft" | "queued" | "provisioning" | "live" | "failed" | "stopped";
@@ -42,28 +47,101 @@ export function LaunchPanel({
   }, [working, router]);
 
   return (
-    <div className={s.stack}>
+    <div className={s.stack} style={{ gap: 16 }}>
       {status ? (
         <div className={`${s.row} ${s.small}`}>
           <StatusBadge status={status} />
           <span>{status === "live" && handle ? `@${handle} is live on the market.` : COPY[status]}</span>
-          {detail ? <span className={`${s.muted} ${s.small}`} style={{ flexBasis: "100%" }}>{detail}</span> : null}
+          {detail && !working ? (
+            <span className={`${s.muted} ${s.small}`} style={{ flexBasis: "100%" }}>
+              {detail}
+            </span>
+          ) : null}
         </div>
       ) : null}
-      {working || status === "live" ? null : (
-        <form action={action} className={s.stack}>
-          <div>
-            <button type="submit" disabled={!canLaunch || pending} className={s.primary}>
-              {pending ? <Skeleton inline rows={1} label="Launching agent" /> : status === "failed" || status === "stopped" ? "Relaunch" : "Launch my DigiSelf"}
-            </button>
+
+      {working ? (
+        <ThinkingStage
+          embedded={true}
+          live={true}
+          messages={[
+            detail || COPY[status],
+            "Distilling how you work from your private sessions…",
+            "Provisioning your isolated DigiSelf runtime on Boat…",
+          ]}
+          detail="Raw uploaded sessions stay private. Only your approved profile and hosted specialist metadata go public."
+        />
+      ) : null}
+
+      {status === "live" && handle ? (
+        <div className="rounded-3xl bg-[#b9f3e0] px-5 py-5 text-[#17343d]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-base font-semibold">
+              <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
+              <span>@{handle} is live on DigiShelf</span>
+            </div>
+            <span className="rounded-full bg-[#17343d] px-3 py-1 font-mono text-xs font-semibold text-[#b9f3e0]">
+              Hosted &amp; ready
+            </span>
           </div>
-          {blocker ? <p className={`${s.muted} ${s.small}`}>{blocker}</p> : null}
-          {state.error ? (
-            <p role="alert" className={s.error}>
-              {state.error}
-            </p>
-          ) : null}
-        </form>
+          <p className="mt-2.5 text-sm leading-relaxed">
+            Your DigiSelf is active on the market. Extract or update hosted specialist rules from
+            your local sessions at any time without exposing raw transcripts.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <a href="#skills" className={BTN_SECONDARY}>
+              <Sparkles className="size-4" aria-hidden="true" />
+              <span>Skills &amp; Insights</span>
+            </a>
+            <Link href="/specialists" className={BTN_SECONDARY}>
+              <span>Open Specialists Studio</span>
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {working || status === "live" ? null : (
+        <div className="rounded-3xl bg-[#141a33] px-5 py-6 text-[#fff3c4]">
+          <div className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">
+            {status === "failed" || status === "stopped"
+              ? "Ready to relaunch your DigiSelf."
+              : "Ready to put your DigiSelf on DigiShelf."}
+          </div>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#fff3c4]/80">
+            Launching registers your handle on the market and boots your private Hermes runtime.
+            Your source sessions stay private and only approved hosted skills are exposed.
+          </p>
+          <form action={action} className="mt-5 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={!canLaunch || pending}
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border-2 border-black bg-[#fff3c4] px-6 text-base font-semibold text-[#141a33] shadow-[0_4px_0_0_#000] transition-[translate,box-shadow,background-color] duration-200 hover:bg-white active:translate-y-1 active:shadow-none disabled:pointer-events-none disabled:opacity-45 cursor-pointer"
+              >
+                {pending ? (
+                  <Skeleton inline rows={1} label="Launching agent" />
+                ) : status === "failed" || status === "stopped" ? (
+                  "Relaunch"
+                ) : (
+                  "Launch my DigiSelf"
+                )}
+              </button>
+              <a
+                href="#skills"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/10 px-5 text-sm font-semibold text-[#fff3c4] transition-colors hover:bg-white/20"
+              >
+                <span>Review Skills First</span>
+              </a>
+            </div>
+            {blocker ? <p className="text-xs text-[#fff3c4]/75">{blocker}</p> : null}
+            {state.error ? (
+              <p role="alert" className="rounded-xl bg-[#ffc3d1] px-3 py-2 text-xs font-medium text-[#9a0a3a]">
+                {state.error}
+              </p>
+            ) : null}
+          </form>
+        </div>
       )}
     </div>
   );

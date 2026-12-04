@@ -12,7 +12,9 @@ import { ProfileForm } from "./profile-form";
 import { UploadedSessions } from "./uploads";
 import { TopUp } from "./topup";
 import { PaymentControls } from "./payment-controls";
-import { agentStats } from "@/lib/market";
+import { agentStats, marketUrl } from "@/lib/market";
+import { parseLiveSpecialists, type SpecialistCapsuleMeta } from "../specialists/specialists-data";
+import { DigiSelfSkillsPanel } from "./digiself-skills-panel";
 import { StepTabs, type Tab } from "./tabs";
 import characters from "../../../public/willowbay/characters.json";
 import w from "../willowbay.module.css";
@@ -63,7 +65,16 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
 
   const marketHandle = digiself?.market_handle ?? digiself?.handle ?? null;
   const { data: { session } } = await supabase.auth.getSession();
-  const stats = status === "live" && marketHandle ? await agentStats(marketHandle, session?.access_token) : null;
+  const [stats, liveSpecialists] = await Promise.all([
+    status === "live" && marketHandle ? agentStats(marketHandle, session?.access_token) : Promise.resolve(null),
+    fetch(`${marketUrl()}/listings?limit=50`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(2500),
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data): SpecialistCapsuleMeta[] => parseLiveSpecialists(data))
+      .catch((): SpecialistCapsuleMeta[] => []),
+  ]);
 
   const live = status === "live";
   const settingUp = status === "draft" && setup === "1";
@@ -131,14 +142,46 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
                 Nothing uploaded yet. Your DigiSelf learns how you work from your Claude Code and Codex session logs.
               </p>
             )}
-            {steps.sessions && !steps.launch ? next("launch", "launch it") : null}
+            {sessions > 0 ? (
+              <div className="mt-2 rounded-3xl bg-[#141a33] px-5 py-5 text-[#fff3c4]">
+                <div className="font-serif text-xl font-medium tracking-tight">
+                  {sessions} {sessions === 1 ? "session" : "sessions"} ready to scan
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#fff3c4]/80">
+                  Run the local-first scan &amp; redaction preview to extract conditional specialist
+                  rules before launching your DigiSelf.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <a
+                    href="#skills"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border-2 border-black bg-[#fff3c4] px-5 text-sm font-semibold text-[#141a33] shadow-[0_4px_0_0_#000] transition-[translate,box-shadow,background-color] duration-200 hover:bg-white active:translate-y-1 active:shadow-none"
+                  >
+                    Scan sessions &amp; review skills →
+                  </a>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       ),
     },
     {
-      id: "launch",
+      id: "skills",
       n: 3,
+      label: "Skills & Insights",
+      done: live,
+      content: (
+        <DigiSelfSkillsPanel
+          handle={marketHandle}
+          sessionCount={sessions}
+          liveSpecialists={liveSpecialists}
+          showContinueToLaunch={!live}
+        />
+      ),
+    },
+    {
+      id: "launch",
+      n: 4,
       label: "Launch",
       done: steps.launch,
       content: (
@@ -153,12 +196,18 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
     },
   ];
   if (live && marketHandle) {
-    tabs.push({ id: "earnings", n: 4, label: "Budget", done: funded, content: <TopUp key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} stats={stats} /> });
+    tabs.push({ id: "earnings", n: 5, label: "Budget", done: funded, content: <TopUp key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} stats={stats} /> });
     if (stats?.wallet_mode === "test") {
-      tabs.push({ id: "payments", n: 5, label: "Payments", done: true, content: <PaymentControls key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} /> });
+      tabs.push({ id: "payments", n: 6, label: "Payments", done: true, content: <PaymentControls key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} /> });
     }
   }
-  const initial = settingUp ? "sessions" : selected ? "profile" : live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
+  const initial = settingUp
+    ? (sessions > 0 ? "skills" : "sessions")
+    : selected
+      ? "profile"
+      : live
+        ? "earnings"
+        : (tabs.find((t) => !t.done)?.id ?? "profile");
   const orderedTabs = settingUp ? [...tabs.slice(1), tabs[0]].map((tab, index) => ({ ...tab, n: index + 1 })) : tabs;
 
   return (

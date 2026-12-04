@@ -1,34 +1,35 @@
-/* Willowbay look, from Cordelia's DigiList prototype (light only). Shared by /agent, /agents,
-   /login and /account as a CSS module, so globals.css stays untouched. */
+/* Crisp editorial light theme shared across /agent, /agents, /login, /wallet, and /account.
+   Preserves every exported class name for drop-in compatibility. */
 
 .page {
   flex: 1;
-  background: #dce5eb;
-  color: #223b34;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #ffffff;
+  color: #0a0a0a;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 1rem;
-  line-height: 1.48;
+  line-height: 1.5;
 }
 
 .inner {
   max-width: 48rem;
   margin: 0 auto;
-  padding: 48px 20px 72px;
+  padding: 40px 20px 72px;
   display: flex;
   flex-direction: column;
-  gap: 19px;
+  gap: 20px;
 }
 
 .display {
-  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  font-weight: 700;
+  font-family: var(--font-serif), Georgia, "Times New Roman", serif;
+  font-weight: 500;
   letter-spacing: -0.02em;
+  color: #0a0a0a;
 }
 
 .title {
   composes: display;
-  font-size: 2rem;
-  line-height: 1.15;
+  font-size: clamp(2rem, 4vw, 2.5rem);
+  line-height: 1.1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -36,7 +37,7 @@
 }
 
 .muted {
-  color: #45605a;
+  color: #737373;
 }
 
 .small {
@@ -47,16 +48,16 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: clamp(18px, 3.2vw, 27px);
-  border-radius: 26px;
-  border: 1px solid rgba(52, 94, 78, 0.19);
-  background: linear-gradient(139deg, rgba(252, 252, 242, 0.91), rgba(239, 246, 232, 0.72));
-  box-shadow: inset 0 0 0 1px #ffffff38, 0 9px 28px #35574a14;
+  padding: clamp(20px, 3.2vw, 28px);
+  border-radius: 24px;
+  border: 1px solid #e5e5e5;
+  background: #ffffff;
 }
 
 .stepTitle {
   composes: display;
-  font-size: 1.3rem;
+  font-size: 1.45rem;
+  line-height: 1.2;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -69,25 +70,27 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 0.85rem;
-  font-weight: 700;
+  border-radius: 9999px;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0;
-  background: #fcfff7;
-  color: #33554a;
-  border: 1px solid rgba(52, 94, 78, 0.35);
+  background: #f5f5f5;
+  color: #171717;
+  border: 1px solid #e5e5e5;
 }
 
 .stepDone {
-  background: #245c4b;
-  border-color: #245c4b;
-  color: #fffdf3;
+  background: #b9f3e0;
+  border-color: #7ee0b5;
+  color: #17343d;
 }
 
 .subhead {
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #0a0a0a;
 }
 
 .stack {
@@ -125,25 +128,27 @@
   flex-direction: column;
   gap: 6px;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
+  color: #171717;
 }
 
 .hint {
   font-size: 0.75rem;
   font-weight: 400;
-  color: #45605a;
+  color: #737373;
 }
 
 .input {
   width: 100%;
   min-height: 44px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid #5d7e6a80;
-  background: #fafff5;
-  color: #223b34;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #d4d4d4;
+  background: #ffffff;
+  color: #0a0a0a;
   font: inherit;
   font-weight: 400;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 textarea.input {
@@ -151,11 +156,12 @@ textarea.input {
 }
 
 .input::placeholder {
-  color: #7d948c;
+  color: #a3a3a3;
 }
 
 .inputLocked {
-  opacity: 0.65;
+  opacity: 0.6;
+  background: #fafafa;
 }
 
 .handleRow {
@@ -165,56 +171,68 @@ textarea.input {
 }
 
 .at {
-  color: #45605a;
-  font-weight: 600;
+  color: #737373;
+  font-weight: 500;
 }
 
 .btn {
-  height: 44px;
-  padding: 0 18px;
+  height: 46px;
+  padding: 0 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  gap: 8px;
+  border-radius: 10px;
+  border: 2px solid #000000;
+  box-shadow: 0 4px 0 0 #000000;
   font: inherit;
-  font-weight: 600;
+  font-size: 0.9375rem;
+  font-weight: 500;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+  transition: translate 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 150ms ease-out;
+}
+
+.btn:active:not(:disabled) {
+  translate: 0 4px;
+  box-shadow: none;
+  transition-duration: 0ms;
 }
 
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+  pointer-events: none;
 }
 
 .primary {
   composes: btn;
-  background: #245c4b;
-  border: 1px solid #245c4b;
-  color: #fffdf3;
+  background: #333333;
+  color: #fafafa;
 }
 
 .primary:hover:not(:disabled) {
-  background: #194637;
-  border-color: #194637;
+  background: #404040;
 }
 
 .secondary {
   composes: btn;
-  background: #fcfff7;
-  border: 1px solid rgba(52, 94, 78, 0.35);
-  color: #223b34;
+  background: #ffffff;
+  color: #171717;
 }
 
 .secondary:hover:not(:disabled) {
-  background: #f1f8ea;
+  background: #f5f5f5;
 }
 
 .input:focus-visible,
 .btn:focus-visible,
 .link:focus-visible {
-  outline: 3px solid #337966;
+  outline: 2px solid #0a0a0a;
   outline-offset: 2px;
 }
 
@@ -223,27 +241,28 @@ textarea.input {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 22px 16px;
+  padding: 24px 16px;
   text-align: center;
   font-size: 0.875rem;
-  border: 2px dashed #56806c;
-  border-radius: 16px;
-  background: #f8fff8a0;
+  border: 2px dashed #d4d4d4;
+  border-radius: 18px;
+  background: #fafafa;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .dropzoneActive {
-  background: #eef8ee;
-  border-color: #245c4b;
+  background: #eff6ff;
+  border-color: #5099f9;
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 6px 11px;
-  border-radius: 999px;
-  background: #e6efdf;
-  color: #33554a;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: #f5f5f5;
+  color: #171717;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0;
@@ -251,17 +270,18 @@ textarea.input {
 }
 
 .badgeWorking {
-  background: #f2e7bd;
-  color: #5c4a14;
+  background: #fdedb0;
+  color: #5a4a00;
 }
 
 .badgeDone {
-  background: #d9e8d2;
+  background: #b9f3e0;
+  color: #17343d;
 }
 
 .badgeFailed {
-  background: #f3dcd3;
-  color: #7a2e1f;
+  background: #ffc3d1;
+  color: #9a0a3a;
 }
 
 .code {
@@ -271,52 +291,59 @@ textarea.input {
   padding: 10px 12px;
   overflow-x: auto;
   white-space: nowrap;
-  border-radius: 10px;
-  border: 1px solid rgba(52, 94, 78, 0.35);
-  background: #fcfff7;
-  color: #223b34;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.85rem;
+  border-radius: 12px;
+  border: 1px solid #e5e5e5;
+  background: #fafafa;
+  color: #171717;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
 }
 
 .codeMuted {
-  color: #45605a;
+  color: #737373;
 }
 
 .placeholder {
-  color: #9a6b12;
+  color: #f05100;
   font-weight: 600;
 }
 
 .inlineCode {
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(52, 94, 78, 0.08);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: #f5f5f5;
+  color: #171717;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
 }
 
 .link {
-  color: #245c4b;
+  color: #0a0a0a;
   font-size: 0.875rem;
+  font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
+.link:hover {
+  color: #5099f9;
+}
+
 .success {
-  color: #245c4b;
+  color: #009767;
   font-size: 0.875rem;
   font-weight: 600;
 }
 
 .error {
-  color: #a33a22;
+  color: #e40014;
   font-size: 0.875rem;
+  font-weight: 500;
 }
 
 .progress {
   width: 100%;
-  accent-color: #245c4b;
+  accent-color: #5099f9;
 }
 
 .narrow {
@@ -338,9 +365,9 @@ textarea.input {
 .list {
   display: flex;
   flex-direction: column;
-  border-radius: 17px;
-  border: 1px solid rgba(52, 94, 78, 0.19);
-  background: #fcfff7b0;
+  border-radius: 18px;
+  border: 1px solid #e5e5e5;
+  background: #fafafa;
   overflow: hidden;
 }
 
@@ -350,17 +377,18 @@ textarea.input {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 12px 15px;
+  padding: 13px 16px;
   font-size: 0.875rem;
+  background: #ffffff;
 }
 
 .listItem + .listItem {
-  border-top: 1px solid rgba(52, 94, 78, 0.12);
+  border-top: 1px solid #e5e5e5;
 }
 
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.85em;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84em;
 }
 
 .textButton {
@@ -369,14 +397,14 @@ textarea.input {
   background: none;
   font: inherit;
   font-size: 0.875rem;
-  color: #245c4b;
+  color: #171717;
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
 }
 
 .danger {
-  color: #a33a22;
+  color: #e40014;
 }
 
 .stats {
@@ -386,21 +414,22 @@ textarea.input {
 }
 
 .stat {
-  padding: 15px;
-  border-radius: 17px;
-  border: 1px solid rgba(52, 94, 78, 0.19);
-  background: #fcfff7b0;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid #e5e5e5;
+  background: #fafafa;
 }
 
 .statValue {
   composes: display;
-  font-size: 1.8rem;
+  font-size: 2rem;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 
 .agentName {
   composes: display;
-  font-size: 1.05rem;
+  font-size: 1.15rem;
 }
 
 .agentMeta {
@@ -408,7 +437,7 @@ textarea.input {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
-  color: #45605a;
+  color: #737373;
   font-size: 0.8rem;
 }
 
@@ -419,7 +448,7 @@ textarea.input {
 }
 
 .upload + .upload {
-  border-top: 1px solid rgba(52, 94, 78, 0.12);
+  border-top: 1px solid #e5e5e5;
 }
 
 .uploadSummary,
@@ -439,13 +468,14 @@ textarea.input {
 }
 
 .uploadSummary {
-  padding: 12px 15px;
+  padding: 12px 16px;
   font-size: 0.875rem;
+  background: #ffffff;
 }
 
 .uploadSummary:hover,
 .groupSummary:hover {
-  background: rgba(36, 92, 75, 0.05);
+  background: #f5f5f5;
 }
 
 .uploadTitle::before,
@@ -453,7 +483,7 @@ textarea.input {
   content: "▸";
   display: inline-block;
   width: 1.1em;
-  color: #56806c;
+  color: #737373;
   transition: transform 0.15s ease;
 }
 
@@ -466,19 +496,20 @@ textarea.input {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 0 15px 12px;
+  padding: 0 16px 12px;
+  background: #ffffff;
 }
 
 .group {
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.45);
-  border: 1px solid rgba(52, 94, 78, 0.1);
+  border-radius: 12px;
+  background: #fafafa;
+  border: 1px solid #e5e5e5;
 }
 
 .groupSummary {
   padding: 8px 10px;
   font-size: 0.85rem;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .fileList {

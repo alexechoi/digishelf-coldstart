@@ -1,0 +1,100 @@
+"use client";
+
+import Link from "next/link";
+import { useContext, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { BuyerFlow } from "../specialists/buyer-flow";
+import { SellerFlow } from "../specialists/seller-flow";
+import {
+  DEMO_SPECIALIST,
+  type SpecialistCapsuleMeta,
+} from "../specialists/specialists-data";
+import { AdvanceSetupStep } from "./tabs";
+import "../specialists/specialists.css";
+
+interface DigiSelfSkillsPanelProps {
+  handle: string | null;
+  sessionCount: number;
+  liveSpecialists: SpecialistCapsuleMeta[];
+  showContinueToLaunch: boolean;
+}
+
+export function DigiSelfSkillsPanel({
+  handle,
+  sessionCount,
+  liveSpecialists,
+  showContinueToLaunch,
+}: DigiSelfSkillsPanelProps) {
+  const [mode, setMode] = useState<"extract" | "buyer">("extract");
+  const advance = useContext(AdvanceSetupStep);
+
+  const allSpecialists: SpecialistCapsuleMeta[] =
+    liveSpecialists.length > 0 ? [...liveSpecialists, DEMO_SPECIALIST] : [DEMO_SPECIALIST];
+
+  const modeToggle = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div
+        role="tablist"
+        aria-label="DigiSelf Skills Studio mode"
+        className="grid w-full grid-cols-2 items-center gap-1 rounded-2xl border border-[#e5e5e5] bg-[#f5f5f5] p-1 sm:inline-flex sm:w-auto sm:rounded-full"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "extract"}
+          onClick={() => setMode("extract")}
+          className={`rounded-xl px-3 py-2 text-center text-xs font-semibold leading-tight transition-all sm:rounded-full sm:px-4 sm:text-sm cursor-pointer ${
+            mode === "extract"
+              ? "bg-[#171717] text-[#fafafa] shadow-xs"
+              : "text-[#525252] hover:text-[#0a0a0a]"
+          }`}
+        >
+          Extract My Specialist (Local-First)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "buyer"}
+          onClick={() => setMode("buyer")}
+          className={`rounded-xl px-3 py-2 text-center text-xs font-semibold leading-tight transition-all sm:rounded-full sm:px-4 sm:text-sm cursor-pointer ${
+            mode === "buyer"
+              ? "bg-[#171717] text-[#fafafa] shadow-xs"
+              : "text-[#525252] hover:text-[#0a0a0a]"
+          }`}
+        >
+          Preview Buyer Loop
+        </button>
+      </div>
+
+      <Link
+        href={mode === "extract" ? "/specialists?mode=extract" : "/specialists"}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-[#525252] underline underline-offset-4 hover:text-[#0a0a0a]"
+      >
+        <span>Full-screen Studio</span>
+        <ArrowUpRight className="size-3.5" aria-hidden="true" />
+      </Link>
+    </div>
+  );
+
+  if (mode === "buyer") {
+    return (
+      <BuyerFlow
+        embedded={true}
+        specialists={allSpecialists}
+        liveLoading={false}
+        modeToggleSlot={modeToggle}
+      />
+    );
+  }
+
+  return (
+    <SellerFlow
+      embedded={true}
+      ownerHandle={handle ?? undefined}
+      sessionCount={sessionCount}
+      modeToggleSlot={modeToggle}
+      onSwitchToBuyer={() => setMode("buyer")}
+      onContinueToLaunch={showContinueToLaunch ? () => advance?.("skills") : undefined}
+    />
+  );
+}

@@ -2,6 +2,7 @@ const market = "/willowbay/index.html";
 
 export function navigationItems(user: { email?: string } | null) {
   const marketLinks = [
+    { href: "/specialists", label: "Specialists" },
     { href: market + "#village", label: "Village" },
     { href: market + "#listings", label: "DigiListings" },
     { href: market + "#purchased", label: "Purchased" },
