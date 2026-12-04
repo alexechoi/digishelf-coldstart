@@ -17,7 +17,7 @@
     link.textContent = 'Sign in to view purchased work'; status.replaceChildren(link);
   }
   function setOwner(next) {
-    if (!(next === null || validOwner(next)) || owner === next) return;
+    if (stopped || !(next === null || validOwner(next)) || owner === next) return;
     owner = next; generation++; clearTimeout(timer); clearTimeout(identityTimer);
     activeRequest?.controller.abort(); activeRequest = null; identityRequest?.controller.abort(); identityRequest = null;
     clearLibrary(); failures = 0; status.replaceChildren();
@@ -27,7 +27,7 @@
     if (identityRequest || stopped || !visible()) return;
     clearTimeout(identityTimer);
     const request = {version:generation, controller:new AbortController()}; identityRequest = request;
-    const current = () => identityRequest === request && generation === request.version;
+    const current = () => !stopped && identityRequest === request && generation === request.version;
     try {
       const response = await fetch('/api/digiself/chat?identity=1', {cache:'no-store', signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(15000)])});
       if (!current()) return;
@@ -78,7 +78,7 @@
     // Chat readiness supplies only the verified account ID, never its private history.
     if (activeRequest || stopped || !visible() || typeof owner !== 'string') return;
     const request = {version:generation, owner, controller:new AbortController()}; activeRequest = request;
-    const current = () => activeRequest === request && generation === request.version && owner === request.owner;
+    const current = () => !stopped && activeRequest === request && generation === request.version && owner === request.owner;
     try {
       const response = await fetch('/api/digiself/purchases', {cache:'no-store', signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(15000)])});
       if (!current()) return;
@@ -102,7 +102,11 @@
   window.addEventListener('hashchange', navigate);
   window.addEventListener('focus', () => { void verifyOwner(); void refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { void verifyOwner(); void refresh(); } });
-  window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); clearTimeout(identityTimer); });
+  window.addEventListener('pagehide', () => {
+    stopped = true; generation++; clearTimeout(timer); clearTimeout(identityTimer);
+    activeRequest?.controller.abort(); activeRequest = null; identityRequest?.controller.abort(); identityRequest = null;
+    owner = undefined; clearLibrary(); status.replaceChildren();
+  });
   window.addEventListener('pageshow', event => { if (event.persisted) { stopped = false; navigate(); } });
   navigate();
   if (typeof switchView === 'function') switchView();
