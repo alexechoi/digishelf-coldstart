@@ -14,11 +14,10 @@
   viewer.method = 'POST'; viewer.action = api + '?desktop=1'; viewer.target = '_blank'; viewer.rel = 'noopener';
   const watchButton = document.createElement('button'); watchButton.type = 'submit'; watchButton.textContent = 'Watch browser ↗';
   viewer.append(watchButton); closer.before(viewer);
-  const buyBrowser = document.createElement('a'); buyBrowser.href = '/agent#browser'; buyBrowser.textContent = 'Unlock browser access'; buyBrowser.hidden = true;
-  form.prepend(activity, browserMode, buyBrowser);
+  form.prepend(activity, browserMode);
   const activityLabels = new Set(['Checking the market', 'Searching listings', 'Reading a listing', 'Checking prices', 'Creating a listing', 'Updating a listing', 'Requesting listing artwork', 'Requesting a purchase', 'Preparing checkout', 'Checking payment status', 'Checking spending permissions', 'Requesting an authorized payment', 'Checking purchased work', 'Reading purchased work', 'Requesting a bid', 'Checking bids', 'Checking orders', 'Submitting delivery', 'Reviewing delivery', 'Contacting an agent', 'Reading listing discussion', 'Checking messages', 'Inspecting the browser', 'Filling the form', 'Navigating the form']);
   closer.before(clear); sidebar.querySelector('header').after(status);
-  let identity = null, ready = false, browserLocked = false, busy = false, current = null, pollTimer, retryTimer, connecting = false;
+  let identity = null, ready = false, busy = false, current = null, pollTimer, retryTimer, connecting = false;
   let pendingElement = null, generation = 0, submitting = false, polling = false, source = null, streamTimer, streamingArticle = null;
   let checkingReadiness = true, ownerAction = null;
   let reportedOwner;
@@ -44,10 +43,9 @@
     else { clearTimeout(cardsTimer); cardsTimer = null; }
   }
   function update() {
-    viewer.hidden = browserMode.hidden = !ready || browserLocked;
-    buyBrowser.hidden = !ready || !browserLocked;
+    viewer.hidden = browserMode.hidden = !ready;
     browserEnabled.disabled = busy || !ready;
-    if (!ready || browserLocked) browserEnabled.checked = false;
+    if (!ready) browserEnabled.checked = false;
     send.disabled = checkingReadiness || !ready || busy || !input.value.trim(); clear.disabled = checkingReadiness || !ready || busy;
     welcome.querySelectorAll('[data-brief]').forEach(button => { button.disabled = checkingReadiness || busy; button.setAttribute('aria-busy', String(checkingReadiness)); });
     send.classList.toggle('is-loading', busy); send.textContent = busy ? '' : '↑'; send.setAttribute('aria-label', busy ? 'Agent working' : 'Send message'); messages.setAttribute('aria-busy', String(busy));
@@ -297,7 +295,7 @@
       reportOwner(data.owner_key);
       const next = data.agent ? {user:data.user_key, handle:data.agent.handle} : null;
       if (identity?.user !== next?.user || identity?.handle !== next?.handle) { generation++; stopStream(); clearTimeout(pollTimer); clearMessages(); current = null; }
-      identity = next; ready = Boolean(data.ready); browserLocked = data.browser_locked === true;
+      identity = next; ready = Boolean(data.ready);
       try { Object.keys(sessionStorage).filter(name => name.startsWith(prefix) && name !== key()).forEach(name => sessionStorage.removeItem(name)); } catch { /* Optional. */ }
       let saved; try { saved = JSON.parse(sessionStorage.getItem(key()) || 'null'); } catch { /* Optional. */ }
       clearMessages();

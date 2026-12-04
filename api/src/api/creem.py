@@ -29,7 +29,6 @@ PRODUCT_NAME = "DigiSelf budget"
 UNIT_CENTS = 100
 MAX_PENDING = 5
 BASE_URL = "https://test-api.creem.io/v1"
-LIVE_BASE_URL = "https://api.creem.io/v1"
 REVERSED_STATUSES = {"refunded", "partialRefund", "partially_refunded", "chargedBack", "chargeback"}
 
 
@@ -75,11 +74,11 @@ def _checkout_url(value: Any) -> str:
 
 
 class Creem:
-    def __init__(self, api_key: str | None = None, http: httpx.Client | None = None, *, live: bool = False):
-        key = api_key or os.getenv("CREEM_LIVE_API_KEY" if live else "CREEM_API_KEY") or ""
-        if not key.startswith("creem_") or key.startswith("creem_test_") == live:
-            raise CreemError("The requested Creem environment is not configured")
-        self.http = http or httpx.Client(base_url=LIVE_BASE_URL if live else BASE_URL, timeout=20)
+    def __init__(self, api_key: str | None = None, http: httpx.Client | None = None):
+        key = api_key or os.getenv("CREEM_API_KEY")
+        if not key or not key.startswith("creem_test_"):
+            raise CreemError("Creem test payments are not configured")
+        self.http = http or httpx.Client(base_url=BASE_URL, timeout=20)
         self.http.headers["x-api-key"] = key
         self._products: dict[str, str] = {}
         self._product_lock = threading.Lock()
@@ -269,8 +268,6 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         raise ValueError("amount_cents must be an integer between 100 and 1000000")
     if not listing_id and amount_cents % UNIT_CENTS:
         raise ValueError("budget top-ups must be whole euros")
-    from .browser_access import require_sandbox_account
-    require_sandbox_account(db, handle)
     rid = _request_id(handle, request_id)
     requested = {"handle": handle, "amount_cents": amount_cents, "purpose": "order" if listing_id else "budget",
                  "listing_id": listing_id, "brief": brief, "success_url": success_url, "owner_id": owner_id, "save_card": save_card}
@@ -463,8 +460,7 @@ def _reverse_order_credits(conn: sqlite3.Connection, row: sqlite3.Row, target: i
                  "updated_at=? WHERE id=?", (target, target, now(), order["id"]))
 
 
-def _verified_reversal(row: sqlite3.Row | dict[str, Any], transaction: dict[str, Any], *,
-                       modes: set[str] | tuple[str, ...] = ("test", "sandbox")) -> dict[str, Any]:
+def _verified_reversal(row: sqlite3.Row | dict[str, Any], transaction: dict[str, Any]) -> dict[str, Any]:
     """Verify cumulative reversal facts against an exact, previously paid identity.
 
     Creem's transaction reference documents paid/refunded/partially_refunded/
@@ -472,7 +468,7 @@ def _verified_reversal(row: sqlite3.Row | dict[str, Any], transaction: dict[str,
     https://docs.creem.io/skills/creem-api/REFERENCE
     """
     gross = row["total_paid_cents"]
-    if (transaction.get("id") != row["transaction_id"] or transaction.get("mode") not in modes
+    if (transaction.get("id") != row["transaction_id"] or transaction.get("mode") not in ("test", "sandbox")
             or transaction.get("currency") != row["currency"] or type(transaction.get("amount_paid")) is not int
             or transaction["amount_paid"] != gross or type(transaction.get("amount")) is not int
             or transaction["amount"] != row["provider_amount_cents"]
@@ -638,18 +634,17 @@ def audit_settled(db: Database, limit: int = 5) -> int:
 def start_reconciler(get_database: Callable[[], Database], interval: float = 15.0) -> threading.Event:
     """Payment HTTP runs independently of the auction clock and pricing worker."""
     stop = threading.Event()
-    from . import browser_access, card_charges
-    if not enabled() and not browser_access.config():
+    if not enabled():
         return stop
 
     def loop() -> None:
+        from . import card_charges
         while not stop.wait(interval):
             try:
                 db = get_database()
                 refresh_pending(db)
                 card_charges.refresh_pending(db)
                 audit_settled(db)
-                browser_access.audit(db)
             except Exception:
                 log.exception("Payment reconciliation will retry on its next cycle")
 

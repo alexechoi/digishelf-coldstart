@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { publicOrigin } from "@/lib/origin";
 import { ownerKey } from "@/lib/owner-key";
-import { browserAccess } from "@/lib/market";
 import { ChatError, readChatInput, startChat, openChatBrowser, readChatJob, readChatHistory, clearChatHistory, projectChatUpdate, type ChatOwner } from "@/lib/digiself-chat";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -17,20 +16,7 @@ async function context(identityOnly = false) {
   if (error) throw new ChatError("Could not load your DigiSelf. Try again.", 503);
   const owner: ChatOwner | null = agent?.status === "live" && typeof agent.boat_sandbox_id === "string" && /^bx_[a-z0-9]+$/i.test(agent.boat_sandbox_id)
     ? { userId: user.id, sandboxId: agent.boat_sandbox_id, handle: agent.handle } : null;
-  return { user, agent, owner, supabase };
-}
-async function verifyBrowserAccess(viewer: Awaited<ReturnType<typeof context>>) {
-  const cutoff = process.env.CREEM_LIVE_FROM;
-  if (!cutoff || Date.parse(viewer.user.created_at) < Date.parse(cutoff)) return true;
-  if (!viewer.supabase) throw new ChatError("Browser access could not be verified.", 503);
-  const { data: { session } } = await viewer.supabase.auth.getSession();
-  if (!session) throw new ChatError("Sign in to verify your browser access.", 401);
-  const access = await browserAccess(session.access_token).catch(() => null);
-  if (!access) throw new ChatError("Browser access could not be verified. Try again.", 503);
-  return access.status === "paid" || access.status === "legacy";
-}
-async function requireBrowserAccess(viewer: Awaited<ReturnType<typeof context>>) {
-  if (!(await verifyBrowserAccess(viewer))) throw new ChatError("Open Browser access on Your DigiSelf to unlock the browser.", 402);
+  return { user, agent, owner };
 }
 function fail(error: unknown) {
   if (error instanceof ChatError) return json({ error: error.message, ...(error.status === 401 ? { sign_in_url: signIn } : {}) }, error.status);
@@ -42,8 +28,7 @@ export async function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     const identityOnly = params.get("identity") === "1";
-    const viewer = await context(identityOnly);
-    const { user, agent, owner } = viewer;
+    const { user, agent, owner } = await context(identityOnly);
     if (identityOnly) return json({ owner_key: ownerKey(user.id) });
     const task = params.get("task");
     if (task) {
@@ -90,8 +75,7 @@ export async function GET(request: Request) {
     if (owner && process.env.BOAT_AGENTS_API_KEY) {
       try { turns = await readChatHistory(owner); } catch { warning = "Your Boat VM is not reachable right now. You can try sending again later."; }
     }
-    const browserLocked = owner && !(await verifyBrowserAccess(viewer).catch(() => false));
-    return json({ ...(browserLocked ? { browser_locked: true } : {}), user_key: user.id, owner_key: ownerKey(user.id), agent: agent ? { handle: agent.handle, name: agent.display_name, status: agent.status, detail: agent.status_detail } : null,
+    return json({ user_key: user.id, owner_key: ownerKey(user.id), agent: agent ? { handle: agent.handle, name: agent.display_name, status: agent.status, detail: agent.status_detail } : null,
       ready: Boolean(owner && process.env.BOAT_AGENTS_API_KEY), turns, warning, setup_url: "/agent" });
   } catch (error) { return fail(error); }
 }
@@ -102,17 +86,14 @@ export async function POST(request: Request) {
     const origin = request.headers.get("origin");
     if (!origin || origin !== publicOrigin(request.headers, request.url)) throw new ChatError("Use the chat on this site.", 403);
     if (new URL(request.url).searchParams.get("desktop") === "1") {
-      const viewer = await context();
-      const { owner } = viewer;
+      const { owner } = await context();
       if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it first.", 409);
-      await requireBrowserAccess(viewer);
       const desktop = await openChatBrowser(owner);
       return new Response(null, { status: 303, headers: { ...headers, Location: desktop.href, "Referrer-Policy": "no-referrer" } });
     }
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ChatError("Send JSON.", 415);
     if (Number(request.headers.get("content-length")) > 16000) throw new ChatError("Message is too large.", 413);
-    const viewer = await context();
-    const { owner } = viewer;
+    const { owner } = await context();
     if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it on Your DigiSelf first.", 409);
     const reader = request.body?.getReader();
     if (!reader) throw new ChatError("Send valid JSON.", 400);
@@ -128,9 +109,7 @@ export async function POST(request: Request) {
     raw += decoder.decode();
     let value;
     try { value = JSON.parse(raw); } catch { throw new ChatError("Send valid JSON.", 400); }
-    const input = readChatInput(value);
-    if (input.browser) await requireBrowserAccess(viewer);
-    return json(await startChat(owner, input), 202);
+    return json(await startChat(owner, readChatInput(value)), 202);
   } catch (error) { return fail(error); }
 }
 

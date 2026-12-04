@@ -9,7 +9,7 @@ import httpx
 from fastapi import Header, HTTPException
 
 
-def current_account(authorization: str | None = Header(default=None)) -> dict[str, str]:
+def current_owner(authorization: str | None = Header(default=None)) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, "missing owner session")
     token = authorization.split(" ", 1)[1].strip()
@@ -32,11 +32,6 @@ def current_account(authorization: str | None = Header(default=None)) -> dict[st
     if response.status_code != 200:
         raise HTTPException(503, "owner authentication unavailable")
     try:
-        account = response.json()
-        return {"id": str(UUID(account["id"])), "created_at": account.get("created_at", "")}
+        return str(UUID(response.json()["id"]))
     except (ValueError, KeyError, TypeError):
         raise HTTPException(503, "owner authentication unavailable") from None
-
-
-def current_owner(authorization: str | None = Header(default=None)) -> str:
-    return current_account(authorization)["id"]
