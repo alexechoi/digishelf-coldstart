@@ -13,6 +13,18 @@ const euro = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 export const topupStorageKey = (accountId: string, handle: string) =>
   `digishelf:topup:${encodeURIComponent(accountId)}:${encodeURIComponent(handle)}`;
 
+/** Privacy settings can deny sessionStorage access; confirmation still uses its
+ * current, account-scoped in-memory reference and the provider return URL. */
+export function storedTopup(key: string): string | null {
+  try { return window.sessionStorage.getItem(key); } catch { return null; }
+}
+export function rememberTopup(key: string, id: string): void {
+  try { window.sessionStorage.setItem(key, id); } catch { /* current-run reference remains available */ }
+}
+export function forgetTopup(key: string): void {
+  try { window.sessionStorage.removeItem(key); } catch { /* storage may be disabled */ }
+}
+
 export function topupState(id: string, payment: Topup): TopupState {
   const state = { id, message: "", polling: false, success: false, recheck: false };
   switch (payment.status) {

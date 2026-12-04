@@ -7,7 +7,7 @@ import { Package, ShoppingBag, Wallet } from "lucide-react";
 import { AnalyticsBento } from "@/components/ui/analytics-bento";
 import type { MarketAgentStats } from "@/lib/market";
 import { checkTopup, startTopup } from "./topup-actions";
-import { pollTopup, topupStorageKey, type TopupState } from "./topup-state";
+import { pollTopup, topupStorageKey, storedTopup, rememberTopup, forgetTopup, type TopupState } from "./topup-state";
 import { TOPUP_AMOUNTS_EUR } from "./topup-amounts";
 import s from "../willowbay.module.css";
 import a from "./agent.module.css";
@@ -26,6 +26,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
   const currentScope = useRef(scope);
   const generation = useRef(0);
   const mounted = useRef(false);
+  const reference = useRef<{ scope: string; id: string } | null>(null);
   useLayoutEffect(() => {
     mounted.current = true;
     currentScope.current = scope;
@@ -40,18 +41,22 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
     const active = () => mounted.current && !controller.signal.aborted && generation.current === run && currentScope.current === scope;
     const params = new URLSearchParams(window.location.search);
     // Do not reuse the former unscoped key across accounts. References grant no access.
-    sessionStorage.removeItem("digishelf:topup");
+    forgetTopup("digishelf:topup");
     const returned = params.get("checkout_id") ?? params.get("topup_id");
-    const id = returned ?? sessionStorage.getItem(scope);
+    const id = returned ?? (reference.current?.scope === scope ? reference.current.id : storedTopup(scope));
     if (params.has("topup") || returned) window.history.replaceState(null, "", "/agent#earnings");
     if (id) {
-      sessionStorage.setItem(scope, id);
+      reference.current = { scope, id };
+      rememberTopup(scope, id);
       void pollTopup({ id, handle, signal: controller.signal,
         check: reference => checkTopup(reference, accountId, handle),
         onState: state => {
           if (!active()) return;
           setChecking({ scope, state });
-          if (!state.polling && !state.recheck) sessionStorage.removeItem(scope);
+          if (!state.polling && !state.recheck) {
+            forgetTopup(scope);
+            reference.current = null;
+          }
           if (state.success) router.refresh();
         },
       });
@@ -70,7 +75,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
           setError({ scope, message: res.error ?? "Couldn't start the checkout." });
           return;
         }
-        if (res.checkoutId) sessionStorage.setItem(scope, res.checkoutId);
+        if (res.checkoutId) { reference.current = { scope, id: res.checkoutId }; rememberTopup(scope, res.checkoutId); }
         window.location.assign(res.url);
       } catch {
         if (mounted.current && generation.current === run && currentScope.current === scope)

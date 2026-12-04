@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/skeleton";
 import w from "../willowbay.module.css";
 import s from "./payment-controls.module.css";
@@ -8,47 +8,112 @@ type Authorization = { id: string; state: string; max_charge_cents: number; tota
 type Payment = { checkout_id: string; purpose: string; status: string; amount_cents: number; verified_at?: string; checkout_url?: string; save_card?: boolean };
 type Settings = { enabled: boolean; mode: string; authorizations: Authorization[]; payments: Payment[] };
 const euro = (c: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(c / 100);
-async function request(body?: Record<string, unknown>) {
-  const response = await fetch("/api/digiself/payments", { method: body ? "POST" : "GET", cache: "no-store", signal: AbortSignal.timeout(30000),
-    ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+class PaymentRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+async function request(accountId: string, handle: string, signal: AbortSignal, body?: Record<string, unknown>) {
+  const response = await fetch("/api/digiself/payments", { method: body ? "POST" : "GET", cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+    headers: { "Content-Type": "application/json", "X-DigiShelf-Account": accountId, "X-DigiShelf-Handle": handle },
+    ...(body ? { body: JSON.stringify(body) } : {}) });
   const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : data.error || "Payments unavailable.");
+  if (!response.ok) throw new PaymentRequestError(typeof data.detail === "string" ? data.detail : data.error || "Payments unavailable.", response.status);
   return data;
 }
-export function PaymentControls() {
-  const generation = useRef(0);
+
+export function PaymentControls({ accountId, handle }: { accountId: string; handle: string }) {
+  // The inner boundary also resets state if a future caller omits its own key.
+  return <OwnerPaymentControls key={`${accountId}:${handle}`} accountId={accountId} handle={handle} />;
+}
+
+function OwnerPaymentControls({ accountId, handle }: { accountId: string; handle: string }) {
+  const lifetime = useRef({ active: false, version: 0 });
+  const requests = useRef(new Set<AbortController>());
+  const busyNow = useRef(false);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [setupKey, setSetupKey] = useState("");
+  const setupKey = useRef("");
   const [perCharge, setPerCharge] = useState("5");
   const [total, setTotal] = useState("20");
   const [accepted, setAccepted] = useState(false);
+  const active = useCallback((version: number) => lifetime.current.active && lifetime.current.version === version, []);
+  useLayoutEffect(() => {
+    const life = lifetime.current, pending = requests.current;
+    life.active = true;
+    return () => {
+      life.active = false; life.version++;
+      for (const controller of pending) controller.abort();
+      pending.clear();
+    };
+  }, []);
   const load = useCallback(async () => {
-    const version = ++generation.current;
-    try { const data = await request(); if (version === generation.current) { setSettings(data); setError(""); } }
-    catch (e) { if (version === generation.current) setError((e as Error).message); }
-  }, []);
-  useEffect(() => {
-    const version = ++generation.current;
-    request().then(data => { if (version === generation.current) setSettings(data); }).catch(e => { if (version === generation.current) setError(e.message); });
-    return () => { generation.current++; };
-  }, []);
-  useEffect(() => {
-    const onFocus = () => { if (!busy) void load(); };
-    window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus);
-  }, [busy, load]);
-  async function act(body: Record<string, unknown>) {
-    if (busy) return; generation.current++; setBusy(true); setError("");
+    if (!lifetime.current.active || busyNow.current) return;
+    const version = ++lifetime.current.version;
+    const controller = new AbortController(); requests.current.add(controller);
     try {
-      const data = await request(body);
+      const data = await request(accountId, handle, controller.signal);
+      if (!active(version)) return;
+      if (data.handle !== handle) throw new Error("Your account changed. Refresh payments.");
+      setSettings(data); setError("");
+    } catch (e) {
+      if (active(version)) { setSettings(null); setAccepted(false); setError((e as Error).message); }
+    } finally { requests.current.delete(controller); }
+  }, [accountId, handle, active]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  const invalidate = useCallback(() => {
+    lifetime.current.version++;
+    for (const controller of requests.current) controller.abort();
+    requests.current.clear(); busyNow.current = false;
+    setSettings(null); setAccepted(false); setBusy(false); setError("");
+  }, []);
+  useEffect(() => {
+    const revalidate = () => { invalidate(); void load(); };
+    const hide = () => invalidate();
+    const show = (event: PageTransitionEvent) => { if (event.persisted) revalidate(); };
+    const visibility = () => { if (document.hidden) hide(); else revalidate(); };
+    window.addEventListener("focus", revalidate);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.removeEventListener("focus", revalidate);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [load, invalidate]);
+  async function act(body: Record<string, unknown>) {
+    if (busyNow.current || !lifetime.current.active) return;
+    const version = ++lifetime.current.version;
+    const controller = new AbortController(); requests.current.add(controller);
+    busyNow.current = true; setBusy(true); setError("");
+    try {
+      const data = await request(accountId, handle, controller.signal, body);
+      if (!active(version)) return;
       if (body.action === "setup") {
         const url = new URL(data.checkout_url);
-        if (url.protocol !== "https:" || !/(^|\.)creem\.io$/.test(url.hostname)) throw new Error("Invalid Creem checkout link.");
+        if (url.protocol !== "https:" || url.username || url.password || !/(^|\.)creem\.io$/.test(url.hostname)) throw new Error("Invalid Creem checkout link.");
+        // Cookies may have changed in another tab without new React props.
+        // Verify the initiating owner again before following a paid setup link.
+        const current = await request(accountId, handle, controller.signal);
+        if (!active(version)) return;
+        if (current.handle !== handle) throw new PaymentRequestError("Your account changed. Refresh payments.", 409);
         window.location.assign(url.href); return;
       }
-      await load(); setAccepted(false);
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+      const refreshed = await request(accountId, handle, controller.signal);
+      if (!active(version)) return;
+      if (refreshed.handle !== handle) throw new Error("Your account changed. Refresh payments.");
+      setSettings(refreshed); setAccepted(false);
+    } catch (e) {
+      if (active(version)) {
+        if (e instanceof PaymentRequestError && [401, 403, 409].includes(e.status)) { setSettings(null); setAccepted(false); }
+        setError((e as Error).message);
+      }
+    } finally {
+      requests.current.delete(controller);
+      if (active(version)) { busyNow.current = false; setBusy(false); }
+    }
   }
   const verified = settings?.payments?.filter(p => p.status === "credited" && p.save_card === true);
   return <section className={s.panel} aria-labelledby="payments-title">
@@ -58,9 +123,8 @@ export function PaymentControls() {
     {settings?.enabled ? <>
       <p className={w.muted}>Let your agent charge a saved card within limits you set.</p>
       <button type="button" className={w.secondary} disabled={busy} onClick={() => {
-        let key = setupKey;
-        if (!key) { key = crypto.randomUUID(); setSetupKey(key); }
-        void act({ action: "setup", amount_cents: 500, request_id: key });
+        if (!setupKey.current) setupKey.current = crypto.randomUUID();
+        void act({ action: "setup", amount_cents: 500, request_id: setupKey.current });
       }}>Save card with Creem · {euro(500)}</button>
       <p className={s.note}>Adds {euro(500)} to your agent’s budget in the Creem test environment.</p>
       {verified?.length ? <form className={s.form} onSubmit={e => { e.preventDefault();
