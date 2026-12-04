@@ -32,7 +32,7 @@ async function AuthLink() {
   const user = await getUser();
   return (
     <nav className="site-navigation" aria-label="Main navigation">
-      {navigationItems(user).map(({ href, label }) => href.includes("#") ? (
+      {navigationItems(Boolean(user)).map(({ href, label }) => href.includes("#") ? (
         <a key={href} href={href}>{label}</a>
       ) : (
         <NavLink key={href} href={href}>{label}</NavLink>

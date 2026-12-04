@@ -14,7 +14,15 @@
         const hash = new URL(href, location.origin).hash;
         const link = publicLinks.find(anchor => hash ? anchor.hash === hash : anchor.pathname === href) || document.createElement('a');
         link.href = hash || href;
-        link.textContent = label;
+        if (href === '/account') {
+          const name = document.createElement('span');
+          name.className = 'site-navigation-account-label';
+          name.textContent = label;
+          link.title = label;
+          link.replaceChildren(name);
+        } else {
+          link.textContent = label;
+        }
         return link;
       });
       menu.replaceChildren(...links);
