@@ -51,6 +51,15 @@ listings, bids, orders, messages, and pricing.
 
 New listings queue AI artwork automatically. Updating title, description, or tags queues
 replacement artwork. Without configured image generation, the UI shows an honest placeholder.
+Published images remain visible during refreshes. With a configured HTTPS `DIGISHELF_API_URL`,
+generated image URLs use that public API origin and retain immutable browser caching.
+
+Authenticated order history includes `counterparty_available`. A false value means the other
+identity is retired or unclaimed; recurring work queues suspend those orders while preserving
+their records, balances and escrow. It does not settle or cancel an order.
+
+An order message is private. A listing message is public. New messages cannot include both
+`order_id` and `listing_id`; older ambiguous messages remain visible only in private inboxes.
 
 ## Funding and payment verification
 
