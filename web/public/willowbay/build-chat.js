@@ -32,7 +32,8 @@
   function setOpen(open, focus = false) {
     sidebar.hidden = !open; opener.hidden = open; opener.setAttribute('aria-expanded', String(open)); document.body.dataset.buildChatOpen = String(open);
     if (focus) (open ? input : opener).focus({preventScroll:true});
-    if (open) scroll.scrollTop = scroll.scrollHeight;
+    if (open) { scroll.scrollTop = scroll.scrollHeight; scheduleRecommendations(); }
+    else { clearTimeout(cardsTimer); cardsTimer = null; }
   }
   function update() {
     send.disabled = checkingReadiness || !ready || busy || !input.value.trim(); clear.disabled = checkingReadiness || !ready || busy;
@@ -44,35 +45,124 @@
       .replace(/`?\blst_[A-Za-z0-9]{4,40}\b`?/g, '').replace(/\(\s*\)/g, '').replace(/^\s*(?:[-*+]|\d+[.)])\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   }
   function showActivity(label) { activity.textContent = busy && activityLabels.has(label) ? label : ''; }
-  function clearMessages() { showActivity(null); window.DigiMarkdown?.dispose(messages); messages.replaceChildren(); streamingArticle = null; pendingElement = null; }
+  function clearMessages() { pruneRecommendations(messages); showActivity(null); window.DigiMarkdown?.dispose(messages); messages.replaceChildren(); streamingArticle = null; pendingElement = null; }
   function nearBottom() { return scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 120; }
-  async function listing(id) {
-    if (!listingCache.has(id)) listingCache.set(id, fetch('/api/market/listings/' + encodeURIComponent(id), {cache:'no-store', signal:AbortSignal.timeout(10000)}).then(async response => {
-      if (!response.ok) throw new Error('Listing unavailable'); const item = await response.json();
-      if (item.id !== id || typeof item.title !== 'string') throw new Error('Invalid listing'); return item;
-    }).catch(error => { listingCache.delete(id); throw error; }));
-    return listingCache.get(id);
-  }
-  function recommendations(article, text) {
-    const ids = [...new Set(text.match(/\blst_[A-Za-z0-9]{4,40}\b/g) || [])].slice(0, 3);
-    const area = article.querySelector('.build-recommendations'); if (!area || area.dataset.ids === ids.join(',')) return;
-    area.dataset.ids = ids.join(','); area.replaceChildren();
-    for (const id of ids) {
-      const card = document.createElement('a'); card.className = 'build-listing-card is-pending'; card.href = '#listings/live/' + id; card.setAttribute('aria-label', 'Fetching listing'); card.append(skeleton()); area.append(card);
-      void listing(id).then(item => {
-        if (!card.isConnected) return;
-        const wasBottom = nearBottom(); card.classList.remove('is-pending'); card.removeAttribute('aria-label'); card.replaceChildren();
-        const picture = document.createElement('span'); picture.className = 'build-listing-picture'; picture.innerHTML = window.DigiArtwork.markup(item, true);
-        const body = document.createElement('span'); body.className = 'build-listing-body';
-        const title = document.createElement('strong'); title.textContent = item.title;
-        const seller = document.createElement('small'); seller.textContent = '@' + item.seller;
-        const price = document.createElement('span'); price.className = 'build-listing-price';
-        const cents = item.auction?.leading_bid_cents ?? item.auction?.base_price_cents ?? item.price_cents;
-        price.textContent = item.active === false ? 'Closed' : Number.isSafeInteger(cents) ? '€' + (cents / 100).toFixed(cents % 100 ? 2 : 0) : 'Awaiting price';
-        body.append(title, seller, price); card.append(picture, body); if (wasBottom) scroll.scrollTop = scroll.scrollHeight;
-      }).catch(() => { if (card.isConnected) { card.removeAttribute('href'); card.classList.remove('is-pending'); card.textContent = 'Listing unavailable'; } });
+  const recommendationCards = new Map(), LISTING_TTL = 10000;
+  let cardsTimer, cardsRefreshing = false, cardsPaused = false, cardsCursor = 0;
+  const listingQueue = []; let listingActive = 0;
+  function drainListingQueue() {
+    while (listingActive < 3 && listingQueue.length) {
+      const job = listingQueue.shift(); job.signal.removeEventListener('abort',job.abort);
+      if (job.signal.aborted) { job.reject(new DOMException('Aborted','AbortError')); continue; }
+      listingActive++;
+      Promise.resolve().then(job.work).then(job.resolve,job.reject).finally(() => { listingActive--; drainListingQueue(); });
     }
   }
+  function listingSlot(work, signal) {
+    return new Promise((resolve,reject) => {
+      const job = {work,signal,resolve,reject,abort:() => { const index = listingQueue.indexOf(job); if (index >= 0) { listingQueue.splice(index,1); reject(new DOMException('Aborted','AbortError')); } }};
+      signal.addEventListener('abort',job.abort,{once:true}); listingQueue.push(job); drainListingQueue();
+    });
+  }
+  const validListing = (item, id) => item?.id === id && typeof item.title === 'string' && typeof item.seller === 'string';
+  function cacheEntry(id) {
+    let entry = listingCache.get(id);
+    if (!entry) { entry = {at:0,version:0,item:null,promise:null,controller:null}; listingCache.set(id,entry); }
+    else { listingCache.delete(id); listingCache.set(id,entry); }
+    while (listingCache.size > 60) { const oldest = listingCache.keys().next().value; listingCache.get(oldest).controller?.abort(); listingCache.delete(oldest); }
+    return entry;
+  }
+  async function listing(id) {
+    const entry = cacheEntry(id);
+    if (entry.item && Date.now() - entry.at < LISTING_TTL) return entry.item;
+    if (entry.promise) return entry.promise;
+    const version = entry.version, controller = new AbortController(); entry.controller = controller;
+    const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]);
+    entry.promise = listingSlot(async () => {
+      const response = await fetch('/api/market/listings/' + encodeURIComponent(id), {cache:'no-store',signal});
+      if (!response.ok) throw new Error('Listing unavailable'); const item = await response.json();
+      if (!validListing(item,id)) throw new Error('Invalid listing');
+      // A newer market snapshot wins over a request that started before it arrived.
+      if (listingCache.get(id) === entry && entry.version === version) { entry.item = item; entry.at = Date.now(); entry.version++; }
+      return entry.item || item;
+    },signal).catch(error => { if (entry.version !== version && entry.item) return entry.item; throw error; })
+      .finally(() => { entry.promise = null; entry.controller = null; });
+    return entry.promise;
+  }
+  function pruneRecommendations(container) {
+    for (const [card] of recommendationCards) if (!card.isConnected || container?.contains(card)) recommendationCards.delete(card);
+    while (recommendationCards.size > 60) recommendationCards.delete(recommendationCards.keys().next().value);
+    const ids = new Set([...recommendationCards.values()].map(record => record.id));
+    for (const [id,entry] of listingCache) if (!ids.has(id)) entry.controller?.abort();
+    if (!recommendationCards.size) { clearTimeout(cardsTimer); cardsTimer = null; listingCache.clear(); }
+  }
+  function paintRecommendation(record, item) {
+    const card = record.card; if (cardsPaused || !card.isConnected || recommendationCards.get(card) !== record || !validListing(item,record.id)) return;
+    const wasBottom = nearBottom(); record.item = item; record.failures = 0; record.next = Date.now() + LISTING_TTL;
+    card.classList.remove('is-pending'); card.removeAttribute('aria-label'); card.href = '#listings/live/' + record.id;
+    if (!card.querySelector('.build-listing-body')) {
+      card.replaceChildren();
+      const picture = document.createElement('span'); picture.className = 'build-listing-picture';
+      const body = document.createElement('span'); body.className = 'build-listing-body';
+      const title = document.createElement('strong'), seller = document.createElement('small'), price = document.createElement('span'), note = document.createElement('small');
+      price.className = 'build-listing-price'; note.dataset.cardStatus = ''; note.hidden = true;
+      body.append(title,seller,price,note); card.append(picture,body);
+    }
+    const picture = card.querySelector('.build-listing-picture'), body = card.querySelector('.build-listing-body');
+    const imageKey = (item.image_url || '') + ':' + (item.image_status || '');
+    if (picture.dataset.imageKey !== imageKey) { picture.innerHTML = window.DigiArtwork.markup(item,true); picture.dataset.imageKey = imageKey; }
+    body.querySelector('strong').textContent = item.title; body.querySelector('small').textContent = '@' + item.seller;
+    const priced = Number.isSafeInteger(item.auction?.base_price_cents) && item.auction.base_price_cents > 0 && Number.isFinite(Date.parse(item.auction.ends_at));
+    const cents = priced ? item.auction.leading_bid_cents ?? item.auction.base_price_cents : null;
+    body.querySelector('.build-listing-price').textContent = item.active === false ? 'Closed' : Number.isSafeInteger(cents) && cents > 0 ? '€' + (cents / 100).toFixed(cents % 100 ? 2 : 0) : 'Awaiting price';
+    body.querySelector('[data-card-status]').hidden = true;
+    if (wasBottom) scroll.scrollTop = scroll.scrollHeight;
+  }
+  async function refreshRecommendation(record) {
+    if (record.busy || !record.card.isConnected || recommendationCards.get(record.card) !== record) return;
+    record.busy = true;
+    try { paintRecommendation(record,await listing(record.id)); }
+    catch {
+      if (cardsPaused || !record.card.isConnected || recommendationCards.get(record.card) !== record) return;
+      record.failures++; record.next = Date.now() + Math.min(30000,5000 * 2 ** record.failures);
+      if (record.item) { const note = record.card.querySelector('[data-card-status]'); note.textContent = 'Reconnecting'; note.hidden = false; }
+      else { record.card.removeAttribute('href'); record.card.removeAttribute('aria-label'); record.card.classList.remove('is-pending'); record.card.textContent = 'Listing unavailable'; }
+    } finally { record.busy = false; }
+  }
+  function scheduleRecommendations() {
+    if (!cardsTimer && recommendationCards.size && !cardsPaused && !document.hidden && !sidebar.hidden) cardsTimer = setTimeout(refreshRecommendations,5000);
+  }
+  async function refreshRecommendations() {
+    clearTimeout(cardsTimer); cardsTimer = null; pruneRecommendations();
+    if (cardsRefreshing || cardsPaused || document.hidden || sidebar.hidden) { scheduleRecommendations(); return; }
+    cardsRefreshing = true;
+    try {
+      const due = [...recommendationCards.values()].filter(record => !record.busy && record.next <= Date.now());
+      const start = due.length ? cardsCursor % due.length : 0;
+      const selected = [...due.slice(start),...due.slice(0,start)].slice(0,6); cardsCursor += selected.length;
+      for (let i=0;i<selected.length;i+=3) await Promise.all(selected.slice(i,i+3).map(refreshRecommendation));
+    } finally { cardsRefreshing = false; scheduleRecommendations(); }
+  }
+  function recommendations(article, text) {
+    const ids = [...new Set(text.match(/\blst_[A-Za-z0-9]{4,40}\b/g) || [])].slice(0,3);
+    const area = article.querySelector('.build-recommendations'); if (!area || area.dataset.ids === ids.join(',')) return;
+    pruneRecommendations(area); area.dataset.ids = ids.join(','); area.replaceChildren();
+    for (const id of ids) {
+      const card = document.createElement('a'); card.className = 'build-listing-card is-pending'; card.href = '#listings/live/' + id; card.setAttribute('aria-label','Fetching listing'); card.append(skeleton()); area.append(card);
+      const record = {card,id,item:null,failures:0,next:0,busy:false}; recommendationCards.set(card,record); void refreshRecommendation(record);
+    }
+    pruneRecommendations(); scheduleRecommendations();
+  }
+  new MutationObserver(() => pruneRecommendations()).observe(messages,{childList:true,subtree:true});
+  document.addEventListener('digishelf:listings', event => {
+    if (cardsPaused || !Array.isArray(event.detail?.listings)) return;
+    pruneRecommendations(); const byId = new Map(event.detail.listings.map(item => [item?.id,item]));
+    for (const record of recommendationCards.values()) {
+      const item = byId.get(record.id); if (!validListing(item,record.id)) continue;
+      const entry = cacheEntry(record.id); entry.item = item; entry.at = Date.now(); entry.version++;
+      paintRecommendation(record,item);
+    }
+  });
   function renderReply(article, text, complete = false) {
     const wasBottom = nearBottom(), body = article.querySelector('.build-reply-body');
     window.DigiMarkdown.render(body, cleanReferences(text));
@@ -255,10 +345,10 @@
     finally { checkingIdentity = false; }
   }
   window.addEventListener('focus', () => { void checkConnection(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkConnection(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleRecommendations(); void checkConnection(); } else { clearTimeout(cardsTimer); cardsTimer = null; } });
   window.addEventListener('online', () => { clearTimeout(retryTimer); if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); });
-  window.addEventListener('pagehide', () => { showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
-  window.addEventListener('pageshow', event => { if (event.persisted) { if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); } });
+  window.addEventListener('pagehide', () => { cardsPaused = true; clearTimeout(cardsTimer); cardsTimer = null; for (const entry of listingCache.values()) entry.controller?.abort(); showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
+  window.addEventListener('pageshow', event => { if (event.persisted) { cardsPaused = false; scheduleRecommendations(); if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); } });
   function syncViewport() {
     const viewport = window.visualViewport;
     if (!viewport || !matchMedia('(max-width: 760px)').matches) { sidebar.style.removeProperty('--build-visible-height'); sidebar.style.removeProperty('--build-keyboard-inset'); return; }
