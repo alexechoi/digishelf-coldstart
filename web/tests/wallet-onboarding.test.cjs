@@ -114,7 +114,7 @@ test('returning to Your DigiSelf after sign-in honors the requested profile or c
   form.set('password', 'sandbox-password');
   for (const profile of [null, { status: 'draft' }, { status: 'live' }]) {
     const { signIn } = appModule('login/actions.ts', ownerFixture(profile));
-    for (const next of ['/agent', '/agent?character=moomin', '/agent#profile']) {
+    for (const next of ['/agent', '/agent?character=moomin', '/agent#profile', '/templates']) {
       form.set('next', next);
       await assert.rejects(signIn({}, form), { message: next });
     }

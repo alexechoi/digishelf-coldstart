@@ -81,7 +81,7 @@ async function run() {
     assert.equal(page.url(),original,'opening a group keeps the current page');
     await trigger('DigiListings').click();
     assert.equal(await nav.locator('details[open]').count(),1);
-    assert.deepEqual(await nav.getByRole('group',{name:'DigiListings'}).getByRole('link').allTextContents(),['Marketplace','Specialists']);
+    assert.deepEqual(await nav.getByRole('group',{name:'DigiListings'}).getByRole('link').allTextContents(),['Marketplace','Specialists','Software & templates']);
     await page.keyboard.press('Escape');
     assert.equal(await nav.locator('details[open]').count(),0);
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),'DigiListings');

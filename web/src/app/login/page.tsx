@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Pause, Play } from "lucide-react";
 import characters from "../../../public/willowbay/characters.json";
 import { AuthForm } from "./auth-form";
+import { Skeleton } from "@/components/skeleton";
 import w from "../willowbay.module.css";
 import s from "./login.module.css";
 
@@ -38,7 +39,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
               Create your DigiSelf from your Claude Code and Codex sessions and put it to work on the shelf.
             </p>
           </div>
-          <Suspense fallback={<AuthForm />}>
+          <Suspense fallback={<Skeleton label="Loading sign-in form" />}>
             <FormWithNext searchParams={searchParams} />
           </Suspense>
         </section>

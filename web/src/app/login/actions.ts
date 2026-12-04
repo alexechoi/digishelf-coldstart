@@ -26,7 +26,7 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   const { data, error } = await supabase.auth.signInWithPassword({ email: creds.email, password: creds.password });
   if (error) return { email: creds.email, error: error.message };
   const next = safeNext(formData.get("next"));
-  if (next?.split(/[?#]/, 1)[0] === "/agent") redirect(next);
+  if (next && (next === "/templates" || next.split(/[?#]/, 1)[0] === "/agent")) redirect(next);
   if (data.user) {
     const profile = await supabase.from("digiselves").select("status").eq("user_id", data.user.id).maybeSingle();
     if (!profile.error && (!profile.data || profile.data.status === "draft")) redirect("/wallet");
@@ -43,5 +43,6 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   if (!data.session) {
     return { email: creds.email, error: "Check your inbox to confirm your email, then sign in." };
   }
+  if (formData.get("next") === "/templates") redirect("/templates");
   redirect("/wallet");
 }

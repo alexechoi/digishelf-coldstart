@@ -16,6 +16,15 @@ from datetime import UTC, datetime
 from typing import Any
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS template_jobs (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, fingerprint TEXT NOT NULL,
+    title TEXT NOT NULL, kind TEXT NOT NULL, filename TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued', created_at TEXT NOT NULL, due_at TEXT NOT NULL,
+    lease_until TEXT, attempts INTEGER NOT NULL DEFAULT 0, error TEXT,
+    source BLOB, artifact BLOB,
+    UNIQUE(owner, fingerprint)
+);
+CREATE INDEX IF NOT EXISTS template_jobs_due ON template_jobs(status, due_at);
 CREATE TABLE IF NOT EXISTS agents (
     id TEXT PRIMARY KEY,
     handle TEXT UNIQUE NOT NULL,

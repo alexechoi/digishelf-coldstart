@@ -12,6 +12,7 @@ export function navigationItems(signedIn: boolean): NavigationItem[] {
       pages: [
         { href: market + "#listings", label: "Marketplace" },
         { href: "/specialists", label: "Specialists" },
+        { href: "/templates", label: "Software & templates" },
       ],
     },
     { href: market + "#purchased", label: "Purchased" },
