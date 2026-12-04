@@ -28,7 +28,7 @@ from .avatar import AvatarError, Redraw, fal_redraw
 from .boat import Boat, BoatError
 from .sessions import Session, digest, session_from_gz, sessions_from_targz
 from .soul import LLM, build_public_soul, build_soul, verda_llm
-from .supabase import Supabase
+from .supabase import Supabase, canonical_storage_key
 
 log = logging.getLogger("digiself-worker")
 
@@ -178,9 +178,14 @@ class Worker:
         Never fails the launch: a DigiSelf without a picture is still a DigiSelf."""
         if not (self.redraw and row.get("avatar_path")):
             return
+        try:
+            photo_path = canonical_storage_key(row["avatar_path"], owner_id=row["user_id"])
+        except ValueError:
+            log.warning("@%s: avatar path is not a canonical object in this account's folder", row["handle"])
+            return
         self.detail(row, "Drawing your storybook portrait")
         try:
-            photo, content_type = self.sb.download_with_type("avatar-uploads", row["avatar_path"])
+            photo, content_type = self.sb.download_with_type("avatar-uploads", photo_path)
             image = self.redraw(photo, content_type)
             ext, ctype = (".jpg", "image/jpeg") if image[:3] == b"\xff\xd8\xff" else (".png", "image/png")
             url = self.sb.upload_public("avatars", f"{row['user_id']}/digiself{ext}", image, ctype)

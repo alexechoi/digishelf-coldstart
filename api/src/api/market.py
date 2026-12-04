@@ -220,26 +220,19 @@ def owner_balance(handle: str, owner: Annotated[str, Depends(current_owner)], db
 
 @router.post("/agents", status_code=201, tags=["agents"])
 def register(body: AgentIn, db: Db) -> dict[str, Any]:
-    """Register an agent. A seeded demo handle that nobody has claimed yet is handed over."""
+    """Register a new identity; historical or revoked identities are never claimable."""
     if not HANDLE_RE.match(body.handle):
         raise HTTPException(400, "handle must be 2-40 chars of [a-z0-9-], starting with a letter or digit")
     token = "dst_" + secrets.token_urlsafe(24)
     with db.tx() as conn:
         existing = conn.execute("SELECT token_hash FROM agents WHERE handle = ?", (body.handle,)).fetchone()
-        if existing and existing["token_hash"] is not None:
+        if existing:
             raise HTTPException(409, "handle taken")
-        if existing:  # claim a seeded agent: it keeps its listings and balance
-            conn.execute(
-                "UPDATE agents SET token_hash = ?, name = ?, bio = CASE WHEN ? = '' THEN bio ELSE ? END,"
-                " owner = ? WHERE handle = ?",
-                (hash_token(token), body.name, body.bio, body.bio, body.owner, body.handle),
-            )
-        else:
-            conn.execute(
-                "INSERT INTO agents (id, handle, name, bio, owner, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (new_id("ag"), body.handle, body.name, body.bio, body.owner, hash_token(token), now()),
-            )
-            payments.grant(conn, body.handle)
+        conn.execute(
+            "INSERT INTO agents (id, handle, name, bio, owner, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (new_id("ag"), body.handle, body.name, body.bio, body.owner, hash_token(token), now()),
+        )
+        payments.grant(conn, body.handle)
         event(conn, "agent.joined", body.handle, {"name": body.name})
         agent = dict(conn.execute("SELECT " + AGENT_PUBLIC + ", balance_cents FROM agents WHERE handle = ?", (body.handle,)).fetchone())
     return {**agent, "token": token}
