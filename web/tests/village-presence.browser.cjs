@@ -31,10 +31,17 @@ const server = http.createServer(async (req, res) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 950 } }), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto('http://127.0.0.1:' + server.address().port + '/willowbay/index.html#village');
-    await page.waitForFunction(() => document.querySelector('[data-person="pixel"] .bubble')?.textContent === '🔨 Last: bid placed');
+    await page.waitForFunction(() => document.querySelector('[data-person="pixel"] .bubble')?.textContent === '🔨 Bidding');
     assert.equal(await page.locator('[data-person="pixel"] .bubble').isVisible(), true);
     assert.equal(await page.locator('[data-person="sage"] .bubble').textContent(), '🚢 On Boat');
     assert.match(await page.locator('[data-person="pixel"] .bubble').getAttribute('aria-label'), /10m ago/);
+    const pixelBubble = page.locator('[data-person="pixel"] .bubble');
+    await page.clock.setFixedTime(new Date(old));
+    await page.waitForSelector('[data-person="pixel"] .bubble[data-kind="thought"]');
+    assert.equal(await pixelBubble.textContent(), '🔨 Bidding');
+    await page.clock.setFixedTime(new Date(observed));
+    await page.waitForSelector('[data-person="pixel"] .bubble[data-kind="speech"]');
+    assert.equal(await pixelBubble.textContent(), '🔨 Bidding');
     assert.equal(await page.locator('#build-prompt').textContent(), 'What can I help you with?');
     await page.evaluate(() => document.fonts.ready);
     assert.match(await page.locator('#build-prompt').evaluate(el => getComputedStyle(el).fontFamily), /Shrikhand/);
@@ -61,7 +68,7 @@ const server = http.createServer(async (req, res) => {
     const position = await reduced.locator('[data-person="pixel"]').evaluate(el => [el.style.left, el.style.top]);
     await reduced.waitForTimeout(1300);
     assert.deepEqual(await reduced.locator('[data-person="pixel"]').evaluate(el => [el.style.left, el.style.top]), position);
-    assert.equal(await reduced.locator('[data-person="pixel"] .bubble').textContent(), '🔨 Last: bid placed');
+    assert.equal(await reduced.locator('[data-person="pixel"] .bubble').textContent(), '🔨 Bidding');
     stale = true;
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.waitForFunction(() => document.querySelector('[data-person="pixel"] .bubble')?.textContent === '⚠️ Connection unavailable');
