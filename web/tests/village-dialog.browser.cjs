@@ -36,7 +36,9 @@ const server = http.createServer(async(req,res) => {
     assert.equal(await page.locator('#content .va-events li:visible').count(),5,'initial mobile dialog shows only the latest five observed events');
     assert.deepEqual(await recent.evaluateAll(nodes => nodes.map(node => node.dataset.vaEvent)),initial.slice(-5).reverse().map(event => event.id));
     assert.deepEqual(await recent.locator('time').evaluateAll(nodes => nodes.map(node => node.dateTime)),initial.slice(-5).reverse().map(event => event.created_at));
-    assert.match(await recent.first().innerText(),/Browsing · Field guide 20/);
+    assert.equal(await recent.first().locator('.va-event-icon').innerText(),'🛒');
+    assert.equal(await recent.first().locator('strong').innerText(),'Field guide 20');
+    assert.equal(await recent.first().getByRole('img',{name:'Browsing'}).innerText(),'🛒');
     assert.equal(await page.locator('.va-state').getAttribute('data-runtime-state'),'running');
     assert.equal(await page.locator('.va-state').evaluate(el => el.classList.contains('is-running')),true);
     await page.screenshot({path:path.join(process.env.DIGISHELF_TEST_OUTPUT || '/tmp','digishelf-agent-compact-mobile.png'),fullPage:false});
@@ -51,7 +53,7 @@ const server = http.createServer(async(req,res) => {
     assert.equal(await page.locator('.va-state').evaluate(el => el.classList.contains('is-stopped')),true);
     assert.equal(await history.evaluate(el => el.open),true);
     assert.equal(await page.evaluate(() => document.activeElement === window.focusedEvent && document.querySelector('[data-va-event="observed-16"] button') === window.focusedEvent),true);
-    assert.deepEqual(await recent.locator('strong').allTextContents(),['Completed · Actual item 5','Delivered · Actual item 4','Purchased · Actual item 3','Listed · Actual item 2','Bid placed · Actual item 1 · €7.50']);
+    assert.deepEqual(await recent.locator('strong').allTextContents(),['Completed · Actual item 5','Delivered · Actual item 4','Purchased · Actual item 3','New Listing · Actual item 2','Bidding · Actual item 1 · €7.50']);
     assert.deepEqual(await recent.locator('[data-live-listing]').evaluateAll(nodes => nodes.map(node => node.dataset.liveListing)),added.slice().reverse().map(event => event.data.listing_id));
     assert.deepEqual(await recent.locator('time').evaluateAll(nodes => nodes.map(node => node.dateTime)),added.slice().reverse().map(event => event.created_at));
     // The rolling feed can drop an old event while its actual listing control
