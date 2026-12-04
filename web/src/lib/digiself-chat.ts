@@ -155,6 +155,12 @@ if pending.exists():
     # already have changed the market; never replay an uncertain side effect.
     emit({"status":"failed","error":"The previous attempt stopped without a receipt. Check your listings, bids and purchases before starting a new task."}); sys.exit(0)
 pending.write_text(input_hash); pending.chmod(0o600)
+# Trusted wall-clock budget for this new API turn, including gateway preparation.
+# Receipt replays/lock waits above never start another agent turn. This is not a
+# server iteration override: expiry is checked between setup operations and every
+# stream line/chunk. One blocked setup/read can add up to 30 seconds, plus local
+# receipt/cleanup I/O; closing the stream cannot undo committed tool effects.
+turn_deadline = time.monotonic() + 120
 history_file = root / "web-chat-history-v2.json"
 try:
     history = json.loads(history_file.read_text())[-12:]
@@ -172,15 +178,30 @@ tool_activity = ${JSON.stringify(TOOL_ACTIVITY)}
 active_tools = {}
 class TurnStopped(Exception):
     pass
+def check_budget():
+    if time.monotonic() >= turn_deadline:
+        raise TurnStopped("Your agent reached this message's time limit. Check completed actions before continuing.")
+def read_gateway_json(response):
+    data = bytearray()
+    while True:
+        check_budget()
+        chunk = response.read1(65536)
+        check_budget()
+        if not chunk:
+            return json.loads(data)
+        data.extend(chunk)
 try:
+    check_budget()
     auth = (root / "api_server_key").read_text().strip()
     # Supported Hermes platform allowlist: API calls get only DigiShelf MCP.
     # Cron/CLI toolsets are unchanged. Never expose a general terminal/file agent here.
     hermes = shutil.which("hermes") or str(Path.home()/".local/bin/hermes")
     subprocess.run([hermes, "config", "set", "platform_toolsets.api_server", '["digishelf"]'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+    check_budget()
     headers = {"Authorization":"Bearer " + auth, "Content-Type":"application/json"}
     check = urllib.request.Request("http://127.0.0.1:8642/v1/toolsets", headers=headers)
-    capabilities = json.load(urllib.request.urlopen(check, timeout=15))
+    with urllib.request.urlopen(check, timeout=15) as capability_response:
+        capabilities = read_gateway_json(capability_response)
     if not isinstance(capabilities.get("data"), list) or any(t.get("enabled") and t.get("name") not in ("digishelf", "mcp-digishelf") for t in capabilities["data"]):
         raise ValueError("unsafe gateway toolsets")
     r = urllib.request.Request("http://127.0.0.1:8642/v1/chat/completions", data=json.dumps(body).encode(), headers=headers)
@@ -208,7 +229,9 @@ try:
                             text = text[:-length]
                             break
         return text
-    with urllib.request.urlopen(r, timeout=540) as response:
+    check_budget()
+    with urllib.request.urlopen(r, timeout=30) as response:
+        check_budget()
         if "text/event-stream" in response.headers.get("Content-Type", ""):
             parts = []
             last_emit = 0
@@ -216,7 +239,14 @@ try:
             stopped_message = None
             def frames():
                 event, data, size = "message", [], 0
-                for raw in response:
+                while True:
+                    check_budget()
+                    raw = response.readline()
+                    # Check blank/comment keepalive lines too: they must not
+                    # extend a turn merely by resetting the socket read timeout.
+                    check_budget()
+                    if not raw:
+                        return
                     line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
                     if not line:
                         if data and size <= 65536:
@@ -278,8 +308,8 @@ try:
                 piece = delta.get("content")
                 if isinstance(piece, str) and piece:
                     parts.append(piece)
+                    partial_reply = clean("".join(parts)[:12000], partial=True)
                     if time.monotonic() - last_emit >= 0.15:
-                        partial_reply = clean("".join(parts)[:12000], partial=True)
                         snapshot()
                         last_emit = time.monotonic()
             content = "".join(parts)
@@ -287,7 +317,7 @@ try:
             if terminal != "stop" or stopped_message:
                 raise TurnStopped(stopped_message or "Your agent’s stream ended before completion. Check completed actions before continuing.")
         else:
-            result = json.load(response)
+            result = read_gateway_json(response)
             content = result["choices"][0]["message"]["content"]
             extras = result.get("hermes") or {}
             if result["choices"][0].get("finish_reason") != "stop" or extras.get("failed") or extras.get("partial") or extras.get("completed") is False:
@@ -302,6 +332,8 @@ try:
     tmp.write_text(json.dumps(history[-12:])); tmp.chmod(0o600); tmp.replace(history_file)
 except TurnStopped as error:
     result = {"status":"failed","error":str(error),"message":partial_reply}
+except TimeoutError:
+    result = {"status":"failed","error":"The gateway stopped responding. Check completed actions before continuing.","message":partial_reply}
 except urllib.error.HTTPError as error:
     result = {"status":"failed","error":"The Hermes gateway refused the request (HTTP " + str(error.code) + "). Try again after its current trading round."}
 except Exception:
