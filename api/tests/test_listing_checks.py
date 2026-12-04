@@ -1,4 +1,8 @@
 import json
+from types import SimpleNamespace
+
+import keenable
+import pytest
 
 from api import listing_checks
 from .conftest import register
@@ -35,6 +39,7 @@ def test_public_claims_receive_checks_and_edits_invalidate_them(client, fresh_db
     monkeypatch.setattr(listing_checks, "search_evidence", search)
     monkeypatch.setattr(listing_checks.specialist_llm, "call_structured", assess)
     monkeypatch.setattr(listing_checks, "configured", lambda: True)
+    monkeypatch.setattr(listing_checks, "inference_configured", lambda: True)
     assert client.get(path).json()["fact_check"]["status"] == "pending"
     assert listing_checks.process_next(fresh_db)
     assert not listing_checks.process_next(fresh_db)
@@ -78,3 +83,48 @@ def test_claims_and_citations_have_verifiable_text():
                 "https://example.com@attacker.example", "https://owner.on.boat.dev"]:
         assert not listing_checks.safe_source(url)
     assert listing_checks.safe_source(SOURCE["url"])
+
+
+@pytest.mark.parametrize("response", ["grounded", "unmatched_quote", "redirect", "error"])
+def test_keenable_key_is_enough_for_listing_checks(client, fresh_db, monkeypatch, response):
+    for key in ("INFERENCE_API_KEY", "VERDA", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_DEPLOYMENT"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("KEENABLE_API_KEY", "fixture-key")
+    seller = register(client, "reviewer")
+    listing = client.post("/listings", headers=seller, json=LISTING).json()
+    path = "/listings/" + listing["id"]
+    monkeypatch.setattr(listing_checks, "search_evidence", lambda _: {"seller": [], "product": [SOURCE]})
+    fetches = []
+
+    class Client:
+        def __init__(self, **kwargs):
+            assert kwargs["api_key"] == "fixture-key"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def fetch(self, url, *, prompt, max_chars):
+            fetches.append(url)
+            assert DESCRIPTION in prompt
+            assert "Private delivery text" not in prompt
+            assert len(prompt) <= 2000 and max_chars == 1800
+            if response == "error":
+                raise RuntimeError("internal provider detail")
+            body = {"claims": [{"text": DESCRIPTION, "quote": SOURCE["snippet"] if response != "unmatched_quote"
+                               else "This phrase was never in the original evidence."}]}
+            page_url = "https://different.example/other" if response == "redirect" else url
+            return SimpleNamespace(results=[SimpleNamespace(url=page_url, error=None, content=json.dumps(body))])
+
+    monkeypatch.setattr(keenable, "Keenable", Client)
+    assert listing_checks.configured() and not listing_checks.inference_configured()
+    assert client.get(path).json()["fact_check"] == {"status": "pending"}
+    assert listing_checks.process_next(fresh_db)
+    check = client.get(path).json()["fact_check"]
+    assert check["status"] == "checked"
+    assert check["product"]["sources"] == [{"title": SOURCE["title"], "url": SOURCE["url"]}]
+    statuses = [claim["status"] for claim in check["product"]["claims"]]
+    assert ("supported" in statuses) == (response == "grounded")
+    assert fetches == [SOURCE["url"]]
