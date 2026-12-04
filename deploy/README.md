@@ -101,3 +101,9 @@ Set `CREEM_LIVE_PRODUCT_ID` and `CREEM_LIVE_FROM` as production variables.
 The latter is an ISO 8601 timestamp with a timezone. On redeploy, accounts
 created at or after that time see the live checkout in Your DigiSelf.
 Keep the existing test key and webhook secret for sandbox payments.
+
+When GitHub environment settings are unavailable, the Boat operator can
+install those four variables in `/home/user/digishelf/live-creem.env` as a
+regular file owned by the deployment user with mode 600. The normal release
+entry point uses it when the release has no configured cutover. Install it
+atomically, keep it out of release archives, and redeploy to apply changes.
