@@ -10,6 +10,13 @@ if [[ -n "${CREEM_API_KEY:-}" ]]; then
   [[ "${CREEM_API_KEY:-}" == creem_test_* ]] || { echo 'Creem requires a sandbox test key.' >&2; exit 2; }
   [[ "${CREEM_MODE:-test}" == test ]] || { echo 'Creem payments must use test mode.' >&2; exit 2; }
 fi
+if [[ -n "${CREEM_LIVE_FROM:-}" ]]; then
+  [[ "${CREEM_LIVE_API_KEY:-}" == creem_* && "${CREEM_LIVE_API_KEY:-}" != creem_test_* \
+     && "${CREEM_LIVE_PRODUCT_ID:-}" =~ ^prod_[A-Za-z0-9]+$ && -n "${CREEM_LIVE_WEBHOOK_SECRET:-}" ]] \
+    || { echo 'Live onboarding requires a live key, product ID, and webhook secret.' >&2; exit 2; }
+  python3 -c 'from datetime import datetime; import os; raise SystemExit(0 if datetime.fromisoformat(os.environ["CREEM_LIVE_FROM"]).tzinfo else 1)' \
+    || { echo 'Set CREEM_LIVE_FROM to a timezone-aware ISO 8601 timestamp.' >&2; exit 2; }
+fi
 [[ "$BOAT_SANDBOX_ID" =~ ^bx_[a-zA-Z0-9]+$ ]] || exit 2
 for url in "$WEB_URL" "$API_URL"; do
   [[ "$url" =~ ^https://[a-zA-Z0-9.-]+$ ]] || { echo "Expected an HTTPS origin: $url" >&2; exit 2; }
@@ -28,6 +35,7 @@ chmod 600 "$staging/source/deploy/runtime.env"
 for name in \
   NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY PUBLIC_SITE_URL \
   CREEM_API_KEY CREEM_MODE CREEM_CARD_CHARGES_ENABLED CREEM_EARNINGS_USER_IDS CREEM_PRODUCT_ID \
+  CREEM_LIVE_FROM CREEM_LIVE_API_KEY CREEM_LIVE_PRODUCT_ID CREEM_LIVE_WEBHOOK_SECRET \
   BOAT_AGENTS_API_KEY WORKER_ENABLED KEENABLE_API_KEY FAL_KEY CREEM_WEBHOOK_SECRET; do
   printf '%s=%q\n' "$name" "${!name:-}" >> "$staging/source/deploy/runtime.env"
 done

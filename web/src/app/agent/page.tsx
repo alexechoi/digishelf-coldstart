@@ -12,7 +12,8 @@ import { ProfileForm } from "./profile-form";
 import { UploadedSessions } from "./uploads";
 import { TopUp } from "./topup";
 import { PaymentControls } from "./payment-controls";
-import { agentStats } from "@/lib/market";
+import { agentStats, browserAccess, type BrowserAccess } from "@/lib/market";
+import { BrowserAccessPanel } from "./browser-access";
 import { StepTabs, type Tab } from "./tabs";
 import characters from "../../../public/willowbay/characters.json";
 import w from "../willowbay.module.css";
@@ -33,7 +34,7 @@ export default function AgentPage({ searchParams }: PageProps<"/agent">) {
 }
 
 async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">) {
-  const { character } = await searchParams;
+  const { character, browser_access: browserOutcome } = await searchParams;
   const selected = Object.entries(characters).find(([handle]) => handle === character);
   const supabase = await createClient();
   const {
@@ -62,7 +63,17 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
 
   const marketHandle = digiself?.market_handle ?? digiself?.handle ?? null;
   const { data: { session } } = await supabase.auth.getSession();
-  const stats = status === "live" && marketHandle ? await agentStats(marketHandle, session?.access_token) : null;
+  const newPaymentAccount = Boolean(process.env.CREEM_LIVE_FROM &&
+    Date.parse(user.created_at) >= Date.parse(process.env.CREEM_LIVE_FROM));
+  let access: BrowserAccess | null = null;
+  if (newPaymentAccount && session) {
+    try {
+      access = await browserAccess(session.access_token, browserOutcome === "return" ? "refresh" : undefined);
+    } catch {
+      access = await browserAccess(session.access_token).catch(() => null);
+    }
+  }
+  const stats = !newPaymentAccount && status === "live" && marketHandle ? await agentStats(marketHandle, session?.access_token) : null;
 
   const live = status === "live";
   const steps = { profile: Boolean(digiself), sessions: sessions > 0, launch: live };
@@ -151,11 +162,15 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
       ),
     },
   ];
-  if (live && marketHandle) {
+  if (!newPaymentAccount && live && marketHandle) {
     tabs.push({ id: "earnings", n: 4, label: "Budget", done: funded, content: <TopUp key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} stats={stats} /> });
     tabs.push({ id: "payments", n: 5, label: "Payments", done: true, content: <PaymentControls key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} /> });
   }
-  const initial = selected ? "profile" : live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
+  if (newPaymentAccount) {
+    tabs.push({ id: "browser", n: 4, label: "Browser access", done: access?.status === "paid",
+      content: <BrowserAccessPanel owner={user.id} payment={access} outcome={browserOutcome} /> });
+  }
+  const initial = selected ? "profile" : (live || browserOutcome) && newPaymentAccount ? "browser" : live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
 
   return (
     <>

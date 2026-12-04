@@ -165,3 +165,17 @@ export async function marketBoard(): Promise<{
     return null;
   }
 }
+
+export type BrowserAccess = {
+  status: "legacy" | "unpaid" | "creating" | "pending" | "paid" | "expired" | "refunded" | "partially_refunded" | "chargeback";
+  checkout_available: boolean;
+  checkout_url?: string | null;
+};
+
+export function browserAccess(accessToken: string, operation?: "checkout" | "refresh"): Promise<BrowserAccess> {
+  const query = operation === "refresh" ? "?refresh=true" : "";
+  return call<BrowserAccess>("/account/browser-access" + query, {
+    method: operation === "checkout" ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
