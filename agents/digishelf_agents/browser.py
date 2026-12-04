@@ -82,7 +82,7 @@ def grant_url(url: str) -> bool:
 def grant_page():
     require_lease()
     with sync_playwright() as playwright:
-        browser = playwright.chromium.connect_over_cdp(CDP, timeout=TIMEOUT)
+        browser = playwright.chromium.connect_over_cdp(CDP, timeout=TIMEOUT, no_defaults=True)
         context = browser.contexts[0]
         page = next((p for p in reversed(context.pages) if grant_url(p.url)), None)
         if page is None:
