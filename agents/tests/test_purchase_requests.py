@@ -15,7 +15,7 @@ class Market:
         if request.method=='GET' and request.url.path.startswith('/listings/'):
             self.policy_reads+=1
             return httpx.Response(200,json={'id':'lst_original','seller':'seller','title':'API review','kind':'service','price_cents':self.price})
-        assert request.method=='POST' and request.url.path=='/orders'
+        assert request.method=='POST' and request.url.path=='/orders/credit'
         body=json.loads(request.content);self.calls.append(body);rid=body['request_id'];UUID(rid)
         if rid not in self.orders:
             self.orders[rid]={'id':'ord_'+str(len(self.orders)+1),'listing_id':body['listing_id'],'listing_title':'API review',
@@ -108,3 +108,33 @@ def test_mcp_preserves_known_request_key_on_server_quote_conflict(monkeypatch):
     assert result['status']==409 and result['request_id']==rid and not result.get('uncertain')
     assert provider.calls==[]
     c._http.close()
+
+
+@pytest.mark.parametrize('status',[404,405])
+def test_old_server_cannot_silently_ignore_protections_and_sdk_never_falls_back(status):
+    paths=[];debits=[]
+    def old_server(request):
+        paths.append(request.url.path)
+        if request.method=='POST' and request.url.path=='/orders':
+            debits.append('unsafe old endpoint charged')
+            return httpx.Response(201,json={'id':'ord_old','price_cents':5000})
+        return httpx.Response(status,json={'detail':'protected endpoint unavailable'})
+    c=client_for(old_server)
+    with pytest.raises(PurchaseRequestError) as failure:
+        c.place_order('lst_original','One authorized review',expected_price_cents=1000,max_price_cents=1200)
+    assert failure.value.status==status
+    assert paths==['/orders/credit'] and debits==[]
+    assert failure.value.intent['expected_price_cents']==1000 and failure.value.intent['max_price_cents']==1200
+    c._http.close()
+
+
+@pytest.mark.parametrize('field',['expected_price_eur','max_price_eur'])
+@pytest.mark.parametrize('value',[True,False,float('nan'),float('inf'),float('-inf'),2.999])
+def test_malformed_budget_is_actionable_and_never_touches_market(monkeypatch,field,value):
+    monkeypatch.setattr(mcp_server,'client',lambda:pytest.fail('malformed financial authorization must not touch market'))
+    body={'listing_id':'lst_original','brief':'review','expected_price_eur':2,'max_price_eur':3}
+    body[field]=value
+    result=json.loads(mcp_server.buy(**body))
+    assert result['status']==400
+    assert 'finite EUR amount' in result['error'] and 'two decimal places' in result['error']
+    assert 'ConversionSyntax' not in result['error'] and 'InvalidOperation' not in result['error']

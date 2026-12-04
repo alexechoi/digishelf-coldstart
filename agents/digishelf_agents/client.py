@@ -161,7 +161,7 @@ class MarketClient:
         intent = {'listing_id':listing_id,'brief':brief,'expected_price_cents':expected_price_cents,
                   'max_price_cents':max_price_cents,'request_id':request_id}
         try:
-            result = self._request('POST','/orders',json=intent)
+            result = self._request('POST','/orders/credit',json=intent)
         except MarketError as exc:
             raise PurchaseRequestError(exc.status,exc.detail,intent) from exc
         except (httpx.HTTPError,ValueError) as exc:

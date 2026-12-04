@@ -123,3 +123,15 @@ def test_retry_record_survives_independent_database_connection(client,fresh_db,t
         set_db(fresh_db)
         if replacement:replacement.close()
         else:original_db.close()
+
+
+@pytest.mark.parametrize('first_path,second_path',[('/orders','/orders/credit'),('/orders/credit','/orders')])
+def test_canonical_credit_endpoint_and_protected_alias_share_one_intent_namespace(client,fresh_db,first_path,second_path):
+    _,buyer,_,body=purchase(client);before=balance(client,buyer)
+    first=client.post(first_path,headers=buyer,json=body)
+    second=client.post(second_path,headers=buyer,json=body)
+    assert first.status_code==201 and second.status_code==200
+    assert first.json()['id']==second.json()['id']
+    assert balance(client,buyer)==before-body['expected_price_cents']
+    assert fresh_db.one('SELECT COUNT(*) FROM order_requests')[0]==1
+    assert fresh_db.one("SELECT COUNT(*) FROM ledger WHERE reason='escrow'")[0]==1

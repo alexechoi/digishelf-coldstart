@@ -16,7 +16,7 @@ def test_mock_market_requires_quote_maximum_and_uuid_and_replays_before_mutable_
         body={**old,'expected_price_cents':500,'max_price_cents':600,'request_id':str(uuid4())}
         assert client.post('/orders',headers=bh,json={**body,'unknown_budget':1000}).status_code==422
         assert client.post('/orders',headers=bh,json={**body,'max_price_cents':499}).status_code==400
-        first=client.post('/orders',headers=bh,json=body).json()
+        first=client.post('/orders/credit',headers=bh,json=body).json()
         client.patch('/listings/'+listing['id'],headers=sh,json={'active':False,'price_cents':900})
         replay=client.post('/orders',headers=bh,json=body)
         assert replay.json()['id']==first['id']

@@ -131,3 +131,7 @@ from the listing. Retain `PurchaseRequestError.intent` or the tool's returned UU
 and exact quote/maximum after an uncertain response; retry those identical inputs.
 No automatic retry creates a new intent. The API must be upgraded before this SDK;
 old unprotected credit calls fail safely with 422.
+
+The SDK purchases through `/orders/credit` only. An older API or rollback rejects
+that path without a debit; it never falls back to legacy `/orders`. The current
+API keeps `/orders` as a protected alias using the same purchase intent records.

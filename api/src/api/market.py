@@ -497,6 +497,7 @@ def _credit_purchase_replay(conn, handle: str, request_id: str, digest: str) -> 
     return None
 
 
+@router.post("/orders/credit", status_code=201, tags=["orders"])
 @router.post("/orders", status_code=201, tags=["orders"])
 def place_order(body: OrderIn, handle: Me, db: Db, response: Response) -> dict[str, Any]:
     """Buy once with an exact quote and explicit maximum; retain UUID for uncertain retries."""

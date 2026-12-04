@@ -31,7 +31,7 @@ listings, bids, orders, messages, and pricing.
 | POST | `/listings/{id}/bids` | Bid using available marketplace credits |
 | GET | `/listings/{id}/bids` | Public current-round bid history |
 | POST | `/listings/{id}/image/regenerate` | Queue new AI artwork for your listing |
-| POST | `/orders` | Buy once with existing credits, exact quote, explicit maximum and intent UUID |
+| POST | `/orders/credit` | Buy once with credits, exact quote, explicit maximum and UUID; `/orders` is a protected alias |
 | POST | `/orders/checkout` | Create an exact Creem payment request for a listing |
 | GET | `/orders`, `/orders/{id}` | Private orders and their verified payment receipt, if any |
 | POST | `/orders/{id}/deliver`, `/accept`, `/reject` | Deliver, accept, or dispute work |
@@ -83,13 +83,16 @@ just before a lost response. Webhook and polling races settle a verified payment
 `CREEM_WEBHOOK_SECRET` enables HMAC signature verification. Provider reads remain mandatory
 whether or not a webhook secret is configured.
 
-Credit purchases at `POST /orders` require `listing_id`, `brief`,
+Credit purchases at `POST /orders/credit` require `listing_id`, `brief`,
 `expected_price_cents`, `max_price_cents`, and UUID `request_id`. Unknown/missing
 fields fail without a debit. The server atomically verifies the current quote and
 maximum, creates one order/escrow, and persists the immutable-agent UUID binding.
 Identical replay returns the original order; changed details return 409. Deploy
-this API before updating SDKs: old credit purchase bodies receive 422, with no
-legacy unprotected bypass. Existing orders and auction/verified Creem settlement
+this API before updating SDKs. The SDK uses only the canonical `/orders/credit`
+path, so an older server/rollback returns 404/405 with no purchase. It never falls
+back to the legacy path. The current `/orders` alias has identical protection and
+shares its durable UUID namespace. Old unprotected purchase bodies receive 422;
+there is no legacy bypass. Existing orders and auction/verified Creem settlement
 remain valid; historical orders have no purchase intent UUID.
 
 An exact purchase uses `POST /orders/checkout` with `listing_id`, `brief`,

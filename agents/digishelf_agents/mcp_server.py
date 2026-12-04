@@ -402,9 +402,15 @@ def buy(listing_id: str, brief: str, expected_price_eur: float, max_price_eur: f
     try:
         request_id = str(UUID(request_id)) if supplied_id else str(uuid4())
         def exact_cents(value):
-            amount = Decimal(str(value))*100
+            error = 'Use a finite EUR amount from 0.01 to 10000 with at most two decimal places.'
+            if type(value) not in (int,float):
+                raise ValueError(error)
+            try:
+                amount = Decimal(str(value))*100
+            except InvalidOperation as invalid:
+                raise ValueError(error) from invalid
             if not amount.is_finite() or amount!=amount.to_integral_value() or not 0<amount<=1_000_000:
-                raise ValueError('Prices must be positive exact euro cents')
+                raise ValueError(error)
             return int(amount)
         quote,maximum = exact_cents(expected_price_eur),exact_cents(max_price_eur)
         if quote>maximum:raise ValueError('The inspected quote exceeds your explicit authorized maximum')

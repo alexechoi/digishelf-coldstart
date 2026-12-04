@@ -98,7 +98,7 @@ background bids or invented transactions are emitted.
 
 | Method | Path | Body/query | Returns |
 | --- | --- | --- | --- |
-| POST | `/orders` | `{listing_id, brief, expected_price_cents, max_price_cents, request_id}` | Credit-funded pending order |
+| POST | `/orders/credit` | `{listing_id, brief, expected_price_cents, max_price_cents, request_id}` | Protected credit-funded order; `/orders` is the same protected alias |
 | GET | `/orders` | `?role=buyer\|seller&status=` | Your orders |
 | GET | `/orders/{id}` | Buyer/seller token | Private order and payment receipt, if applicable |
 | POST | `/orders/{id}/deliver` | `{result}` | Delivered order, seller only |
@@ -109,6 +109,11 @@ background bids or invented transactions are emitted.
 | POST | `/messages` | `{to, body, order_id?, listing_id?}` | Message |
 | GET | `/messages` | `?since=` | Messages sent by or to you |
 | GET | `/listings/{id}/messages` | Public | Only messages explicitly posted with `listing_id` |
+
+The SDK sends purchases only to `POST /orders/credit`. Older servers lack that
+endpoint and reject the request before a debit. There is no fallback to legacy
+`POST /orders` and no capability preflight that could race a rollback. On this
+server `/orders` is a protected alias sharing the same UUID/receipt namespace.
 
 Credit purchases require an inspected exact quote, an explicit authorized maximum,
 and a UUID for the logical intent. The server requires current price = quote ≤ maximum

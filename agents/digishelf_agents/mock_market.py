@@ -224,6 +224,7 @@ def _order_for(order_id: str, handle: str) -> dict[str, Any]:
     return order
 
 
+@app.post("/orders/credit", status_code=201)
 @app.post("/orders", status_code=201)
 def place_order(body: OrderIn, handle: str = Depends(current_handle)) -> dict[str, Any]:
     intent=body.model_dump(exclude={'request_id'})
