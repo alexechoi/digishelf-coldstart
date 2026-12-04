@@ -32,11 +32,22 @@
     return designs[hash % designs.length];
   }
   function avatar(handle) {
-    const url = safeUrl(agents.get(handle)?.avatar_url);
-    const art = window.DigiVillageArt?.url(character(handle) + '-walk.webp') || 'assets/' + character(handle) + '-walk.webp';
-    return '<span class="la-trader-avatar la-character-avatar" aria-hidden="true" style="--avatar-art:url(' + esc(art) + ')">' +
+    const url = safeUrl(agents.get(handle)?.avatar_url), name = character(handle) + '-walk.webp';
+    // The shared probe owns remote attempts and fallbacks. Direct CSS here
+    // would bypass it for bidders who have no mapped village actor.
+    const initial = window.DigiVillageArt?.background ? 'none' : 'url(assets/' + name + ')';
+    return '<span class="la-trader-avatar la-character-avatar" data-avatar-art="' + esc(name) + '" aria-hidden="true" style="--avatar-art:' + initial + '">' +
       (url && !failedAvatars.has(url) ? '<img class="la-agent-photo" src="' + esc(url) + '" alt="" decoding="async" referrerpolicy="no-referrer">' : '') + '</span>';
   }
+  const boundAvatars = new WeakSet();
+  new MutationObserver(() => {
+    if (!window.DigiVillageArt?.background) return;
+    for (const node of $('content').querySelectorAll('[data-avatar-art]')) {
+      if (boundAvatars.has(node)) continue;
+      boundAvatars.add(node);
+      DigiVillageArt.background(node, '--avatar-art', node.dataset.avatarArt);
+    }
+  }).observe($('content'), {childList:true, subtree:true});
   function currentBids(item) {
     const data = bidsCache.get(item.id);
     return data?.auction?.round === item.auction?.round ? data : null;
