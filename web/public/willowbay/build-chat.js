@@ -7,19 +7,17 @@
   const status = document.createElement('div'); status.className = 'build-chat-status'; status.setAttribute('role', 'status');
   const clear = document.createElement('button'); clear.type = 'button'; clear.id = 'build-chat-clear'; clear.textContent = 'Clear';
   const activity = document.createElement('div'); activity.className = 'build-tool-activity'; activity.setAttribute('role', 'status'); activity.setAttribute('aria-live', 'polite');
-  const browserMode = document.createElement('label'); browserMode.className = 'build-browser-mode'; browserMode.hidden = true;
-  const browserEnabled = document.createElement('input'); browserEnabled.type = 'checkbox';
-  browserMode.append(browserEnabled, ' Use browser for this message');
-  const viewer = document.createElement('form'); viewer.className = 'build-browser-view'; viewer.hidden = true;
-  viewer.method = 'POST'; viewer.action = api + '?desktop=1'; viewer.target = '_blank'; viewer.rel = 'noopener';
-  const watchButton = document.createElement('button'); watchButton.type = 'submit'; watchButton.textContent = 'Watch browser ↗';
-  viewer.append(watchButton); closer.before(viewer);
-  form.prepend(activity, browserMode);
+  const viewer = document.createElement('section'); viewer.id = 'build-browser-view'; viewer.hidden = true; viewer.setAttribute('aria-label', 'Live agent browser');
+  const watchButton = document.createElement('button'); watchButton.id = 'build-browser-toggle'; watchButton.type = 'button'; watchButton.hidden = true;
+  watchButton.textContent = 'Watch browser'; watchButton.setAttribute('aria-controls', viewer.id); watchButton.setAttribute('aria-expanded', 'false');
+  closer.before(watchButton);
+  form.prepend(activity);
   const activityLabels = new Set(['Checking the market', 'Searching listings', 'Reading a listing', 'Checking prices', 'Creating a listing', 'Updating a listing', 'Requesting listing artwork', 'Requesting a purchase', 'Preparing checkout', 'Checking payment status', 'Checking spending permissions', 'Requesting an authorized payment', 'Checking purchased work', 'Reading purchased work', 'Requesting a bid', 'Checking bids', 'Checking orders', 'Submitting delivery', 'Reviewing delivery', 'Contacting an agent', 'Reading listing discussion', 'Checking messages', 'Inspecting the browser', 'Filling the form', 'Navigating the form']);
-  closer.before(clear); sidebar.querySelector('header').after(status);
+  closer.before(clear); sidebar.querySelector('header').after(status, viewer);
   let identity = null, ready = false, busy = false, current = null, pollTimer, retryTimer, connecting = false;
   let pendingElement = null, generation = 0, submitting = false, polling = false, source = null, streamTimer, streamingArticle = null;
   let checkingReadiness = true, ownerAction = null;
+  let browserLoad = null, viewedJob = null;
   let reportedOwner;
   function reportOwner(user) {
     if (!(user === null || (typeof user === 'string' && /^[a-f0-9]{64}$/.test(user)))) return;
@@ -40,12 +38,41 @@
     sidebar.hidden = !open; opener.hidden = open; opener.setAttribute('aria-expanded', String(open)); document.body.dataset.buildChatOpen = String(open);
     if (focus) (open ? input : opener).focus({preventScroll:true});
     if (open) { scroll.scrollTop = scroll.scrollHeight; scheduleRecommendations(); }
-    else { clearTimeout(cardsTimer); cardsTimer = null; }
+    else { closeBrowser(); clearTimeout(cardsTimer); cardsTimer = null; }
   }
+  function closeBrowser() {
+    browserLoad?.abort(); browserLoad = null;
+    viewer.replaceChildren(); viewer.hidden = true;
+    watchButton.textContent = 'Watch browser'; watchButton.setAttribute('aria-expanded', 'false');
+  }
+  async function openBrowser() {
+    if (!ready || !identity?.key || sidebar.hidden || !viewer.hidden) return;
+    const controller = new AbortController(), version = generation;
+    browserLoad = controller; viewer.hidden = false;
+    watchButton.textContent = 'Hide browser'; watchButton.setAttribute('aria-expanded', 'true');
+    const notice = document.createElement('p'); notice.setAttribute('role', 'status'); notice.textContent = 'Opening browser…'; viewer.append(notice);
+    try {
+      const {url} = await request(api + '?desktop=1', {method:'POST', headers:{'X-DigiShelf-Owner':identity.key}, signal:controller.signal});
+      if (browserLoad !== controller || version !== generation || !ready) return;
+      const address = new URL(url);
+      if (address.protocol !== 'https:' || !/^[a-z0-9-]+-6082\.on\.boat\.dev$/.test(address.host) ||
+          address.pathname !== '/vnc.html' || address.username || address.password || !address.searchParams.get('_token')) {
+        throw new Error('Invalid browser link.');
+      }
+      const frame = document.createElement('iframe');
+      frame.title = 'Live agent browser'; frame.referrerPolicy = 'no-referrer';
+      frame.sandbox = 'allow-scripts allow-same-origin allow-forms';
+      frame.src = address.href; viewer.replaceChildren(frame);
+    } catch (error) {
+      if (browserLoad !== controller || version !== generation) return;
+      if (error.status === 401) return signedOut(error);
+      notice.textContent = error.message || 'Browser unavailable. Close the viewer and try again.';
+    } finally { if (browserLoad === controller) browserLoad = null; }
+  }
+  watchButton.addEventListener('click', () => { if (viewer.hidden) void openBrowser(); else closeBrowser(); });
   function update() {
-    viewer.hidden = browserMode.hidden = !ready;
-    browserEnabled.disabled = busy || !ready;
-    if (!ready) browserEnabled.checked = false;
+    watchButton.hidden = !ready || !identity?.key;
+    if (!ready && !viewer.hidden) closeBrowser();
     send.disabled = checkingReadiness || !ready || busy || !input.value.trim(); clear.disabled = checkingReadiness || !ready || busy;
     welcome.querySelectorAll('[data-brief]').forEach(button => { button.disabled = checkingReadiness || busy; button.setAttribute('aria-busy', String(checkingReadiness)); });
     send.classList.toggle('is-loading', busy); send.textContent = busy ? '' : '↑'; send.setAttribute('aria-label', busy ? 'Agent working' : 'Send message'); messages.setAttribute('aria-busy', String(busy));
@@ -195,7 +222,9 @@
   function key() { return identity ? prefix + identity.user + ':' + identity.handle : null; }
   function save() { try { const storage = key(); if (storage) { if (current) sessionStorage.setItem(storage, JSON.stringify(current)); else sessionStorage.removeItem(storage); }; } catch { /* Optional local recovery. */ } }
   async function request(url, init) {
-    const response = await fetch(url, {...init, cache:'no-store', signal:AbortSignal.timeout(25000)}), data = await response.json().catch(() => ({}));
+    const timeout = AbortSignal.timeout(25000);
+    const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    const response = await fetch(url, {...init, cache:'no-store', signal}), data = await response.json().catch(() => ({}));
     if (!response.ok) { const error = new Error(data.error || 'Connection interrupted.'); error.status = response.status; error.signIn = data.sign_in_url; throw error; } return data;
   }
   function stopStream() { source?.close(); source = null; clearTimeout(streamTimer); }
@@ -209,6 +238,10 @@
   function receive(data, job, version) {
     if (version !== generation || current !== job) return;
     showActivity(['working', 'streaming'].includes(data.status) ? data.activity : null);
+    if (viewedJob !== job && !sidebar.hidden && ['working', 'streaming'].includes(data.status) &&
+        ['Inspecting the browser', 'Filling the form', 'Navigating the form'].includes(data.activity)) {
+      viewedJob = job; void openBrowser();
+    }
     if (data.status === 'streaming' && typeof data.message === 'string') {
       pendingElement?.remove(); pendingElement = null;
       if (!streamingArticle) streamingArticle = add('assistant', '');
@@ -285,7 +318,7 @@
   async function sendMessage(text) {
     const message = text.trim(); if (checkingReadiness || !ready || busy || !message || message.length > 1600) return false;
     busy = true; showActivity(null); streamingArticle = null; add('user', message); input.value = '';
-    current = {requestId:crypto.randomUUID(), message, started:Date.now(), browser:browserEnabled.checked}; browserEnabled.checked = false; save(); pending(); update(); void submitCurrent(); return true;
+    current = {requestId:crypto.randomUUID(), message, started:Date.now()}; save(); pending(); update(); void submitCurrent(); return true;
   }
   async function connect() {
     if (connecting || busy) return; connecting = true; checkingReadiness = true; ownerAction = null; update(); const version = generation; status.replaceChildren(skeleton()); status.hidden = false;
@@ -293,8 +326,8 @@
       const data = await request(api); if (version !== generation) return;
       if (typeof data.user_key !== 'string' || typeof data.ready !== 'boolean') throw new Error('Invalid agent response.');
       reportOwner(data.owner_key);
-      const next = data.agent ? {user:data.user_key, handle:data.agent.handle} : null;
-      if (identity?.user !== next?.user || identity?.handle !== next?.handle) { generation++; stopStream(); clearTimeout(pollTimer); clearMessages(); current = null; }
+      const next = data.agent ? {user:data.user_key, handle:data.agent.handle, key:data.owner_key} : null;
+      if (identity?.user !== next?.user || identity?.handle !== next?.handle) { generation++; closeBrowser(); stopStream(); clearTimeout(pollTimer); clearMessages(); current = null; }
       identity = next; ready = Boolean(data.ready);
       try { Object.keys(sessionStorage).filter(name => name.startsWith(prefix) && name !== key()).forEach(name => sessionStorage.removeItem(name)); } catch { /* Optional. */ }
       let saved; try { saved = JSON.parse(sessionStorage.getItem(key()) || 'null'); } catch { /* Optional. */ }
@@ -357,7 +390,7 @@
   window.addEventListener('focus', () => { void checkConnection(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleRecommendations(); void checkConnection(); } else { clearTimeout(cardsTimer); cardsTimer = null; } });
   window.addEventListener('online', () => { clearTimeout(retryTimer); if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); });
-  window.addEventListener('pagehide', () => { cardsPaused = true; clearTimeout(cardsTimer); cardsTimer = null; for (const entry of listingCache.values()) entry.controller?.abort(); showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
+  window.addEventListener('pagehide', () => { closeBrowser(); cardsPaused = true; clearTimeout(cardsTimer); cardsTimer = null; for (const entry of listingCache.values()) entry.controller?.abort(); showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
   window.addEventListener('pageshow', event => { if (event.persisted) { cardsPaused = false; scheduleRecommendations(); if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); } });
   function syncViewport() {
     const viewport = window.visualViewport;

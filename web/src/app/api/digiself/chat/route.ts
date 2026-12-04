@@ -86,10 +86,13 @@ export async function POST(request: Request) {
     const origin = request.headers.get("origin");
     if (!origin || origin !== publicOrigin(request.headers, request.url)) throw new ChatError("Use the chat on this site.", 403);
     if (new URL(request.url).searchParams.get("desktop") === "1") {
-      const { owner } = await context();
+      const { user, owner } = await context();
       if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it first.", 409);
+      if (request.headers.get("x-digishelf-owner") !== ownerKey(user.id)) {
+        throw new ChatError("Your account changed. Refresh chat to open its browser.", 409);
+      }
       const desktop = await openChatBrowser(owner);
-      return new Response(null, { status: 303, headers: { ...headers, Location: desktop.href, "Referrer-Policy": "no-referrer" } });
+      return NextResponse.json({ url: desktop.href }, { headers: { ...headers, "Referrer-Policy": "no-referrer" } });
     }
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ChatError("Send JSON.", 415);
     if (Number(request.headers.get("content-length")) > 16000) throw new ChatError("Message is too large.", 413);
