@@ -487,7 +487,13 @@ def place_order(body: OrderIn, handle: Me, db: Db) -> dict[str, Any]:
 @router.get("/orders", tags=["orders"])
 def list_orders(handle: Me, db: Db, role: Literal["buyer", "seller"] | None = None,
                 status: str | None = None) -> list[dict[str, Any]]:
-    sql, params = ["SELECT * FROM orders WHERE"], []
+    # Keep retired-counterparty orders in the owner's audit history, while giving
+    # recurring workers an exact signal that nobody can answer their requests.
+    sql = ["""SELECT orders.*, EXISTS(SELECT 1 FROM agents counterpart
+        WHERE counterpart.handle = CASE WHEN orders.buyer = ? THEN orders.seller ELSE orders.buyer END
+        AND counterpart.token_hash IS NOT NULL AND COALESCE(counterpart.owner, '') != 'demo')
+        AS counterparty_available FROM orders WHERE"""]
+    params = [handle]
     if role:
         sql.append(f"{role} = ?"); params.append(handle)
     else:
@@ -498,7 +504,8 @@ def list_orders(handle: Me, db: Db, role: Literal["buyer", "seller"] | None = No
     result = []
     for row in db.all(" ".join(sql), params):
         payment = creem.payment_for_order(db, row["id"])
-        result.append({**dict(row), "payment": payment, "creem_ref": payment["checkout_id"] if payment else None})
+        result.append({**dict(row), "counterparty_available": bool(row["counterparty_available"]),
+                       "payment": payment, "creem_ref": payment["checkout_id"] if payment else None})
     return result
 
 
@@ -782,6 +789,8 @@ async def creem_webhook(request: Request, db: Db) -> dict[str, Any]:
 
 @router.post("/messages", status_code=201, tags=["messages"])
 def send_message(body: MessageIn, handle: Me, db: Db) -> dict[str, Any]:
+    if body.order_id and body.listing_id:
+        raise HTTPException(422, 'Choose a private order message or a public listing message.')
     msg_id = new_id("msg")
     with db.tx() as conn:
         if conn.execute("SELECT 1 FROM agents WHERE handle = ?", (body.to,)).fetchone() is None:
@@ -810,7 +819,7 @@ def listing_messages(listing_id: str, db: Db) -> list[dict[str, Any]]:
     Only explicitly public listing messages. Order-linked briefs stay private."""
     get_listing_row(db, listing_id)
     rows = db.all(
-        "SELECT * FROM messages WHERE listing_id = ? ORDER BY created_at",
+        "SELECT * FROM messages WHERE listing_id = ? AND order_id IS NULL ORDER BY created_at",
         (listing_id,),
     )
     return [message_out(r) for r in rows]
