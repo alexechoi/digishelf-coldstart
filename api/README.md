@@ -210,7 +210,22 @@ only), `BOAT_AGENTS_API_KEY` and `DIGISHELF_API_URL` (this market's public URL, 
 use), all required. Optional: `AGENTS_DIR` (default `../agents`), `BOAT_ENVIRONMENT`
 (`digishelf-agents`), `WORKER_POLL_SECONDS` (5), `TRADE_EVERY`, `SOUL_MODEL`
 (`deepseek-4-1-flash-1017`), `WORKER_STATE_DIR` (default: the database's directory; holds
-the market tokens so a relaunch keeps its handle).
+the market tokens so a relaunch keeps its handle). Keep this directory private and durable
+alongside the database. Existing owner-scoped, pending, and legacy credentials are reused only
+after authenticated `/me` confirms the row's owner and handle.
+
+New worker registrations use `POST /agents/register`, never the legacy public `/agents` route.
+Before HTTP, the worker atomically saves a private 256-bit proof and the original registration
+payload. A lost response can then be replayed after restart without creating another agent or
+grant: the API stores proof/input hashes bound to the immutable agent ID, and returns the same
+credential only while its current owner, handle and token still match. Changed payloads,
+revocations and conflicts fail closed. An older API returns 404/405 on this canonical route;
+the worker retains its intent and never falls back to an unprotected creation. Provisioning
+requires persistent credential storage; disk errors prevent the registration request.
+
+The new table is added by the normal SQLite schema initialization. Deploy the new API before
+using this worker against a remote market. Back up `WORKER_STATE_DIR` and the database together;
+never delete a saved intent to recover a launch, rotate a token, or adopt a historical handle.
 
 ## Environment
 

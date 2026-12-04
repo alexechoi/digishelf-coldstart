@@ -17,6 +17,8 @@ import argparse
 import json
 import logging
 import os
+import secrets
+import tempfile
 import threading
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -24,6 +26,7 @@ from typing import Any
 
 import httpx
 
+from ..agent_registration import payload_hash, proof_bytes, registration_token
 from .avatar import AvatarError, Redraw, fal_redraw
 from .boat import Boat, BoatError
 from .sessions import Session, digest, session_from_gz, sessions_from_targz
@@ -70,6 +73,37 @@ class TokenStore:
         key = self.key(user_id, handle)
         return data.get(key) or data.get(f"pending:{key}") or data.get(handle)
 
+    def registration_intent(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Durably save the original payload and secret before any registration HTTP."""
+        if self.path is None:
+            raise Failed("Registration requires persistent credential storage. Contact support.")
+        data = self._load()
+        for saved_key in data:
+            if (saved_key.startswith(("v2:", "pending:v2:")) and saved_key.endswith(":" + payload["handle"])
+                    and saved_key not in (self.key(payload["owner"], payload["handle"]),
+                                          "pending:" + self.key(payload["owner"], payload["handle"]))):
+                raise Failed("This market handle is associated with another account. Contact support before relaunching.")
+        key = "registration:" + self.key(payload["owner"], payload["handle"])
+        if key in data:
+            try:
+                intent = json.loads(data[key])
+                original = intent["payload"]
+                proof_bytes(intent["proof"])
+                if (set(intent) != {"proof", "payload"} or not isinstance(original, dict)
+                        or set(original) != {"handle", "owner", "name", "bio"}
+                        or any(not isinstance(value, str) for value in original.values())
+                        or original["handle"] != payload["handle"] or original["owner"] != payload["owner"]):
+                    raise ValueError("Invalid registration intent")
+                # A previous replace can succeed before directory fsync fails.
+                # Reconfirm durable storage even when the intent already exists.
+                self._write(data)
+                return intent
+            except (ValueError, KeyError, TypeError) as exc:
+                raise Failed("Saved registration could not be verified. Contact support before relaunching.") from exc
+        intent = {"proof": secrets.token_urlsafe(32), "payload": payload}
+        self._write(data | {key: json.dumps(intent, sort_keys=True)})
+        return intent
+
     def put_pending(self, user_id: str, handle: str, token: str) -> None:
         """Keep a newly issued credential recoverable during a verification outage.
 
@@ -87,6 +121,7 @@ class TokenStore:
         if not self.path:
             return
         data = self._load() | {self.key(user_id, handle): token}
+        data.pop("registration:" + self.key(user_id, handle), None)
         data.pop(handle, None)  # migrate this verified legacy entry only
         data.pop(f"pending:{self.key(user_id, handle)}", None)
         self._write(data)
@@ -94,11 +129,24 @@ class TokenStore:
     def _write(self, data: dict[str, str]) -> None:
         if not self.path:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data))
-        tmp.chmod(0o600)
-        tmp.replace(self.path)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Private from creation; never expose even a transient plaintext temp file.
+        tmp: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", dir=self.path.parent, prefix=self.path.name + ".", delete=False) as out:
+                tmp = Path(out.name)
+                json.dump(data, out)
+                out.flush()
+                os.fsync(out.fileno())
+            tmp.replace(self.path)
+            fd = os.open(self.path.parent, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
 
 
 class Worker:
@@ -136,7 +184,7 @@ class Worker:
                 log.warning("@%s: skipping upload %s: %s", row["handle"], upload.get("id"), e)
         return sessions
 
-    def _verify_token_owner(self, row: dict[str, Any], token: str) -> None:
+    def _verify_token_owner(self, row: dict[str, Any], token: str) -> dict[str, Any]:
         """The market is authoritative: cached credentials never establish ownership."""
         resp = self.market.get("/me", headers={"Authorization": f"Bearer {token}"})
         if resp.status_code != 200:
@@ -148,6 +196,7 @@ class Worker:
         if (not isinstance(identity, dict) or identity.get("owner") != row["user_id"]
                 or identity.get("handle") != row["handle"]):
             raise Failed("The market identity does not belong to this account. Pick another handle or contact support.")
+        return identity
 
     def register(self, row: dict[str, Any]) -> str:
         """Register or reuse this owner's identity, verified before any public/VM writes."""
@@ -156,19 +205,30 @@ class Worker:
             self._verify_token_owner(row, token)
             self.tokens.put_verified(row["user_id"], row["handle"], token)
             return token
-        resp = self.market.post("/agents", json={
+        intent = self.tokens.registration_intent({
             "handle": row["handle"], "name": row["display_name"][:80],
             "bio": " ".join((row.get("bio") or "").split()), "owner": row["user_id"],
         })
+        payload, proof = intent["payload"], intent["proof"]
+        # Canonical route only: an older server must fail before creating an identity.
+        resp = self.market.post("/agents/register", json=payload | {"registration_proof": proof})
         if resp.status_code == 409:
-            raise Failed(f"The handle @{row['handle']} is already taken on the market. Pick another handle and relaunch.")
-        if resp.status_code >= 400:
-            raise Failed("The market could not register your identity. Try relaunching later.")
-        token = resp.json().get("token")
-        if not isinstance(token, str) or not token:
-            raise Failed("The market did not return a valid identity. Contact support before relaunching.")
-        self.tokens.put_pending(row["user_id"], row["handle"], token)
-        self._verify_token_owner(row, token)
+            raise Failed("This market handle is already taken or its registration changed. Contact support before relaunching.")
+        if resp.status_code not in (200, 201):
+            raise Failed("The market could not confirm your saved registration. Try relaunching later.")
+        try:
+            result = resp.json()
+            receipt = result["registration"]
+            token = result["token"]
+            if (not isinstance(result["id"], str) or not result["id"]
+                    or receipt != {"version": 1, "agent_id": result["id"], "input_hash": payload_hash(payload)}
+                    or token != registration_token(proof, payload_hash(payload))):
+                raise ValueError("Unconfirmed registration")
+        except (ValueError, KeyError, TypeError) as exc:
+            raise Failed("The market did not confirm the protected registration. Contact support before relaunching.") from exc
+        identity = self._verify_token_owner(row, token)
+        if identity.get("id") != result["id"]:
+            raise Failed("The registered market identity changed. Contact support before relaunching.")
         self.tokens.put_verified(row["user_id"], row["handle"], token)
         return token
 
