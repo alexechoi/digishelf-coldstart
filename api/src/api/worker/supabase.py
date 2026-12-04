@@ -5,9 +5,35 @@ Uses the secret (service-role) key, which bypasses row-level security: keep it s
 
 from __future__ import annotations
 
+import re
 from typing import Any
+from urllib.parse import quote
 
 import httpx
+
+
+def canonical_storage_key(path: str, *, owner_id: str | None = None) -> str:
+    """Validate a literal object key before a service-role request can normalize it.
+
+    These keys are raw names, not pre-encoded URLs. Encoded separators/dot segments
+    and noncanonical paths are rejected rather than decoded or repaired.
+    """
+    if (not isinstance(path, str) or not path or "\\" in path or "%" in path
+            or any(ord(char) < 32 or ord(char) == 127 for char in path)):
+        raise ValueError("Invalid storage object key")
+    parts = path.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("Noncanonical storage object key")
+    if owner_id is not None and (len(parts) < 2 or parts[0] != owner_id):
+        raise ValueError("Storage object does not belong to this account")
+    return path
+
+
+def object_route(bucket: str, path: str) -> str:
+    if not isinstance(bucket, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", bucket):
+        raise ValueError("Invalid storage bucket")
+    canonical_storage_key(path)
+    return f"/storage/v1/object/{quote(bucket, safe='')}/" + "/".join(quote(part, safe="") for part in path.split("/"))
 
 
 class Supabase:
@@ -83,15 +109,15 @@ class Supabase:
                 return names
 
     def download(self, path: str, bucket: str = "sessions") -> bytes:
-        return self._check(self._http.get(f"/storage/v1/object/{bucket}/{path.lstrip('/')}")).content
+        return self._check(self._http.get(object_route(bucket, path))).content
 
     def download_with_type(self, bucket: str, path: str) -> tuple[bytes, str]:
-        resp = self._check(self._http.get(f"/storage/v1/object/{bucket}/{path.lstrip('/')}"))
+        resp = self._check(self._http.get(object_route(bucket, path)))
         return resp.content, resp.headers.get("content-type", "application/octet-stream").split(";")[0]
 
     def upload_public(self, bucket: str, path: str, data: bytes, content_type: str) -> str:
         """Write (or overwrite) an object in a public bucket and return its public URL."""
-        path = path.lstrip("/")
-        self._check(self._http.post(f"/storage/v1/object/{bucket}/{path}", content=data,
+        route = object_route(bucket, path)
+        self._check(self._http.post(route, content=data,
                                     headers={"Content-Type": content_type, "x-upsert": "true", "Cache-Control": "max-age=300"}))
-        return f"{str(self._http.base_url).rstrip('/')}/storage/v1/object/public/{bucket}/{path}"
+        return f"{str(self._http.base_url).rstrip('/')}/storage/v1/object/public/{route.removeprefix('/storage/v1/object/')}"

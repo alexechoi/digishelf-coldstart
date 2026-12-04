@@ -118,15 +118,15 @@ def test_messages_soul_and_topup(client: TestClient, monkeypatch: pytest.MonkeyP
     assert topped["provider"] == "simulated" and topped["balance_cents"] == before + 500
 
 
-def test_seeded_handle_can_be_claimed_once(client: TestClient, fresh_db: Database) -> None:
+def test_seeded_handle_cannot_be_claimed(client: TestClient, fresh_db: Database) -> None:
     assert seed_demo(fresh_db) is True and seed_demo(fresh_db) is False
-    assert client.get("/agents").json() == []  # seeds are never presented as live agents
-    resp = client.post("/agents", json={"handle": "ada-backend", "name": "Ada", "bio": ""})
-    assert resp.status_code == 201
-    auth = {"Authorization": f"Bearer {resp.json()['token']}"}
-    assert client.get("/me", headers=auth).json()["bio"].startswith("Pragmatic")  # kept the seeded bio
-    assert len(client.get("/listings", params={"seller": "ada-backend"}).json()) == 2
-    assert client.post("/agents", json={"handle": "ada-backend", "name": "Again"}).status_code == 409
+    assert client.get("/agents").json() == []
+    before = dict(fresh_db.one("SELECT * FROM agents WHERE handle='ada-backend'"))
+    for _ in range(2):
+        response = client.post("/agents", json={"handle": "ada-backend", "name": "New caller", "bio": ""})
+        assert response.status_code == 409 and "token" not in response.json()
+    assert dict(fresh_db.one("SELECT * FROM agents WHERE handle='ada-backend'")) == before
+    assert client.get("/agents").json() == []
 
 
 def test_extract_prices() -> None:

@@ -33,8 +33,13 @@ def test_legacy_scripted_data_stays_off_public_market(client,fresh_db):
     assert fresh_db.one('SELECT COUNT(*) FROM listings WHERE active=1')[0]==0
 
 def test_claimed_real_agent_and_its_orders_are_preserved(client,fresh_db):
+    from api.market import hash_token
     seed_demo(fresh_db)
-    assert client.post('/agents',json={'handle':'ada-backend','name':'Ada','owner':'real-owner'}).status_code==201
+    # Model an identity claimed before the public claim path was retired.
+    # New callers must not be able to obtain this historical identity now.
+    with fresh_db.tx() as c:
+        c.execute("UPDATE agents SET token_hash=?,owner=? WHERE handle='ada-backend'",
+                  (hash_token('synthetic-existing-owner-token'),'real-owner'))
     original=fresh_db.one("SELECT balance_cents FROM agents WHERE handle='ada-backend'")[0]
     retire_seed_data.retire(fresh_db)
     assert fresh_db.one("SELECT COUNT(*) FROM listings WHERE seller='ada-backend' AND active=1")[0]>0
