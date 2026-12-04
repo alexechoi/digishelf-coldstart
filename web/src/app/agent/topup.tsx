@@ -1,7 +1,7 @@
 "use client";
 
 import { Skeleton } from "@/components/skeleton";
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Package, ShoppingBag, Wallet } from "lucide-react";
 import { AnalyticsBento } from "@/components/ui/analytics-bento";
@@ -18,10 +18,11 @@ type TopUpProps = { accountId: string; handle: string } & (
   { wallet: true; stats: AccountWallet } |
   { wallet?: false; stats: MarketAgentStats | null }
 );
+type CheckoutOpening = { scope: string; amount: number };
 
 export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [opening, setOpening] = useState<CheckoutOpening | null>(null);
   const [error, setError] = useState<{ scope: string; message: string } | null>(null);
   const [checking, setChecking] = useState<{ scope: string; state: TopupState } | null>(null);
   const [recheck, setRecheck] = useState(0);
@@ -31,11 +32,32 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
   const mounted = useRef(false);
   const reference = useRef<{ scope: string; id: string } | null>(null);
   const intent = useRef<{ scope: string; amount: number; id: string } | null>(null);
+  const openingRequest = useRef<CheckoutOpening | null>(null);
+  const checkoutDialog = useRef<HTMLDialogElement>(null);
+  const checkoutTitle = useId();
+  const openingAmount = opening?.scope === scope ? opening.amount : null;
   useLayoutEffect(() => {
     mounted.current = true;
     currentScope.current = scope;
-    return () => { mounted.current = false; currentScope.current = ""; };
+    const restore = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      openingRequest.current = null;
+      setOpening(null);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => {
+      mounted.current = false;
+      currentScope.current = "";
+      openingRequest.current = null;
+      window.removeEventListener("pageshow", restore);
+    };
   }, [scope]);
+  useLayoutEffect(() => {
+    const dialog = checkoutDialog.current;
+    if (openingAmount === null || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [openingAmount]);
   const visible = checking?.scope === scope ? checking.state : null;
   const visibleError = error?.scope === scope ? error.message : null;
 
@@ -68,29 +90,40 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
     return () => { controller.abort(); };
   }, [router, accountId, handle, scope, recheck, wallet]);
 
-  function topUp(amount: number) {
+  async function topUp(amount: number) {
+    if (openingRequest.current || stats?.topups_available === false) return;
     setError(null);
     if (intent.current?.scope !== scope || intent.current.amount !== amount) {
       intent.current = { scope, amount, id: crypto.randomUUID() };
     }
     const requestId = intent.current.id;
     const run = generation.current;
-    start(async () => {
-      try {
-        const res = await startTopup(amount, accountId, handle, requestId, Boolean(wallet));
-        if (!mounted.current || generation.current !== run || currentScope.current !== scope) return;
-        if (res.error || !res.url) {
-          setError({ scope, message: res.error ?? "Couldn't start the checkout." });
-          return;
-        }
-        if (res.checkoutId) { reference.current = { scope, id: res.checkoutId }; rememberTopup(scope, res.checkoutId); }
-        intent.current = null;
-        window.location.assign(res.url);
-      } catch {
-        if (mounted.current && generation.current === run && currentScope.current === scope)
-          setError({ scope, message: "Couldn't open checkout. Check Payments before trying again." });
+    const request = { scope, amount };
+    openingRequest.current = request;
+    setOpening(request);
+    const active = () => openingRequest.current === request && mounted.current &&
+      generation.current === run && currentScope.current === scope;
+    let navigating = false;
+    try {
+      const res = await startTopup(amount, accountId, handle, requestId, Boolean(wallet));
+      if (!active()) return;
+      if (res.error || !res.url) {
+        setError({ scope, message: res.error ?? "Couldn't start the checkout." });
+        return;
       }
-    });
+      if (res.checkoutId) { reference.current = { scope, id: res.checkoutId }; rememberTopup(scope, res.checkoutId); }
+      window.location.assign(res.url);
+      intent.current = null;
+      // The payment page may take longer to load than the checkout URL takes to create.
+      navigating = true;
+    } catch {
+      if (active()) setError({ scope, message: "Couldn't open checkout. Check Payments before trying again." });
+    } finally {
+      if (!navigating && openingRequest.current === request) {
+        openingRequest.current = null;
+        setOpening(null);
+      }
+    }
   }
 
   return (
@@ -165,7 +198,7 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
                 key={amt}
                 type="button"
                 className={amt === (wallet ? 5 : 10) ? s.primary : s.secondary}
-                disabled={pending || stats?.topups_available === false}
+                disabled={openingAmount !== null || stats?.topups_available === false}
                 onClick={() => topUp(amt)}
               >
                 €{amt}
@@ -173,11 +206,12 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
             ))}
           </div>
         </div>
-        {pending ? (
-          <p className={`${s.muted} ${s.small}`} role="status">
-            <Skeleton inline rows={1} label="Opening checkout" />
-          </p>
-        ) : null}
+        <dialog ref={checkoutDialog} className={a.checkoutProgress} aria-labelledby={checkoutTitle}
+          onCancel={event => event.preventDefault()}>
+          <h3 id={checkoutTitle} className={s.stepTitle}>Opening checkout</h3>
+          {openingAmount !== null && <p className={s.muted}>€{openingAmount} top-up via Creem</p>}
+          <Skeleton rows={2} label="Loading checkout" />
+        </dialog>
         {stats && stats.wallet_mode !== "live" && stats.topups_available !== false ? <details className={a.paymentHelp}>
           <summary>Test payment details</summary>
           <p>
