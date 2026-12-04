@@ -35,7 +35,8 @@ export default function AgentPage({ searchParams }: PageProps<"/agent">) {
 }
 
 async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">) {
-  const { character, setup } = await searchParams;
+  const params = await searchParams;
+  const { character, setup } = params;
   const selected = Object.entries(characters).find(([handle]) => handle === character);
   const supabase = await createClient();
   const {
@@ -50,8 +51,6 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
       .maybeSingle(),
     supabase.from("session_uploads").select("file_count, format").eq("status", "uploaded"),
   ]);
-  if (!digiself || (digiself.status === "draft" && setup !== "1")) redirect("/wallet");
-
   const origin = publicOrigin(await headers());
   const sessions = (uploads ?? []).reduce((sum, u) => sum + u.file_count, 0);
   const terminalUploaded = (uploads ?? []).some((upload) => upload.format === "tar.gz" && upload.file_count > 0);
@@ -201,13 +200,9 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
       tabs.push({ id: "payments", n: 6, label: "Payments", done: true, content: <PaymentControls key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} /> });
     }
   }
-  const initial = settingUp
-    ? (sessions > 0 ? "skills" : "sessions")
-    : selected
-      ? "profile"
-      : live
-        ? "earnings"
-        : (tabs.find((t) => !t.done)?.id ?? "profile");
+  const checkoutReturn = ["topup", "checkout_id", "topup_id", "payment_setup"].some((name) => params[name] !== undefined);
+  const initial = settingUp ? (sessions > 0 ? "skills" : "sessions")
+    : live && !selected && checkoutReturn ? "earnings" : "profile";
   const orderedTabs = settingUp ? [...tabs.slice(1), tabs[0]].map((tab, index) => ({ ...tab, n: index + 1 })) : tabs;
 
   return (

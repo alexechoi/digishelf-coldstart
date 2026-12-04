@@ -43,11 +43,14 @@ async function Wallet({ searchParams }: Pick<PageProps<"/wallet">, "searchParams
         {wallet ? <TopUp wallet accountId={user.id} handle={wallet.handle} stats={wallet} /> :
           <p role="status">Your wallet is temporarily unavailable.</p>}
         {params.setup === "retry" ? <p role="alert">Couldn’t start setup. Try again.</p> : null}
-        {isDraft ? (
-          <form action={continueToSessions}>
-            <button type="submit" className={s.secondary}>Continue to sessions</button>
-          </form>
-        ) : <Link href="/agent" className={s.secondary}>Your DigiSelf</Link>}
+        <div className={s.row}>
+          {isDraft ? (
+            <form action={continueToSessions}>
+              <button type="submit" className={s.secondary}>Continue to sessions</button>
+            </form>
+          ) : null}
+          {profile.data ? <Link href="/agent" className={s.secondary}>{isDraft ? "Edit profile" : "Your DigiSelf"}</Link> : null}
+        </div>
       </div>
     </section>
   );
