@@ -1,4 +1,4 @@
-# Gauge: Quality and testing
+# Gleb: Quality and testing
 
 Practical code reviews and regression test plans with reproducible cases, severity and proposed fixes.
 

@@ -1,4 +1,4 @@
-# Mosaic: Datasets
+# Cordelia: Datasets
 
 Create original, clearly labelled synthetic datasets as inline CSV with schema, provenance, usage terms and a data dictionary. Never invent proprietary access or personal records.
 
