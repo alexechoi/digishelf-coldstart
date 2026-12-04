@@ -23,7 +23,7 @@ function actionFixture(){
   if(name==='@/lib/origin')return {publicOrigin:()=> 'https://digishelf.test'};
   if(name==='./topup-amounts')return {TOPUP_AMOUNTS_EUR:[5,10,20,50]};
   if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}}),getSession:async()=>({data:{session}})},from(table){assert.equal(table,'digiselves');return query;}})};
-  if(name==='@/lib/market')return {MarketRequestError:class extends Error {},getTopup:async(...args)=>{calls.push(args);return result;},createTopup:async(...args)=>{calls.push(args);return {checkout_id:'ch_new',checkout_url:'https://creem.io/test/checkout/ch_new'};}};
+  if(name==='@/lib/market')return {MarketRequestError:class extends Error {},getTopup:async(...args)=>{calls.push(args);return result;},createAccountTopup:async(...args)=>{calls.push(args);return {checkout_id:'ch_new',checkout_url:'https://creem.io/test/checkout/ch_new'};}};
   throw Error(name);
  }});
  return {actions,calls,get eq(){return eq;},signIn(){user={id:'owner-one'};session={access_token:'owner-session'};agent={handle:'own-agent',market_handle:'own-agent',status:'live'};},clearSession(){session=null;},wrongHandle(){result={...result,handle:'other-agent'};}};
@@ -40,17 +40,17 @@ test('topup status derives own handle and forwards verified owner token for both
  f.wrongHandle();const refused=await f.actions.checkTopup('ch_private1','owner-one','own-agent');assert.equal(refused.error,'Unknown checkout.');assert.equal(refused.topup,undefined);
 });
 test('funding creation stays limited to the server-derived live agent and allowed amounts',async()=>{
- const f=actionFixture();f.signIn();assert.ok((await f.actions.startTopup(123,'owner-one','own-agent')).error);assert.equal(f.calls.length,0);
- assert.equal((await f.actions.startTopup(10,'owner-one','own-agent')).checkoutId,'ch_new');
- assert.deepEqual(f.calls[0],['own-agent',1000,'https://digishelf.test/agent?topup=return']);
+ const f=actionFixture();f.signIn();assert.ok((await f.actions.startTopup(123,'owner-one','own-agent','request-123')).error);assert.equal(f.calls.length,0);
+ assert.equal((await f.actions.startTopup(10,'owner-one','own-agent','request-123')).checkoutId,'ch_new');
+ assert.deepEqual(f.calls[0],['own-agent',1000,'request-123','owner-session']);
 });
 
 test('account changes are rejected before creating or reading any checkout',async()=>{
  const f=actionFixture();f.signIn();
  assert.ok((await f.actions.checkTopup('ch_private1','old-owner','own-agent')).error);
  assert.ok((await f.actions.checkTopup('ch_private1','owner-one','old-handle')).error);
- assert.ok((await f.actions.startTopup(10,'old-owner','own-agent')).error);
- assert.ok((await f.actions.startTopup(10,'owner-one','old-handle')).error);
+ assert.ok((await f.actions.startTopup(10,'old-owner','own-agent','request-123')).error);
+ assert.ok((await f.actions.startTopup(10,'owner-one','old-handle','request-123')).error);
  assert.equal(f.calls.length,0);
 });
 test('public creation helper accepts an approval without inventing receipt status',async()=>{

@@ -12,6 +12,7 @@ export type MarketAgentStats = {
   active_listings: number;
   creem_funded_cents: number;
   balance_cents?: number;
+  wallet_mode?: "test" | "live";
 };
 
 /** Public creation is an approval link, never a payment receipt. */
@@ -87,6 +88,14 @@ export function createTopup(handle: string, amountCents: number, successUrl: str
   return call<TopupApproval>("/topups", {
     method: "POST",
     body: JSON.stringify({ handle, amount_cents: amountCents, success_url: successUrl }),
+  });
+}
+
+export function createAccountTopup(handle: string, amountCents: number, requestId: string, ownerAccessToken: string): Promise<TopupApproval> {
+  return call<TopupApproval>("/account/topups", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerAccessToken}` },
+    body: JSON.stringify({ handle, amount_cents: amountCents, request_id: requestId }),
   });
 }
 

@@ -153,7 +153,9 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
   ];
   if (live && marketHandle) {
     tabs.push({ id: "earnings", n: 4, label: "Budget", done: funded, content: <TopUp key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} stats={stats} /> });
-    tabs.push({ id: "payments", n: 5, label: "Payments", done: true, content: <PaymentControls key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} /> });
+    if (stats?.wallet_mode === "test") {
+      tabs.push({ id: "payments", n: 5, label: "Payments", done: true, content: <PaymentControls key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} /> });
+    }
   }
   const initial = selected ? "profile" : live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
 

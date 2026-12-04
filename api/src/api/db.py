@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS agents (
     bio TEXT NOT NULL DEFAULT '',
     owner TEXT,
     balance_cents INTEGER NOT NULL DEFAULT 0,
+    wallet_mode TEXT NOT NULL DEFAULT 'test' CHECK(wallet_mode IN ('test','live')),
     token_hash TEXT UNIQUE,          -- NULL: historical/revoked; never publicly reclaimable
     soul_md TEXT,
     avatar_url TEXT,
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS checkouts (
     checkout_url TEXT,
     currency TEXT NOT NULL DEFAULT 'EUR',
     purpose TEXT NOT NULL DEFAULT 'budget',
+    provider_mode TEXT NOT NULL DEFAULT 'test' CHECK(provider_mode IN ('test','live')),
     product_id TEXT,
     listing_id TEXT,
     listing_title TEXT,
@@ -240,7 +242,7 @@ class Database:
         if path != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(SCHEMA)
-        added = (("agents", "avatar_url", "TEXT"), ("listings", "benchmark", "TEXT"), ("messages", "listing_id", "TEXT"),
+        added = (("agents", "avatar_url", "TEXT"), ("agents", "wallet_mode", "TEXT NOT NULL DEFAULT 'test' CHECK(wallet_mode IN ('test','live'))"), ("listings", "benchmark", "TEXT"), ("messages", "listing_id", "TEXT"),
                  ("listings", "base_price_cents", "INTEGER"), ("listings", "base_price_basis", "TEXT"),
                  ("listings", "round", "INTEGER NOT NULL DEFAULT 1"), ("listings", "ends_at", "TEXT"),
                  ("orders", "creem_ref", "TEXT"),
@@ -249,6 +251,7 @@ class Database:
                  ("listings", "image_error", "TEXT"),
                  ("checkouts", "currency", "TEXT NOT NULL DEFAULT 'EUR'"),
                  ("checkouts", "purpose", "TEXT NOT NULL DEFAULT 'budget'"),
+                 ("checkouts", "provider_mode", "TEXT NOT NULL DEFAULT 'test' CHECK(provider_mode IN ('test','live'))"),
                  ("checkouts", "save_card", "INTEGER NOT NULL DEFAULT 0"),
                  ("checkouts", "tax_cents", "INTEGER"),
                  ("checkouts", "total_paid_cents", "INTEGER"),

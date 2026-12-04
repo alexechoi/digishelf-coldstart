@@ -148,5 +148,9 @@ jobs:
           FAL_KEY: ${{ secrets.FAL_KEY }}
           WORKER_ENABLED: ${{ vars.WORKER_ENABLED }}
           CREEM_WEBHOOK_SECRET: ${{ secrets.CREEM_WEBHOOK_SECRET }}
+          CREEM_LIVE_FROM: ${{ vars.CREEM_LIVE_FROM }}
+          CREEM_LIVE_API_KEY: ${{ secrets.CREEM_LIVE_API_KEY }}
+          CREEM_LIVE_WEBHOOK_SECRET: ${{ secrets.CREEM_LIVE_WEBHOOK_SECRET }}
+          CREEM_LIVE_TOPUP_PRODUCT_IDS: ${{ vars.CREEM_LIVE_TOPUP_PRODUCT_IDS }}
           PUBLIC_SITE_URL: ${{ vars.BOAT_WEB_URL }}
         run: bash deploy/boat-deploy.sh
