@@ -43,12 +43,9 @@ export function StepTabs({
     const fromUrl = () => {
       const rawHash = window.location.hash.slice(1);
       const hash = rawHash === "budget" ? "earnings" : rawHash;
-      const q = new URLSearchParams(window.location.search);
-      const want = tabs.some((t) => t.id === hash) ? hash : q.has("topup") || q.has("checkout_id") ? "earnings" : null;
-      if (want && tabs.some((t) => t.id === want)) {
-        activeStep.current = want;
-        setActive(want);
-      }
+      const want = tabs.some((t) => t.id === hash) ? hash : initial;
+      activeStep.current = want;
+      setActive(want);
     };
     const t = setTimeout(fromUrl, 0);
     window.addEventListener("hashchange", fromUrl);
@@ -56,7 +53,7 @@ export function StepTabs({
       clearTimeout(t);
       window.removeEventListener("hashchange", fromUrl);
     };
-  }, [tabs]);
+  }, [initial, tabs]);
 
   useEffect(() => {
     const newlyUploaded = terminalUploaded && !hadTerminalUpload.current;

@@ -96,17 +96,29 @@ async function renderPage(file, fixture, searchParams = {}) {
   return content.type(content.props);
 }
 
-test('sign-in sends fresh owners and owners with a saved draft to Wallet first', async () => {
+test('ordinary sign-in sends fresh owners and owners with a saved draft to Wallet first', async () => {
   const form = new FormData();
   form.set('email', 'wallet@example.com');
   form.set('password', 'sandbox-password');
-  form.set('next', '/agent');
   for (const profile of [null, { status: 'draft' }]) {
     const { signIn } = appModule('login/actions.ts', ownerFixture(profile));
     await assert.rejects(signIn({}, form), { message: '/wallet' });
   }
   const { signIn } = appModule('login/actions.ts', ownerFixture({ status: 'live' }));
   await assert.rejects(signIn({}, form), { message: '/agent' });
+});
+
+test('returning to Your DigiSelf after sign-in honors the requested profile or character', async () => {
+  const form = new FormData();
+  form.set('email', 'wallet@example.com');
+  form.set('password', 'sandbox-password');
+  for (const profile of [null, { status: 'draft' }, { status: 'live' }]) {
+    const { signIn } = appModule('login/actions.ts', ownerFixture(profile));
+    for (const next of ['/agent', '/agent?character=moomin', '/agent#profile']) {
+      form.set('next', next);
+      await assert.rejects(signIn({}, form), { message: next });
+    }
+  }
 });
 
 test('continuing from Wallet opens Sessions without overwriting a saved profile', async () => {

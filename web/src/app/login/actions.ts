@@ -5,10 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 
 export type AuthState = { error?: string; email?: string };
 
-function safeNext(value: FormDataEntryValue | null): string {
+function safeNext(value: FormDataEntryValue | null): string | null {
   const next = typeof value === "string" ? value : "";
   // Only same-site paths: blocks open redirects such as //evil.example.
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/agent";
+  return next.startsWith("/") && !next.startsWith("//") ? next : null;
 }
 
 function readCredentials(formData: FormData) {
@@ -25,11 +25,13 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email: creds.email, password: creds.password });
   if (error) return { email: creds.email, error: error.message };
+  const next = safeNext(formData.get("next"));
+  if (next?.split(/[?#]/, 1)[0] === "/agent") redirect(next);
   if (data.user) {
     const profile = await supabase.from("digiselves").select("status").eq("user_id", data.user.id).maybeSingle();
     if (!profile.error && (!profile.data || profile.data.status === "draft")) redirect("/wallet");
   }
-  redirect(safeNext(formData.get("next")));
+  redirect(next ?? "/agent");
 }
 
 export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
