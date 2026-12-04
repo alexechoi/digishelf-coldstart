@@ -229,16 +229,62 @@ dialog::backdrop { background: #3e271e67; }
 #build-sidebar:has(.build-chat-actions-menu:not([hidden])) { min-height: min(250px, var(--panel-space)); }
 #build-browser-view {
   grid-area: browser;
+  position: relative;
+  inset: auto;
+  width: auto;
   height: clamp(68px, 17dvh, 154px);
+  max-width: none;
+  max-height: none;
   margin: 6px 12px;
+  padding: 0;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--build-paper);
+  box-shadow: none;
 }
-#build-sidebar[data-expanded="true"] #build-browser-view { height: min(30dvh, 286px); }
-#build-browser-view iframe { display: block; width: 100%; height: 100%; border: 0; }
-#build-browser-view p { padding: .8rem; font-size: .85rem; }
+#build-browser-view[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#build-sidebar[data-expanded="true"] #build-browser-view:not(:modal) { height: min(30dvh, 286px); }
+#build-browser-view:modal {
+  --browser-gutter: clamp(8px, 2vw, 20px);
+  position: fixed;
+  inset: 0;
+  width: calc(100% - 2 * var(--browser-gutter));
+  height: calc(100dvh - 2 * var(--browser-gutter));
+  margin: auto;
+  box-shadow: 0 18px 60px #21150f4d;
+}
+#build-browser-view::backdrop { background: #21150fa6; }
+.build-browser-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: .75rem;
+  font-weight: 650;
+}
+#build-browser-view:modal .build-browser-toolbar { padding: 8px 12px; font-size: .875rem; }
+#build-browser-expand {
+  min-height: 30px;
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--cream);
+  color: var(--build-rust);
+  font-weight: 700;
+}
+#build-browser-expand:hover { background: var(--build-tint); }
+#build-browser-view:not(:modal) .build-browser-restore-label,
+#build-browser-view:modal .build-browser-expand-label { display: none; }
+#build-browser-display { min-width: 0; min-height: 0; overflow: auto; }
+#build-browser-display iframe { display: block; width: 100%; height: 100%; border: 0; }
+#build-browser-display p { margin: 0; padding: .5rem .75rem; font-size: .85rem; }
 .build-thread-wrap {
   grid-area: messages;
   position: relative;
@@ -581,7 +627,7 @@ dialog::backdrop { background: #3e271e67; }
 }
 @media (pointer: coarse) {
   .build-icon-button, #build-chat-expand, #build-send,
-  .build-chat-actions-menu :is(button, a, label), .build-reply-tools summary { min-height: 44px; }
+  .build-chat-actions-menu :is(button, a, label), .build-reply-tools summary, #build-browser-expand { min-height: 44px; }
   .build-icon-button, #build-send, .build-reply-tools summary { min-width: 44px; }
 }
 @media (max-width: 365px) {

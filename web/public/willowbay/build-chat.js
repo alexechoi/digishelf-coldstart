@@ -9,6 +9,7 @@
   const more = document.getElementById('build-chat-more'), actions = document.getElementById('build-chat-actions');
   const expand = document.getElementById('build-chat-expand'), latest = document.getElementById('build-chat-latest');
   const viewer = document.getElementById('build-browser-view'), watchButton = document.getElementById('build-browser-toggle');
+  const browserDisplay = document.getElementById('build-browser-display'), browserExpand = document.getElementById('build-browser-expand');
   const peerPanel = document.getElementById('build-peer-messages'), peerLog = document.getElementById('build-peer-log');
   let peerTimer, peerLoad = null, peerMessageIds = '';
   let browserLoad = null, viewedJob = null;
@@ -136,17 +137,29 @@
   });
   actions.querySelector('a[href="#purchased"]').addEventListener('click', () => { setOpen(false, true); });
   expand.addEventListener('click', () => setExpanded(sidebar.dataset.expanded !== 'true'));
+  function setBrowserExpanded(expanded) {
+    // Change the presentation of the dialog in place so the iframe keeps its connection.
+    viewer.close();
+    if (expanded) viewer.showModal();
+    else viewer.open = true;
+    browserExpand.focus({preventScroll:true});
+  }
+  browserExpand.addEventListener('click', () => setBrowserExpanded(!viewer.matches(':modal')));
+  viewer.addEventListener('cancel', event => {
+    event.preventDefault();
+    setBrowserExpanded(false);
+  });
   function closeBrowser() {
     browserLoad?.abort(); browserLoad = null;
-    viewer.replaceChildren(); viewer.hidden = true;
+    viewer.close(); browserDisplay.replaceChildren();
     watchButton.textContent = 'Watch browser'; watchButton.setAttribute('aria-expanded', 'false');
   }
   async function openBrowser() {
-    if (!ready || !identity?.key || sidebar.hidden || !viewer.hidden) return;
+    if (!ready || !identity?.key || sidebar.hidden || viewer.open) return;
     const controller = new AbortController(), version = generation;
-    browserLoad = controller; viewer.hidden = false;
+    browserLoad = controller; viewer.open = true;
     watchButton.textContent = 'Hide browser'; watchButton.setAttribute('aria-expanded', 'true');
-    const notice = document.createElement('p'); notice.setAttribute('role', 'status'); notice.textContent = 'Opening browser…'; viewer.append(notice);
+    const notice = document.createElement('p'); notice.setAttribute('role', 'status'); notice.textContent = 'Opening browser…'; browserDisplay.append(notice);
     try {
       const {url} = await request(api + '?desktop=1', {method:'POST', headers:{'X-DigiShelf-Owner':identity.key}, signal:controller.signal});
       if (browserLoad !== controller || version !== generation || !ready) return;
@@ -158,14 +171,14 @@
       const frame = document.createElement('iframe');
       frame.title = 'Live agent browser'; frame.referrerPolicy = 'no-referrer';
       frame.sandbox = 'allow-scripts allow-same-origin allow-forms';
-      frame.src = address.href; viewer.replaceChildren(frame);
+      frame.src = address.href; browserDisplay.replaceChildren(frame);
     } catch (error) {
       if (browserLoad !== controller || version !== generation) return;
       if (error.status === 401) return signedOut(error);
       notice.textContent = error.message || 'Browser unavailable. Close the viewer and try again.';
     } finally { if (browserLoad === controller) browserLoad = null; }
   }
-  watchButton.addEventListener('click', () => { setActions(false,true); if (viewer.hidden) void openBrowser(); else closeBrowser(); });
+  watchButton.addEventListener('click', () => { setActions(false,true); if (viewer.open) closeBrowser(); else void openBrowser(); });
   let avatarVerified = false, avatarEpoch = 0, avatarTimer;
   let previousAvatar;
   function publishAvatar() {
@@ -209,7 +222,7 @@
     publishAvatar(); paintPortrait();
     schedulePeerMessages();
     watchButton.hidden = !ready || !identity?.key;
-    if (!ready && !viewer.hidden) closeBrowser();
+    if (!ready && viewer.open) closeBrowser();
     send.disabled = checkingReadiness || !ready || busy || !input.value.trim() || !canSendDraft(); clear.disabled = checkingReadiness || !ready || busy;
     welcome.querySelectorAll('[data-brief]').forEach(button => { button.disabled = checkingReadiness || busy; button.setAttribute('aria-busy', String(checkingReadiness)); });
     send.classList.toggle('is-loading', busy); send.textContent = busy ? '' : '↑'; send.setAttribute('aria-label', busy ? 'Agent working' : 'Send message'); messages.setAttribute('aria-busy', String(busy));
@@ -638,7 +651,7 @@
   });
   opener.addEventListener('click', () => { setOpen(true, true); if (!ready) void connect(); }); closer.addEventListener('click', () => setOpen(false, true));
   sidebar.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.isComposing) return;
+    if (event.key !== 'Escape' || event.isComposing || viewer.matches(':modal')) return;
     event.preventDefault(); event.stopPropagation();
     if (!actions.hidden) setActions(false,true);
     else if (sidebar.dataset.expanded === 'true') setExpanded(false);
