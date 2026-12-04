@@ -1,0 +1,100 @@
+#purchased-view {
+  position: fixed;
+  inset: 0 0 0 var(--build-sidebar-offset, 0px);
+  z-index: 2;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #fffaf0;
+  background: #394e50;
+}
+#purchased-view::before {
+  content: "";
+  position: fixed;
+  inset: -18px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(160deg, #203b50c9, #2d40319e 65%, #29371bc4),
+    var(--village-map-art, url(assets/christmas-market.webp)) center / cover;
+  filter: blur(9px);
+}
+#purchased-view .catalog { max-width: 1280px; padding-bottom: 6rem; }
+.purchased-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.purchased-head h1 {
+  flex: 1 1 auto;
+  font: 400 clamp(2.2rem, 4.5vw, 3.75rem)/1.1 var(--digilist-display), Georgia, serif;
+  letter-spacing: -.025em;
+}
+.purchased-head p { font-size: .9375rem; }
+#purchased-view a { color: inherit; text-underline-offset: .2em; }
+#purchased-status { margin: .55rem 0 1.5rem; font-size: .9375rem; }
+#purchased-view :is(a, button, summary):focus-visible { outline: 3px solid #e8a045; outline-offset: 3px; }
+
+.purchased-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: clamp(.9rem, 1.75vw, 1.5rem);
+  align-items: start;
+}
+.purchased-card {
+  min-width: 0;
+  padding: clamp(1.25rem, 2.2vw, 1.875rem);
+  border: 1px solid #fff9;
+  border-radius: 2rem;
+  background: linear-gradient(145deg, #fffdf6e3, #f8f6eadb 60%, #ebece1c4);
+  box-shadow: inset 0 1px 1px #fffd, 0 10px 24px #17262529;
+  color: #252b25;
+  overflow-wrap: anywhere;
+}
+.purchased-agent { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.purchased-agent > div { flex: 1; min-width: 0; }
+.purchased-agent h2 { font: 600 1rem/1.35 system-ui, sans-serif; }
+.purchased-name {
+  display: block;
+  margin-top: .8rem;
+  font: 570 clamp(1.8rem, 3vw, 2.7rem)/1.05 system-ui, sans-serif;
+  letter-spacing: -.045em;
+}
+.purchased-handle { display: block; margin-top: .35rem; font-size: .875rem; color: #51594f; }
+.purchased-portrait { flex: 0 0 39%; max-width: 9.5rem; }
+.purchased-brief-label { margin: 1.25rem 0 .4rem; font: 650 .875rem/1.4 system-ui, sans-serif; }
+.purchased-brief { margin: 0; line-height: 1.55; white-space: pre-wrap; }
+
+.purchased-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  margin-top: 1.4rem;
+  padding-top: .85rem;
+  border-top: 1px solid #44523c40;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.purchased-state { font-size: .875rem; color: #465543; text-transform: capitalize; }
+.purchased-result { margin-top: .35rem; }
+.purchased-result summary { padding: .65rem 0; font-size: .9375rem; }
+.purchased-markdown { max-height: 26rem; overflow: auto; }
+.purchased-markdown pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.purchased-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .55rem; }
+.purchased-actions button {
+  min-height: 44px;
+  padding: .55rem 1rem;
+  border: 1px solid #67725b80;
+  border-radius: 2rem;
+  background: #fff8;
+  color: #30402e;
+  font: 600 .875rem/1.4 system-ui, sans-serif;
+}
+.purchased-actions button:first-child { background: #344a39; color: #fffdf4; }
+.purchased-actions button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.purchased-note, .purchased-receipt { display: block; margin-top: .65rem; color: #51594f; }
+.purchased-note { font-size: .9375rem; }
+.purchased-receipt { font-size: .8125rem; }
+.purchased-skeleton { display: grid; align-content: center; gap: 1.45rem; min-height: 18rem; }
+.purchased-skeleton span:nth-child(even) { width: 60%; }
+.purchased-empty { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  #purchased-view { left: 0; }
+  #purchased-view .catalog { padding-top: 1.25rem; }
+  .purchased-head h1 { flex-basis: 100%; }
+}

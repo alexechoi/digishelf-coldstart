@@ -56,7 +56,7 @@ await page.locator('#build-chat-close').click();
 await page.locator('#purchased-link').click();
 await page.waitForSelector('.purchased-card h2');
 const cards = page.locator('.purchased-card');
-assert.deepEqual(await cards.locator('.purchased-bubble strong').allTextContents(), ['Sage', 'Joon']);
+assert.deepEqual(await cards.locator('.purchased-name').allTextContents(), ['Sage', 'Joon']);
 assert.deepEqual(await cards.locator('.purchased-brief').allTextContents(), [brief, 'No purchase brief recorded.']);
 assert.equal(await page.evaluate(()=>window.__briefInjected),undefined,'purchase briefs remain plain text');
 for (const [index, skin] of [[0, 'scout'], [1, '03-navy-hoodie']]) {
@@ -73,6 +73,9 @@ assert.match(await page.locator('.purchased-markdown').innerText(),/Actual purch
 await page.screenshot({path:path.join(output, 'digishelf-night-library-desktop.png'),fullPage:true});
 await page.setViewportSize({width:390,height:844});
 await page.screenshot({path:path.join(output, 'digishelf-night-library-mobile.png'),fullPage:true});
+const nameBounds = await cards.first().locator('.purchased-name').boundingBox();
+const portraitBounds = await cards.first().locator('.purchased-portrait').boundingBox();
+assert.ok(portraitBounds.x >= nameBounds.x + nameBounds.width, 'seller art sits beside the name on mobile');
 const overflow=await page.locator('#purchased-view').evaluate(node=>node.scrollWidth>node.clientWidth);assert.equal(overflow,false,'mobile library fits viewport');
 await page.locator('#listings-link').click();
 await page.locator('[data-open="lst_abc123"]').click();
