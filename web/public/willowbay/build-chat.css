@@ -416,13 +416,15 @@ dialog::backdrop { background: #3e271e67; }
 @media(prefers-reduced-motion:reduce) { .build-message[data-streaming="true"] .build-reply-body::after { animation:none; } }
 
 @media(max-width:760px) { #build-sidebar { height:min(86dvh,780px,var(--build-visible-height,100dvh));bottom:var(--build-keyboard-inset,0px); } }
-.build-browser-view {
-  margin-left: auto;
+#build-sidebar {
+  grid-template-areas: "header" "status" "browser" "messages" "composer";
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
 }
-.build-browser-view:not([hidden]) + #build-chat-clear {
+#build-browser-toggle:not([hidden]) + #build-chat-clear {
   margin-left: 0;
 }
-.build-browser-view button {
+#build-browser-toggle {
+  margin-left: auto;
   min-height: 44px;
   white-space: nowrap;
   background: transparent;
@@ -433,7 +435,14 @@ dialog::backdrop { background: #3e271e67; }
   text-decoration: underline;
   cursor: pointer;
 }
-.build-browser-mode {
-  grid-column: 1 / -1;
-  font-size: .8rem;
+#build-browser-view {
+  grid-area: browser;
+  height: clamp(110px, 30dvh, 286px);
+  margin: 0 12px 6px;
+  overflow: hidden;
+  border: 1px solid #d5b698;
+  border-radius: 12px;
+  background: #fffaf1;
 }
+#build-browser-view iframe { display: block; width: 100%; height: 100%; border: 0; }
+#build-browser-view p { padding: .8rem; font-size: .85rem; }
