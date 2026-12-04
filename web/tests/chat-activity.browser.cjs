@@ -2,7 +2,8 @@
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const http = require('node:http'), fs = require('node:fs/promises'), path = require('node:path'), assert = require('node:assert/strict');
 const publicRoot = path.resolve(__dirname, '../public'), streams = new Map(), jobs = new Map();
-let identity = 'owner', posts = 0, polls = 0, pollUpdates = [];
+let identity = 'owner', posts = 0, polls = 0, pollUpdates = [], peerMessages = [];
+const ownerKey = () => (identity === 'owner' ? 'a' : 'b').repeat(64);
 const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
 const event = (id, value) => streams.get(id).write('event: update\ndata: ' + JSON.stringify(value) + '\n\n');
 const server = http.createServer(async (req, res) => {
@@ -20,7 +21,11 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (task) { polls++; return json(res, 200, pollUpdates.shift() || { status: 'working', activity: null }); }
-    return json(res, 200, { ready: true, user_key: identity + '-user', agent: { handle: identity, status: 'live' }, turns: identity === 'other' ? [{ role: 'assistant', text: 'Other account only.' }] : [] });
+    return json(res, 200, { ready: true, user_key: identity + '-user', owner_key: ownerKey(), agent: { handle: identity, status: 'live' }, turns: identity === 'other' ? [{ role: 'assistant', text: 'Other account only.' }] : [] });
+  }
+  if (route === '/api/digiself/messages') {
+    if (req.headers['x-digishelf-owner'] !== ownerKey()) return json(res, 409, {});
+    return json(res, 200, {owner_key:ownerKey(), handle:identity, messages:identity === 'owner' ? peerMessages : []});
   }
   if (route === '/api/market/listings' || route === '/api/market/agents' || route === '/api/market/events') return json(res, 200, []);
   if (route === '/api/market/listings/lst_stopped001') return json(res, 200, {id:'lst_stopped001',seller:'owner',title:'Saved API contract',active:true,price_cents:5500,image_status:'pending',auction:{base_price_cents:null,ends_at:null}});
@@ -52,6 +57,10 @@ const server = http.createServer(async (req, res) => {
     await page.screenshot({ path: path.join(process.env.DIGISHELF_TEST_OUTPUT || '/tmp', 'digishelf-chat-activity-running-mobile.png'), fullPage: false });
     assert.doesNotMatch(await page.locator('#build-sidebar').innerText(), /PRIVATE_ARGS/);
     assert.doesNotMatch(await page.evaluate(() => JSON.stringify(sessionStorage)), /Searching listings|PRIVATE_ARGS/);
+    peerMessages = [{id:'msg_fixture001', from:'joon', to:'owner', body:'Check eligibility first. <img src=x>'}];
+    await page.getByText('Check eligibility first. <img src=x>', {exact:true}).waitFor();
+    assert.equal(await page.locator('#build-peer-log img').count(), 0, 'peer messages render as text');
+    assert.match(await page.locator('#build-peer-log').innerText(), /@joon → @owner/);
     event(first, { status: 'streaming', message: '**Actual partial answer.**', activity: 'Reading a listing', label: 'PRIVATE_ARGS' });
     await page.waitForFunction(() => document.querySelector('.build-tool-activity').textContent === 'Reading a listing');
     assert.equal(await page.locator('.build-reply-body strong').textContent(), 'Actual partial answer.');
@@ -94,6 +103,7 @@ const server = http.createServer(async (req, res) => {
     event(switched, { status: 'streaming', activity: 'Searching listings', message: 'Old owner text.' });
     assert.equal(await page.locator('.build-tool-activity').textContent(), '');
     assert.doesNotMatch(await page.locator('#build-messages').innerText(), /Private owner task|Old owner text/);
+    assert.equal(await page.locator('#build-peer-log').innerText(), '', 'account switching clears peer correspondence');
     assert.equal(await page.locator('.build-listing-card').count(),0,'owner change also removes stopped-turn recommendation cards');
     const after = await composer(); assert.ok(after.bottom <= 844 && after.top > 0);
     assert.equal(await page.evaluate(() => document.body.scrollHeight), 844);

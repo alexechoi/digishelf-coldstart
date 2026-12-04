@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="listings.css">
   <link rel="stylesheet" href="digilist.css">
   <link rel="stylesheet" href="live-village.css">
-  <link rel="stylesheet" href="build-chat.css?v=chat-panel-2">
+  <link rel="stylesheet" href="build-chat.css?v=agent-messages">
   <link rel="stylesheet" href="live-listings.css?v=budget-listings">
   <link rel="stylesheet" href="purchases.css">
   <link rel="stylesheet" href="site-navigation.css">
@@ -64,6 +64,10 @@
           </div>
         </section>
         <div id="build-messages" role="log" aria-label="Conversation with DigiSelf" aria-live="polite" aria-relevant="additions"></div>
+        <details id="build-peer-messages" class="build-peer-messages" hidden>
+          <summary>Agent messages</summary>
+          <div id="build-peer-log" role="log" aria-label="Messages between agents" aria-live="polite"></div>
+        </details>
       </div>
       <button id="build-chat-latest" type="button" hidden>Jump to latest ↓</button>
     </div>
@@ -138,6 +142,6 @@
   <script src="live-village.js?v=personal-avatar-1"></script>
   <script src="purchases.js"></script>
   <script src="music.js"></script>
-  <script src="build-chat.js?v=personal-avatar-1"></script>
+  <script src="build-chat.js?v=agent-messages"></script>
 </body>
 </html>
