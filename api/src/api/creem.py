@@ -30,7 +30,7 @@ UNIT_CENTS = 100
 MAX_PENDING = 5
 BASE_URL = "https://test-api.creem.io/v1"
 LIVE_BASE_URL = "https://api.creem.io/v1"
-LIVE_AMOUNTS = (500, 1000, 2500)
+LIVE_AMOUNTS = (100, 200, 500, 1000, 2500)
 REVERSED_STATUSES = {"refunded", "partialRefund", "partially_refunded", "chargedBack", "chargeback"}
 
 
@@ -339,11 +339,13 @@ def start_checkout(db: Database, handle: str, amount_cents: int, success_url: st
         if agent is None:
             raise LookupError("no such agent")
         mode = agent["wallet_mode"]
+        if handle.startswith("_wallet_") and (not owner_id or owner_id != agent["owner"] or listing_id or save_card):
+            raise PaymentConflict("Fund this wallet from the signed-in account")
         if mode == wallets.LIVE:
             if not owner_id or owner_id != agent["owner"] or listing_id or save_card:
                 raise PaymentConflict("Add live funds from your signed-in wallet, then use your balance to buy listings")
             if amount_cents not in LIVE_AMOUNTS:
-                raise ValueError("Choose €5, €10, or €25")
+                raise ValueError("Choose a supported top-up amount")
             if not topups_available(mode):
                 raise CreemUnavailable("Live top-ups are currently unavailable")
         previous = conn.execute("SELECT * FROM payment_requests WHERE id = ?", (rid,)).fetchone()
@@ -485,7 +487,10 @@ def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any])
         conn.execute("UPDATE orders SET creem_ref = ?, listing_title = ? WHERE id = ?", (row["id"], row["listing_title"], order_id))
         status = "paid"
     else:
-        ledger(conn, row["handle"], row["amount_cents"], "topup", provider="creem", provider_ref=row["id"])
+        recipient = wallets.recipient(conn, row["handle"])
+        if wallets.mode(conn, recipient) != row["provider_mode"]:
+            raise CreemError("Payment environment does not match the receiving wallet")
+        ledger(conn, recipient, row["amount_cents"], "topup", provider="creem", provider_ref=row["id"])
         status = "credited"
     conn.execute("UPDATE checkouts SET status = ?, credited_at = ?, order_id = ? WHERE id = ?", (status, verified, order_id, row["id"]))
     conn.execute("UPDATE payment_requests SET state = ? WHERE id = ?", (status, row["request_id"]))
@@ -498,10 +503,10 @@ def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any])
 
 
 def _debit_to_target(conn: sqlite3.Connection, agent: str, target: int, checkout_id: str,
-                     order_id: str | None, reason: str) -> None:
-    applied = -conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND provider='creem'"
+                     order_id: str | None, reason: str, *, prior_wallet: str | None = None) -> None:
+    applied = -conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent IN (?,?) AND provider='creem'"
                             " AND provider_ref=? AND reason IN ('external_refund','external_chargeback')",
-                            (agent, checkout_id)).fetchone()[0]
+                            (agent, prior_wallet or agent, checkout_id)).fetchone()[0]
     if target > applied:
         ledger(conn, agent, -(target - applied), reason, order_id=order_id, provider="creem", provider_ref=checkout_id)
         account = conn.execute("SELECT balance_cents FROM agents WHERE handle=?", (agent,)).fetchone()
@@ -584,9 +589,11 @@ def _apply_reversal(conn: sqlite3.Connection, current: sqlite3.Row, reversal: di
         if current["order_id"]:
             _reverse_order_credits(conn, current, target, reason)
     else:
-        funded = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent=? AND provider='creem'"
-                              " AND provider_ref=? AND reason='topup' AND amount_cents>0", (current["handle"], current["id"])).fetchone()[0]
-        _debit_to_target(conn, current["handle"], min(funded, target), current["id"], None, reason)
+        recipient = wallets.recipient(conn, current["handle"])
+        funded = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent IN (?,?) AND provider='creem'"
+                              " AND provider_ref=? AND reason='topup' AND amount_cents>0",
+                              (current["handle"], recipient, current["id"])).fetchone()[0]
+        _debit_to_target(conn, recipient, min(funded, target), current["id"], None, reason, prior_wallet=current["handle"])
     status = reversal["status"]
     if current["purpose"] == "order" and not current["order_id"] and target < current["amount_cents"]:
         status = "payment_review"  # verified remainder is neither spendable credit nor a commissioned order

@@ -1,30 +1,36 @@
 "use server";
 
-import { createAccountTopup, getTopup, type Topup, MarketRequestError } from "@/lib/market";
+import { createAccountTopup, createWalletTopup, getAccountWallet, getTopup, type Topup, MarketRequestError } from "@/lib/market";
 import { createClient } from "@/lib/supabase/server";
-import { TOPUP_AMOUNTS_EUR } from "./topup-amounts";
+import { TOPUP_AMOUNTS_EUR, WALLET_AMOUNTS_EUR } from "./topup-amounts";
 
-async function myAccount(): Promise<{ id: string; handle: string; accessToken: string } | null> {
+async function myAccount(wallet: boolean): Promise<{ id: string; handle: string; accessToken: string } | null> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
-  const { data } = await supabase.from("digiselves").select("handle, market_handle, status").eq("user_id", user.id).maybeSingle();
-  if (!data || data.status !== "live") return null;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return null;
+  if (wallet) {
+    const account = await getAccountWallet(session.access_token);
+    return { id: user.id, handle: account.handle, accessToken: session.access_token };
+  }
+  const { data } = await supabase.from("digiselves").select("handle, market_handle, status").eq("user_id", user.id).maybeSingle();
+  if (!data || data.status !== "live") return null;
   return { id: user.id, handle: data.market_handle ?? data.handle, accessToken: session.access_token };
 }
 
 /** Start a checkout for the signed-in user's wallet. */
-export async function startTopup(amountEur: number, expectedAccountId: string, expectedHandle: string, requestId: string): Promise<{ url?: string; checkoutId?: string; error?: string }> {
-  if (!(TOPUP_AMOUNTS_EUR as readonly number[]).includes(amountEur)) return { error: "Pick one of the amounts." };
+export async function startTopup(amountEur: number, expectedAccountId: string, expectedHandle: string, requestId: string, wallet = false): Promise<{ url?: string; checkoutId?: string; error?: string }> {
+  const amounts: readonly number[] = wallet ? WALLET_AMOUNTS_EUR : TOPUP_AMOUNTS_EUR;
+  if (!amounts.includes(amountEur)) return { error: "Pick one of the amounts." };
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(requestId)) return { error: "Refresh to start a new checkout." };
-  const account = await myAccount();
-  if (!account || account.id !== expectedAccountId || account.handle !== expectedHandle) return { error: "Your account changed. Refresh before adding funds." };
   try {
-    const t = await createAccountTopup(account.handle, amountEur * 100, requestId, account.accessToken);
+    const account = await myAccount(wallet);
+    if (!account || account.id !== expectedAccountId || account.handle !== expectedHandle) return { error: "Your account changed. Refresh before adding funds." };
+    const t = wallet ? await createWalletTopup(amountEur * 100, requestId, account.accessToken)
+      : await createAccountTopup(account.handle, amountEur * 100, requestId, account.accessToken);
     return { url: t.checkout_url, checkoutId: t.checkout_id };
   } catch (e) {
     return { error: `Couldn't start the Creem checkout (${e instanceof Error ? e.message : "error"}).` };
@@ -32,11 +38,11 @@ export async function startTopup(amountEur: number, expectedAccountId: string, e
 }
 
 /** Status of one of the signed-in user's top-ups; asks the market, which asks Creem. */
-export async function checkTopup(checkoutId: string, expectedAccountId: string, expectedHandle: string): Promise<{ topup?: Topup; error?: string; retryable?: boolean }> {
+export async function checkTopup(checkoutId: string, expectedAccountId: string, expectedHandle: string, wallet = false): Promise<{ topup?: Topup; error?: string; retryable?: boolean }> {
   if (!/^(?:ch|pay)_[A-Za-z0-9]{6,64}$/.test(checkoutId)) return { error: "Unknown checkout.", retryable: false };
-  const account = await myAccount();
-  if (!account || account.id !== expectedAccountId || account.handle !== expectedHandle) return { error: "Your account changed. Refresh to check this payment.", retryable: false };
   try {
+    const account = await myAccount(wallet);
+    if (!account || account.id !== expectedAccountId || account.handle !== expectedHandle) return { error: "Your account changed. Refresh to check this payment.", retryable: false };
     const t = await getTopup(checkoutId, account.accessToken);
     if (t.handle !== account.handle) return { error: "Unknown checkout.", retryable: false };
     return { topup: t };

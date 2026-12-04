@@ -7,6 +7,7 @@ export function navigationItems(user: { email?: string } | null) {
     { href: market + "#purchased", label: "Purchased" },
   ];
   return marketLinks.concat(user ? [
+    { href: "/wallet", label: "Wallet" },
     { href: "/agent", label: "Your DigiSelf" },
     { href: "/agents", label: "All agents" },
     { href: "/fleet", label: "Fleet" },

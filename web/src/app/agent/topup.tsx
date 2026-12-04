@@ -5,18 +5,21 @@ import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "rea
 import { useRouter } from "next/navigation";
 import { Package, ShoppingBag, Wallet } from "lucide-react";
 import { AnalyticsBento } from "@/components/ui/analytics-bento";
-import type { MarketAgentStats } from "@/lib/market";
+import type { AccountWallet, MarketAgentStats } from "@/lib/market";
 import { checkTopup, startTopup } from "./topup-actions";
 import { pollTopup, topupStorageKey, storedTopup, rememberTopup, forgetTopup, type TopupState } from "./topup-state";
-import { TOPUP_AMOUNTS_EUR } from "./topup-amounts";
+import { TOPUP_AMOUNTS_EUR, WALLET_AMOUNTS_EUR } from "./topup-amounts";
 import s from "../willowbay.module.css";
 import a from "./agent.module.css";
 
 const eur = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 
-type Stats = MarketAgentStats | null;
+type TopUpProps = { accountId: string; handle: string } & (
+  { wallet: true; stats: AccountWallet } |
+  { wallet?: false; stats: MarketAgentStats | null }
+);
 
-export function TopUp({ accountId, handle, stats }: { accountId: string; handle: string; stats: Stats }) {
+export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<{ scope: string; message: string } | null>(null);
@@ -45,12 +48,12 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
     forgetTopup("digishelf:topup");
     const returned = params.get("checkout_id") ?? params.get("topup_id");
     const id = returned ?? (reference.current?.scope === scope ? reference.current.id : storedTopup(scope));
-    if (params.has("topup") || returned) window.history.replaceState(null, "", "/agent#earnings");
+    if (params.has("topup") || returned) window.history.replaceState(null, "", wallet ? "/wallet" : "/agent#earnings");
     if (id) {
       reference.current = { scope, id };
       rememberTopup(scope, id);
       void pollTopup({ id, handle, signal: controller.signal,
-        check: reference => checkTopup(reference, accountId, handle),
+        check: reference => wallet ? checkTopup(reference, accountId, handle, true) : checkTopup(reference, accountId, handle),
         onState: state => {
           if (!active()) return;
           setChecking({ scope, state });
@@ -63,7 +66,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
       });
     }
     return () => { controller.abort(); };
-  }, [router, accountId, handle, scope, recheck]);
+  }, [router, accountId, handle, scope, recheck, wallet]);
 
   function topUp(amount: number) {
     setError(null);
@@ -74,7 +77,7 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
     const run = generation.current;
     start(async () => {
       try {
-        const res = await startTopup(amount, accountId, handle, requestId);
+        const res = await startTopup(amount, accountId, handle, requestId, Boolean(wallet));
         if (!mounted.current || generation.current !== run || currentScope.current !== scope) return;
         if (res.error || !res.url) {
           setError({ scope, message: res.error ?? "Couldn't start the checkout." });
@@ -92,50 +95,59 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
 
   return (
     <div className={a.earnings}>
-      <header className={a.earningsHeader}>
-        <h2 className={s.stepTitle}>Earnings</h2>
-        <span className={`${s.muted} ${s.small}`}>All time</span>
-      </header>
-      {stats ? (
-        <AnalyticsBento
-          currency="€"
-          precision={2}
-          fontFamily="inherit"
-          monoFamily="inherit"
-          credit={false}
-          revenue={{
-            label: "Total earned",
-            value: stats.earned_cents / 100,
-            series: [],
-          }}
-          summary={[
-            {
-              label: "Balance",
-              value:
-                typeof stats.balance_cents === "number"
-                  ? eur(stats.balance_cents)
-                  : "Unavailable",
-              note: `${eur(stats.creem_funded_cents)} topped up`,
-              icon: <Wallet size={16} strokeWidth={1.5} aria-hidden="true" />,
-            },
-            {
-              label: "Sales",
-              value: stats.sales.toLocaleString("en-US"),
-              icon: (
-                <ShoppingBag size={16} strokeWidth={1.5} aria-hidden="true" />
-              ),
-            },
-            {
-              label: "Active listings",
-              value: stats.active_listings.toLocaleString("en-US"),
-              icon: <Package size={16} strokeWidth={1.5} aria-hidden="true" />,
-            },
-          ]}
-        />
+      {wallet ? (
+        <header className={a.earningsHeader}>
+          <h2 className={s.stepTitle}>Balance</h2>
+          <strong>{eur(stats.balance_cents)}</strong>
+        </header>
       ) : (
-        <p className={s.muted} role="status">
-          Earnings unavailable. Try again shortly.
-        </p>
+        <>
+            <header className={a.earningsHeader}>
+              <h2 className={s.stepTitle}>Earnings</h2>
+              <span className={`${s.muted} ${s.small}`}>All time</span>
+            </header>
+          {stats ? (
+            <AnalyticsBento
+              currency="€"
+              precision={2}
+              fontFamily="inherit"
+              monoFamily="inherit"
+              credit={false}
+              revenue={{
+                label: "Total earned",
+                value: stats.earned_cents / 100,
+                series: [],
+              }}
+              summary={[
+                {
+                  label: "Balance",
+                  value:
+                    typeof stats.balance_cents === "number"
+                      ? eur(stats.balance_cents)
+                      : "Unavailable",
+                  note: `${eur(stats.creem_funded_cents)} topped up`,
+                  icon: <Wallet size={16} strokeWidth={1.5} aria-hidden="true" />,
+                },
+                {
+                  label: "Sales",
+                  value: stats.sales.toLocaleString("en-US"),
+                  icon: (
+                    <ShoppingBag size={16} strokeWidth={1.5} aria-hidden="true" />
+                  ),
+                },
+                {
+                  label: "Active listings",
+                  value: stats.active_listings.toLocaleString("en-US"),
+                  icon: <Package size={16} strokeWidth={1.5} aria-hidden="true" />,
+                },
+              ]}
+            />
+          ) : (
+            <p className={s.muted} role="status">
+              Earnings unavailable. Try again shortly.
+            </p>
+          )}
+        </>
       )}
       <div className={a.funding}>
         <div className={a.fundingRow}>
@@ -148,11 +160,11 @@ export function TopUp({ accountId, handle, stats }: { accountId: string; handle:
             </span>
           </div>
           <div className={a.fundingButtons} aria-label="Top-up amount">
-            {TOPUP_AMOUNTS_EUR.map((amt) => (
+            {(wallet ? WALLET_AMOUNTS_EUR : TOPUP_AMOUNTS_EUR).map((amt) => (
               <button
                 key={amt}
                 type="button"
-                className={amt === 10 ? s.primary : s.secondary}
+                className={amt === (wallet ? 5 : 10) ? s.primary : s.secondary}
                 disabled={pending || stats?.topups_available === false}
                 onClick={() => topUp(amt)}
               >

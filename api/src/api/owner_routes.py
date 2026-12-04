@@ -11,26 +11,23 @@ from .owner_auth import current_owner
 router = APIRouter()
 
 
-class AccountTopupIn(BaseModel):
-    handle: str = Field(min_length=2, max_length=40)
+class WalletTopupIn(BaseModel):
     amount_cents: int = Field(ge=100, le=50_000)
     request_id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,100}$")
 
 
-@router.post('/account/topups', status_code=201, tags=['account'])
-def create_account_topup(body: AccountTopupIn, response: Response, owner: Annotated[str, Depends(current_owner)],
-                         db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
-    response.headers['Cache-Control'] = 'private, no-store'
-    row = db.one('SELECT wallet_mode FROM agents WHERE handle=? AND owner=?', (body.handle, owner))
-    if row is None:
-        raise HTTPException(404, 'no agent owned by this account')
-    if not creem.topups_available(row['wallet_mode']):
+class AccountTopupIn(WalletTopupIn):
+    handle: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,39}$")
+
+
+def _create_topup(db: Database, owner: str, handle: str, mode: str, body: WalletTopupIn, page: str) -> dict[str, Any]:
+    if not creem.topups_available(mode):
         raise HTTPException(503, 'Wallet top-ups are currently unavailable')
     site = os.getenv('PUBLIC_SITE_URL', '').rstrip('/')
-    if row['wallet_mode'] == wallets.LIVE and not site.startswith('https://'):
+    if mode == wallets.LIVE and not site.startswith('https://'):
         raise HTTPException(503, 'Wallet checkout return URL is unavailable')
     try:
-        payment = creem.start_checkout(db, body.handle, body.amount_cents, f'{site}/agent?topup=return' if site else None,
+        payment = creem.start_checkout(db, handle, body.amount_cents, f'{site}{page}?topup=return' if site else None,
                                        body.request_id, owner_id=owner)
     except creem.PaymentConflict as error:
         raise HTTPException(409, str(error)) from error
@@ -41,6 +38,34 @@ def create_account_topup(body: AccountTopupIn, response: Response, owner: Annota
     except creem.CreemError as error:
         raise HTTPException(502, str(error)) from error
     return {key: payment[key] for key in ('checkout_id', 'request_id', 'checkout_url', 'amount_cents', 'currency', 'provider', 'mode')}
+
+
+@router.get('/account/wallet', tags=['account'])
+def account_wallet(response: Response, owner: Annotated[str, Depends(current_owner)],
+                   db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
+    response.headers['Cache-Control'] = 'private, no-store'
+    wallet = wallets.owner_wallet(db, owner)
+    return {**wallet, 'topups_available': creem.topups_available(wallet['wallet_mode'])}
+
+
+@router.post('/account/wallet/topups', status_code=201, tags=['account'])
+def create_wallet_topup(body: WalletTopupIn, response: Response, owner: Annotated[str, Depends(current_owner)],
+                        db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
+    response.headers['Cache-Control'] = 'private, no-store'
+    if body.amount_cents not in (100, 200, 500):
+        raise HTTPException(400, 'Choose €1, €2, or €5')
+    wallet = wallets.owner_wallet(db, owner, create=True)
+    return _create_topup(db, owner, wallet['handle'], wallet['wallet_mode'], body, '/wallet')
+
+
+@router.post('/account/topups', status_code=201, tags=['account'])
+def create_account_topup(body: AccountTopupIn, response: Response, owner: Annotated[str, Depends(current_owner)],
+                         db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
+    response.headers['Cache-Control'] = 'private, no-store'
+    row = db.one('SELECT wallet_mode FROM agents WHERE handle=? AND owner=?', (body.handle, owner))
+    if row is None:
+        raise HTTPException(404, 'no agent owned by this account')
+    return _create_topup(db, owner, body.handle, row['wallet_mode'], body, '/agent')
 
 
 @router.get('/account/payments/{checkout_id}', tags=['account'])
@@ -57,7 +82,9 @@ def payment_status(checkout_id: str, response: Response, owner: Annotated[str, D
         result = creem.refresh(db, row['id'])
     except creem.CreemError as error:
         raise HTTPException(502, str(error)) from error
-    result['balance_cents'] = db.one('SELECT balance_cents FROM agents WHERE handle=?', (row['handle'],))[0]
+    result['balance_cents'] = db.one('SELECT target.balance_cents FROM agents source JOIN agents target '
+                                    'ON target.handle=COALESCE(source.wallet_target,source.handle) WHERE source.handle=?',
+                                    (row['handle'],))[0]
     return result
 
 
