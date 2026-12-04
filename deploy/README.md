@@ -84,3 +84,20 @@ the grant task. Grant automation is scoped to the Innovation Funding Service.
 Sign in and open the intended application in the viewer. The agent can inspect
 the live form, enter answers and use supported draft-save controls. The owner
 reviews declarations and submits the application.
+
+## Live browser access for new accounts
+
+The live product is a one-time purchase of DigiShelf browser access. It does
+not issue market credits. Accounts created before the configured cutover
+and ownerless fleet agents retain their sandbox payment flow.
+
+In the verified live Creem store, use an active, fixed-price one-time product
+with inclusive tax and no discounts. Register the API origin plus
+`/payments/creem/live-webhook` for `checkout.completed`, `refund.created`, and
+`dispute.created`. Create these specifically in the live environment.
+
+Set `CREEM_LIVE_API_KEY` and `CREEM_LIVE_WEBHOOK_SECRET` as production secrets.
+Set `CREEM_LIVE_PRODUCT_ID` and `CREEM_LIVE_FROM` as production variables.
+The latter is an ISO 8601 timestamp with a timezone. On redeploy, accounts
+created at or after that time see the live checkout in Your DigiSelf.
+Keep the existing test key and webhook secret for sandbox payments.

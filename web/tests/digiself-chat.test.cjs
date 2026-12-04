@@ -84,13 +84,15 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   let user=null, agent=null, eqValue=null;
   const query={ select(){return query;},eq(key,value){assert.equal(key,'user_id');eqValue=value;return query;},async maybeSingle(){return {data:agent,error:null};} };
   const routeModule={exports:{}};
+  let paymentStatus = 'legacy';
   const routeFile=path.join(__dirname,'../src/app/api/digiself/chat/route.ts');
   const routeContext=vm.createContext({ module:routeModule,exports:routeModule.exports,Request,Response,URL,TextDecoder,TextEncoder,ReadableStream,setTimeout,clearTimeout,process:{env:{}},
     require(name){
       if(name==='next/server')return {NextResponse:{json:(body,opts)=>new Response(JSON.stringify(body),{...opts,headers:{'content-type':'application/json',...opts?.headers}})}};
-      if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}})},from(table){assert.equal(table,'digiselves');return query;}})};
+      if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}}),getSession:async()=>({data:{session:{access_token:'owner-session'}}})},from(table){assert.equal(table,'digiselves');return query;}})};
       if(name==='@/lib/origin')return {publicOrigin:()=> 'https://digishelf.test'};
       if(name==='@/lib/owner-key')return ownerKeys.exports;
+      if(name==='@/lib/market')return {browserAccess:async(accessToken)=>{assert.equal(accessToken,'owner-session');return {status:paymentStatus};}};
       if(name==='@/lib/digiself-chat')return chat;
       throw Error(name);
     },
@@ -131,6 +133,17 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   assert.ok(calls.slice(before).every(call => call.url.includes('/bx_private/')));
   viewerUrl.hostname='evil.test'; response={exitCode:0,isProtected:true,url:viewerUrl.href};
   assert.equal((await desktop('https://digishelf.test')).status,503);
+
+  routeContext.process.env.CREEM_LIVE_FROM='2026-12-04T10:00:00Z';
+  user={...user,created_at:'2026-12-04T10:00:01Z'}; paymentStatus='unpaid';
+  const beforeDenied=calls.length;
+  assert.equal((await desktop('https://digishelf.test')).status,402);
+  assert.equal((await post({message:'hello',browser:true})).status,402);
+  assert.equal(calls.length,beforeDenied);
+  paymentStatus='paid'; viewerUrl.hostname='test-6082.on.boat.dev';
+  response={exitCode:0,isProtected:true,url:viewerUrl.href};
+  assert.equal((await desktop('https://digishelf.test')).status,303);
+  delete routeContext.process.env.CREEM_LIVE_FROM;
   const wrongTicket=chat.signJob({userId:'other-user',sandboxId:'bx_private',handle:'own-agent'},'12345');
   assert.equal((await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+wrongTicket))).status,404);
   response={status:'exited',exitCode:0,stdout:JSON.stringify({status:'completed',message:'Streamed actual answer'})};

@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import auctions, creem, listing_images, retire_seed_data, village_art
+from . import auctions, browser_access, creem, listing_images, retire_seed_data, village_art
 from .db import get_db
 from .market import estimate_floor, router
 from .owner_routes import router as owner_router
@@ -51,6 +51,7 @@ app.include_router(router)
 app.include_router(owner_router)
 app.include_router(owner_bid_router)
 app.include_router(card_router)
+app.include_router(browser_access.router)
 app.include_router(listing_images.router)
 app.include_router(village_art.router)
 
