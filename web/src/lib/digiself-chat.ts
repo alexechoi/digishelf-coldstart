@@ -182,9 +182,16 @@ def claim_request():
                     if not re.fullmatch(r"[a-fA-F0-9-]{36}", old_id):
                         continue
                     old_hash = json.loads(path.read_text()).get("input_hash") if suffix == "json" else path.read_text()
+                    previous = conn.execute("SELECT input_hash FROM executed_requests WHERE request_id=?", (old_id,)).fetchone()
+                    if suffix == "json" and old_hash is None:
+                        # Early v2 receipts predate input hashes. Retire that UUID
+                        # without guessing its original input or blocking new work.
+                        # A stronger existing claim must never be replaced.
+                        if previous is not None:
+                            continue
+                        old_hash = hashlib.sha256(("digiself-unverified-legacy:v1:" + old_id).encode()).hexdigest()
                     if not isinstance(old_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", old_hash):
                         raise ValueError("Invalid legacy replay hash")
-                    previous = conn.execute("SELECT input_hash FROM executed_requests WHERE request_id=?", (old_id,)).fetchone()
                     if previous is not None and previous[0] != old_hash:
                         raise ValueError("Conflicting legacy replay hash")
                     conn.execute("INSERT OR IGNORE INTO executed_requests VALUES (?,?,?)", (old_id, old_hash, path.stat().st_mtime))
