@@ -39,11 +39,11 @@ def fal_redraw() -> Redraw | None:
     prompt = os.getenv("AVATAR_PROMPT", DEFAULT_PROMPT)
 
     def redraw(photo: bytes, content_type: str) -> bytes:
-        import fal_client  # imported lazily so tests and fal-less deployments never load it
+        from ..fal_queue import SingleAttemptClient  # lazy when avatar generation is enabled
 
         if len(photo) > MAX_PHOTO_BYTES:
             raise AvatarError(f"photo is {len(photo)} bytes; the limit is {MAX_PHOTO_BYTES}")
-        client = fal_client.SyncClient(key=key, default_timeout=180)
+        client = SingleAttemptClient(key=key, default_timeout=180)
         try:
             image_url = client.upload(photo, content_type, file_name="photo")
             result = client.subscribe(model, arguments={"prompt": prompt, "image_urls": [image_url]}, client_timeout=240)
