@@ -23,17 +23,35 @@ function paint(a){
  if(a.id==='you'&&a.moving)keepPlayerInView(a.pos);
  a.figure.style.backgroundPositionX=((a.moving?Math.floor(a.gait)%4:1)*100/3)+'%';
 }
-function makeActor(id,skin=id,hasThinkingPose=true){
+const thinkingSkins=new Set(['you','scout','scribe','wayfinder','editor']);
+function syncThinkingPose(a){
+ a.node.classList.toggle('thinking',a.thinkingReady&&!a.bubble.hidden&&a.bubble.dataset.kind==='thought');
+}
+function makeActor(id,skin=id){
  const player=id==='you',node=document.createElement('button');
+ const hasThinkingPose=thinkingSkins.has(skin);
  node.className='person'+(player?' player':'');node.dataset.person=id;
  node.innerHTML='<span class="figure"></span>'+(hasThinkingPose?'<img class="thinking-pose" alt="" draggable="false" src="assets/'+skin+'-thinking.webp">':'')+'<span class="label"></span><span class="bubble" hidden></span>';
  node.querySelector('.label').textContent=nameOf(id);
  if(!player){node.setAttribute('aria-label','View '+nameOf(id)+' activity');node.onclick=e=>{e.stopPropagation();conversation(id);};}
  if(player){node.setAttribute('aria-label','Open your DigiSelf');node.onclick=e=>{e.stopPropagation();window.dispatchEvent(new CustomEvent('digishelf:open-chat'));};}
  $('actors').append(node);
- const a={id,node,figure:node.querySelector('.figure'),bubble:node.querySelector('.bubble'),pos:[...roads[starts[id]]],route:[],moving:false,facing:1,gait:0,rest:0,action:'Walking the village'};
+ const a={id,node,figure:node.querySelector('.figure'),bubble:node.querySelector('.bubble'),pos:[...roads[starts[id]]],route:[],moving:false,facing:1,gait:0,rest:0,thinkingReady:false,action:'Walking the village'};
  a.figure.style.setProperty('--walk-art','url(assets/'+skin+'-walk.webp)');
  actors[id]=a;paint(a);
+ const pose=node.querySelector('.thinking-pose');
+ if(pose){
+  let decoding=false;
+  const ready=async()=>{
+   if(decoding||a.thinkingReady)return;decoding=true;
+   try{if(typeof pose.decode==='function')await pose.decode();if(!pose.naturalWidth)throw Error('Empty pose');a.thinkingReady=true;}
+   catch{a.thinkingReady=false;}
+   finally{decoding=false;if(node.isConnected)syncThinkingPose(a);}
+  };
+  pose.addEventListener('load',()=>{void ready();});
+  pose.addEventListener('error',()=>{a.thinkingReady=false;syncThinkingPose(a);});
+  if(pose.complete&&pose.naturalWidth)void ready();
+ }
 }
 function setAction(a,text){a.action=text;if(a.id!=='you')a.node.title=nameOf(a.id)+' · '+text;}
 function travel(a,point,label){
@@ -82,7 +100,7 @@ function faceEachOther(a,b){
 function bubble(a,text,kind='speech'){
  a.listener=null;a.bubble.textContent=text;a.bubble.hidden=!text;
  a.bubble.dataset.kind=kind;
- a.node.classList.toggle('thinking',Boolean(text)&&kind==='thought'&&Boolean(a.node.querySelector('.thinking-pose')));
+ syncThinkingPose(a);
  if(text)a.bubble.setAttribute('aria-label',(kind==='thought'?'Thinking: ':'Speaking: ')+text);
  else a.bubble.removeAttribute('aria-label');
 }
