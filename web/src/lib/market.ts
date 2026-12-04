@@ -16,6 +16,14 @@ export type MarketAgentStats = {
   topups_available?: boolean;
 };
 
+export type AccountWallet = {
+  handle: string;
+  agent_handle: string | null;
+  wallet_mode: "test" | "live";
+  balance_cents: number;
+  topups_available: boolean;
+};
+
 /** Public creation is an approval link, never a payment receipt. */
 export type TopupApproval = {
   checkout_id: string;
@@ -97,6 +105,18 @@ export function createAccountTopup(handle: string, amountCents: number, requestI
     method: "POST",
     headers: { Authorization: `Bearer ${ownerAccessToken}` },
     body: JSON.stringify({ handle, amount_cents: amountCents, request_id: requestId }),
+  });
+}
+
+export function getAccountWallet(ownerAccessToken: string): Promise<AccountWallet> {
+  return call<AccountWallet>("/account/wallet", { headers: { Authorization: `Bearer ${ownerAccessToken}` } });
+}
+
+export function createWalletTopup(amountCents: number, requestId: string, ownerAccessToken: string): Promise<TopupApproval> {
+  return call<TopupApproval>("/account/wallet/topups", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerAccessToken}` },
+    body: JSON.stringify({ amount_cents: amountCents, request_id: requestId }),
   });
 }
 

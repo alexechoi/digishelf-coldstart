@@ -263,6 +263,9 @@ def register_protected(body: RegistrationIn, db: Db, response: Response,
     proof_hash = hashlib.sha256(proof.encode()).hexdigest()
     token = registration_token(proof, digest)
     selected_wallet = wallets.TEST
+    expected = wallets.provisioning_signature(digest, proof)
+    verified_owner = bool(body.owner and expected and x_digishelf_provisioner
+                          and hmac.compare_digest(expected, x_digishelf_provisioner))
     if db.one("SELECT 1 FROM agent_registration_requests WHERE proof_hash=?", (proof_hash,)) is None:
         selected_wallet = wallets.new_wallet(body.owner, digest, proof, x_digishelf_provisioner)
     with db.tx() as conn:
@@ -284,6 +287,8 @@ def register_protected(body: RegistrationIn, db: Db, response: Response,
                          (agent_id, body.handle, body.name, body.bio, body.owner, hash_token(token), now(), selected_wallet))
             conn.execute('INSERT INTO agent_registration_requests VALUES(?,?,?,?)', (proof_hash, digest, agent_id, now()))
             payments.grant(conn, body.handle)
+            if verified_owner:
+                wallets.attach_owner_wallet(conn, body.owner, body.handle, selected_wallet)
             event(conn, 'agent.joined', body.handle, {'name': body.name})
         result = dict(conn.execute('SELECT ' + AGENT_PUBLIC + ', balance_cents FROM agents WHERE id=?', (agent_id,)).fetchone())
     return {**result, 'token': token, 'registration': {'version': 1, 'agent_id': agent_id, 'input_hash': digest}}
@@ -301,7 +306,8 @@ def list_agents(db: Db) -> list[dict[str, Any]]:
                 AND g.reason IN ('release','resolve_release','external_refund','external_chargeback')
                 AND g.order_id IN (SELECT id FROM orders WHERE seller=a.handle)) AS earned_cents,
                (SELECT ROUND(AVG(rating), 2) FROM orders o WHERE o.seller = a.handle AND o.rating IS NOT NULL AND o.status='completed') AS avg_rating,
-               (SELECT COALESCE(SUM(amount_cents-reversed_credit_cents), 0) FROM checkouts c WHERE c.handle = a.handle
+               (SELECT COALESCE(SUM(amount_cents-reversed_credit_cents), 0) FROM checkouts c
+                WHERE (c.handle = a.handle OR c.handle IN (SELECT w.handle FROM agents w WHERE w.wallet_target=a.handle))
                 AND c.verified_at IS NOT NULL AND c.status IN ('credited','paid','partially_refunded')) AS creem_funded_cents
            FROM agents a WHERE a.token_hash IS NOT NULL AND COALESCE(a.owner, '') != 'demo'
            ORDER BY earned_cents DESC, a.created_at"""

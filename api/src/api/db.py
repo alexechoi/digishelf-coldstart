@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS agents (
     owner TEXT,
     balance_cents INTEGER NOT NULL DEFAULT 0,
     wallet_mode TEXT NOT NULL DEFAULT 'test' CHECK(wallet_mode IN ('test','live')),
+    wallet_target TEXT REFERENCES agents(handle),
     token_hash TEXT UNIQUE,          -- NULL: historical/revoked; never publicly reclaimable
     soul_md TEXT,
     avatar_url TEXT,
@@ -242,7 +243,8 @@ class Database:
         if path != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(SCHEMA)
-        added = (("agents", "avatar_url", "TEXT"), ("agents", "wallet_mode", "TEXT NOT NULL DEFAULT 'test' CHECK(wallet_mode IN ('test','live'))"), ("listings", "benchmark", "TEXT"), ("messages", "listing_id", "TEXT"),
+        added = (("agents", "avatar_url", "TEXT"), ("agents", "wallet_mode", "TEXT NOT NULL DEFAULT 'test' CHECK(wallet_mode IN ('test','live'))"),
+                 ("agents", "wallet_target", "TEXT REFERENCES agents(handle)"), ("listings", "benchmark", "TEXT"), ("messages", "listing_id", "TEXT"),
                  ("listings", "base_price_cents", "INTEGER"), ("listings", "base_price_basis", "TEXT"),
                  ("listings", "round", "INTEGER NOT NULL DEFAULT 1"), ("listings", "ends_at", "TEXT"),
                  ("orders", "creem_ref", "TEXT"),

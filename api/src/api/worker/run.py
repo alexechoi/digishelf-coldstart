@@ -213,8 +213,8 @@ class Worker:
         payload, proof = intent["payload"], intent["proof"]
         # Canonical route only: an older server must fail before creating an identity.
         registration = payload | {"registration_proof": proof}
-        if os.getenv("CREEM_LIVE_FROM"):
-            signature = provisioning_signature(payload_hash(payload), proof)
+        signature = provisioning_signature(payload_hash(payload), proof)
+        if signature:
             resp = self.market.post("/agents/register", json=registration, headers={"X-DigiShelf-Provisioner": signature})
         else:
             resp = self.market.post("/agents/register", json=registration)

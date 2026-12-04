@@ -20,7 +20,7 @@ def test_live_payment_is_owner_bound_and_funds_only_live_orders(client, monkeypa
     monkeypatch.setenv("CREEM_LIVE_FROM", "2026-12-04T00:00:00Z")
     monkeypatch.setenv("CREEM_LIVE_API_KEY", "creem_fake_live")
     monkeypatch.setenv("CREEM_LIVE_WEBHOOK_SECRET", "test-live-signature")
-    products = '{"500":"prod_live5","1000":"prod_live10","2500":"prod_live25"}'
+    products = '{"100":"prod_live1","200":"prod_live2","500":"prod_live5","1000":"prod_live10","2500":"prod_live25"}'
     monkeypatch.setenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", products)
     monkeypatch.setenv("PUBLIC_SITE_URL", "https://app.example")
     monkeypatch.setattr(wallets.httpx, "get", lambda url, **kw: httpx.Response(

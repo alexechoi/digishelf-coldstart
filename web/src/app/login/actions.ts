@@ -23,8 +23,12 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   const creds = readCredentials(formData);
   if ("error" in creds) return creds;
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email: creds.email, password: creds.password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email: creds.email, password: creds.password });
   if (error) return { email: creds.email, error: error.message };
+  if (data.user) {
+    const profile = await supabase.from("digiselves").select("id").eq("user_id", data.user.id).maybeSingle();
+    if (!profile.error && !profile.data) redirect("/wallet");
+  }
   redirect(safeNext(formData.get("next")));
 }
 
@@ -37,5 +41,5 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   if (!data.session) {
     return { email: creds.email, error: "Check your inbox to confirm your email, then sign in." };
   }
-  redirect(safeNext(formData.get("next")));
+  redirect("/wallet");
 }
