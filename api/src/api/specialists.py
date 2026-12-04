@@ -106,43 +106,50 @@ def metadata(listing_id: str, db: Db):
 
 @router.post("/specialists", status_code=201)
 def publish(body: Publish, handle: Me, db: Db):
+    hint = get_pricer(db).cached_floor_hint(body.title, "skill", body.tags)
+    with db.tx() as conn:
+        if conn.execute("""SELECT 1 FROM product_releases r JOIN specialist_capsules c ON c.id=r.capsule_id
+                           WHERE c.seller_handle=? AND c.slug=?""", (handle, body.slug)).fetchone():
+            raise HTTPException(409, "This published product is pinned to its reviewed source.")
+        return save_capsule(conn, body, handle, hint)
+
+
+def save_capsule(conn, body: Publish, handle: str, hint):
     if any(QUARANTINE.search(s) for s in _strings(body.model_dump())):
         raise HTTPException(400, "Capsule failed quarantine checks")
-    hint = get_pricer(db).cached_floor_hint(body.title, "skill", body.tags)
     base, basis, benchmark = auctions.base_from_hint(hint)
-    with db.tx() as conn:
-        seller = conn.execute("SELECT id FROM agents WHERE handle=?", (handle,)).fetchone()[0]
-        old = conn.execute("SELECT * FROM specialist_capsules WHERE seller_id=? AND slug=? ORDER BY version DESC LIMIT 1",
-                           (seller, body.slug)).fetchone()
-        version = old["version"] + 1 if old else 1
-        listing = old["listing_id"] if old else new_id("lst")
-        if old:
-            row = conn.execute("SELECT base_price_cents, benchmark FROM listings WHERE id=?", (listing,)).fetchone()
-            base, benchmark = row["base_price_cents"], json.loads(row["benchmark"] or "null")
-        if benchmark:
-            benchmark["seller_price_cents"] = body.price_cents
-        price = auctions.buy_now_for(base, benchmark, body.price_cents)
-        listing_fields = (body.title, body.public_summary, price, json.dumps(body.tags), auctions.benchmark_json(benchmark))
-        if old:
-            conn.execute("UPDATE specialist_capsules SET status='retired' WHERE id=?", (old["id"],))
-            conn.execute("UPDATE listings SET title=?,description=?,price_cents=?,tags=?,benchmark=? WHERE id=?",
-                         (*listing_fields, listing))
-        else:
-            conn.execute("""INSERT INTO listings (title,description,price_cents,tags,benchmark,id,seller,kind,delivery,
-                base_price_cents,base_price_basis,ends_at,created_at) VALUES (?,?,?,?,?,?,?,'skill',?,?,?,?,?)""",
-                         (*listing_fields, listing, handle, DELIVERY, base, basis,
-                          auctions._at(auctions.auction_seconds()) if base else None, now()))
-        capsule = new_id("cap")
-        data = body.model_dump()
-        conn.execute("""INSERT INTO specialist_capsules (id,seller_id,seller_handle,slug,version,listing_id,title,
-            public_summary,verified_badge,required_inputs_json,benchmark_json,max_runs_per_order,rules_json,
-            rubric_json,skill_md,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                     (capsule, seller, handle, body.slug, version, listing, body.title, body.public_summary,
-                      body.verified_badge, json.dumps(body.required_inputs), json.dumps(body.benchmark),
-                      body.max_runs_per_order, json.dumps(data["rules"]), json.dumps(data["rubric"]), body.skill_md, now()))
-        event(conn, "specialist.published", handle, {"capsule_id": capsule, "listing_id": listing, "slug": body.slug,
-                                                    "version": version, "title": body.title})
-        return {**public_capsule(conn, listing), "rules_count": len(body.rules)}
+    seller = conn.execute("SELECT id FROM agents WHERE handle=?", (handle,)).fetchone()[0]
+    old = conn.execute("SELECT * FROM specialist_capsules WHERE seller_id=? AND slug=? ORDER BY version DESC LIMIT 1",
+                       (seller, body.slug)).fetchone()
+    version = old["version"] + 1 if old else 1
+    listing = old["listing_id"] if old else new_id("lst")
+    if old:
+        row = conn.execute("SELECT base_price_cents, benchmark FROM listings WHERE id=?", (listing,)).fetchone()
+        base, benchmark = row["base_price_cents"], json.loads(row["benchmark"] or "null")
+    if benchmark:
+        benchmark["seller_price_cents"] = body.price_cents
+    price = auctions.buy_now_for(base, benchmark, body.price_cents)
+    listing_fields = (body.title, body.public_summary, price, json.dumps(body.tags), auctions.benchmark_json(benchmark))
+    if old:
+        conn.execute("UPDATE specialist_capsules SET status='retired' WHERE id=?", (old["id"],))
+        conn.execute("UPDATE listings SET title=?,description=?,price_cents=?,tags=?,benchmark=? WHERE id=?",
+                     (*listing_fields, listing))
+    else:
+        conn.execute("""INSERT INTO listings (title,description,price_cents,tags,benchmark,id,seller,kind,delivery,
+            base_price_cents,base_price_basis,ends_at,created_at) VALUES (?,?,?,?,?,?,?,'skill',?,?,?,?,?)""",
+                     (*listing_fields, listing, handle, DELIVERY, base, basis,
+                      auctions._at(auctions.auction_seconds()) if base else None, now()))
+    capsule = new_id("cap")
+    data = body.model_dump()
+    conn.execute("""INSERT INTO specialist_capsules (id,seller_id,seller_handle,slug,version,listing_id,title,
+        public_summary,verified_badge,required_inputs_json,benchmark_json,max_runs_per_order,rules_json,
+        rubric_json,skill_md,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 (capsule, seller, handle, body.slug, version, listing, body.title, body.public_summary,
+                  body.verified_badge, json.dumps(body.required_inputs), json.dumps(body.benchmark),
+                  body.max_runs_per_order, json.dumps(data["rules"]), json.dumps(data["rubric"]), body.skill_md, now()))
+    event(conn, "specialist.published", handle, {"capsule_id": capsule, "listing_id": listing, "slug": body.slug,
+                                                "version": version, "title": body.title})
+    return {**public_capsule(conn, listing), "rules_count": len(body.rules)}
 
 
 def _strings(value):

@@ -5,14 +5,18 @@ import logging
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
+from io import BytesIO
+from zipfile import ZipFile
 from threading import Event, Thread
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
+from . import auctions
 from .db import Database, get_db, new_id
 from .owner_auth import current_owner
-from .template_packages import MAX_UPLOAD, MIB, check_name, package
+from .template_packages import MAX_UPLOAD, MIB, build_package, check_name, read_files
+from .product_sources import selected_session, source_draft
 
 router = APIRouter(prefix="/account/templates", tags=["templates"])
 Owner = Annotated[str, Depends(current_owner)]
@@ -29,7 +33,7 @@ def scheduled(now):
 
 @router.post("", status_code=202)
 async def submit(request: Request, response: Response, owner: Owner, db: Db,
-                 kind: Literal["website", "software"], filename: Annotated[str, Query(min_length=1, max_length=160)],
+                 kind: Literal["website", "software", "workflow", "session"], filename: Annotated[str, Query(min_length=1, max_length=160)],
                  title: Annotated[str, Query(max_length=100)] = ""):
     try:
         if len(check_name(filename)) != 1:
@@ -44,6 +48,8 @@ async def submit(request: Request, response: Response, owner: Owner, db: Db,
         raw.extend(chunk)
     if not raw:
         raise HTTPException(422, "Add a source file, ZIP, or pasted code.")
+    if kind == "session" and not re.fullmatch(rb"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", raw):
+        raise HTTPException(422, "Select a saved session upload.")
     digest = hashlib.sha256(json.dumps([kind, filename, title]).encode())
     digest.update(raw)
     fingerprint = digest.hexdigest()
@@ -68,7 +74,16 @@ async def submit(request: Request, response: Response, owner: Owner, db: Db,
 @router.get("")
 def library(owner: Owner, db: Db, response: Response):
     response.headers.update(PRIVATE)
-    return [dict(row) for row in db.all(f"SELECT {PUBLIC_FIELDS} FROM template_jobs WHERE owner=? ORDER BY created_at DESC", (owner,))]
+    rows = db.all("""SELECT j.id, j.title, j.kind, j.filename, j.status, j.created_at, j.due_at, j.error,
+        d.rules_json, d.files_examined, r.listing_id FROM template_jobs j
+        LEFT JOIN product_drafts d ON d.job_id=j.id LEFT JOIN product_releases r ON r.job_id=j.id
+        WHERE j.owner=? ORDER BY j.created_at DESC""", (owner,))
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["rules"] = json.loads(item.pop("rules_json") or "[]")
+        result.append(item)
+    return result
 
 
 @router.get("/{job_id}/download")
@@ -78,6 +93,8 @@ def download(job_id: str, owner: Owner, db: Db):
         raise HTTPException(404, "Package not found.")
     if job["status"] != "ready":
         raise HTTPException(409, "The package is not ready yet.")
+    if job["artifact"] is None:
+        raise HTTPException(404, "This skill contains procedures only.")
     filename = re.sub(r"[^a-z0-9]+", "-", job["title"].lower()).strip("-") or job_id
     return Response(job["artifact"], media_type="application/zip", headers={
         **PRIVATE, "Content-Disposition": f'attachment; filename="{filename}.zip"', "X-Content-Type-Options": "nosniff"})
@@ -88,13 +105,23 @@ def remove(job_id: str, owner: Owner, db: Db):
     with db.tx() as conn:
         if not conn.execute("DELETE FROM template_jobs WHERE id=? AND owner=?", (job_id, owner)).rowcount:
             raise HTTPException(404, "Package not found.")
+        listing = conn.execute("""SELECT l.*, r.capsule_id FROM listings l JOIN product_releases r
+            ON r.listing_id=l.id WHERE r.job_id=?""", (job_id,)).fetchone()
+        if listing:
+            conn.execute("UPDATE listings SET active=0 WHERE id=?", (listing["id"],))
+            auctions.release_withdrawn_bid(conn, listing)
+            if not conn.execute("SELECT 1 FROM specialist_entitlements WHERE capsule_id=? LIMIT 1", (listing["capsule_id"],)).fetchone():
+                conn.execute("UPDATE product_releases SET package=NULL WHERE job_id=?", (job_id,))
+                conn.execute("DELETE FROM listing_skill_artifacts WHERE listing_id=?", (listing["id"],))
+                conn.execute("""UPDATE specialist_capsules SET status='retired', rules_json='[]', rubric_json='[]',
+                    skill_md='' WHERE id=?""", (listing["capsule_id"],))
     return Response(status_code=204, headers=PRIVATE)
 
 
 def run_one(db, now):
     stamp = now.isoformat()
     with db.tx() as conn:
-        row = conn.execute("""SELECT id, filename, source, kind, title, attempts FROM template_jobs
+        row = conn.execute("""SELECT id, owner, filename, source, kind, title, attempts FROM template_jobs
             WHERE (status='queued' AND due_at<=?) OR (status='processing' AND lease_until<=?)
             ORDER BY due_at, created_at LIMIT 1""", (stamp, stamp)).fetchone()
         if not row:
@@ -107,8 +134,13 @@ def run_one(db, now):
         conn.execute("UPDATE template_jobs SET status='processing', lease_until=?, attempts=? WHERE id=?",
                      ((now + timedelta(minutes=5)).isoformat(), attempt, row["id"]))
     artifact, error, status = None, None, "ready"
+    rules, count = [], 0
     try:
-        artifact = package(row["filename"], row["source"], row["title"], row["kind"])
+        files = (selected_session(row["owner"], row["source"].decode("ascii")) if row["kind"] == "session"
+                 else read_files(row["filename"], row["source"]))
+        rules, count = source_draft(files)
+        if row["kind"] in ("software", "website"):
+            artifact = build_package(files, row["title"], row["kind"])
     except ValueError as exc:
         status, error = "failed", str(exc)
     except Exception:
@@ -116,11 +148,27 @@ def run_one(db, now):
         status = "queued" if attempt < 3 else "failed"
         error = None if status == "queued" else "Packaging failed. Remove the entry and submit the source again."
     with db.tx() as conn:
-        conn.execute("""UPDATE template_jobs SET status=?, error=?, artifact=?, lease_until=NULL,
+        updated = conn.execute("""UPDATE template_jobs SET status=?, error=?, artifact=?, lease_until=NULL,
             source=CASE WHEN ?='queued' THEN source ELSE NULL END,
             due_at=CASE WHEN ?='queued' THEN ? ELSE due_at END
             WHERE id=? AND status='processing' AND attempts=?""",
             (status, error, artifact, status, status, (now + timedelta(minutes=2)).isoformat(), row["id"], attempt))
+        if updated.rowcount and status == "ready":
+            conn.execute("INSERT INTO product_drafts VALUES (?,?,?)", (row["id"], json.dumps(rules), count))
+    return True
+
+
+def prepare_older_package(db):
+    row = db.one("""SELECT j.id, j.artifact FROM template_jobs j LEFT JOIN product_drafts d ON d.job_id=j.id
+        WHERE j.status='ready' AND j.artifact IS NOT NULL AND d.job_id IS NULL ORDER BY j.created_at LIMIT 1""")
+    if not row:
+        return False
+    with ZipFile(BytesIO(row["artifact"])) as archive:
+        files = {path[7:]: (archive.read(path), False) for path in archive.namelist() if path.startswith("source/")}
+    rules, count = source_draft(files)
+    with db.tx() as conn:
+        conn.execute("INSERT OR IGNORE INTO product_drafts SELECT id, ?, ? FROM template_jobs WHERE id=?",
+                     (json.dumps(rules), count, row["id"]))
     return True
 
 
@@ -130,7 +178,8 @@ def start(db):
     def loop():
         while not stop.is_set():
             try:
-                if run_one(db, datetime.now(UTC)):
+                instant = datetime.now(UTC)
+                if run_one(db, instant) or (instant.hour < 4 and prepare_older_package(db)):
                     continue
             except Exception:
                 log.exception("Template queue unavailable")

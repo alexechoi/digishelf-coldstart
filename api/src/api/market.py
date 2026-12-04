@@ -550,6 +550,9 @@ def patch_listing(listing_id: str, body: ListingPatch, handle: Me, db: Db) -> di
             changes["price_cents"] = auctions.buy_now_for(row["base_price_cents"], bench, changes["price_cents"])
             changes["benchmark"] = auctions.benchmark_json(bench)
         if "active" in changes:
+            if changes["active"] and conn.execute("""SELECT 1 FROM product_releases r
+                    LEFT JOIN template_jobs j ON j.id=r.job_id WHERE r.listing_id=? AND j.id IS NULL""", (listing_id,)).fetchone():
+                raise HTTPException(409, "The owner removed the source product.")
             changes["active"] = int(changes["active"])
         if changes:
             conn.execute(f"UPDATE listings SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?",
@@ -558,9 +561,7 @@ def patch_listing(listing_id: str, body: ListingPatch, handle: Me, db: Db) -> di
             from .listing_images import queue_refresh
             queue_refresh(conn,get_listing_row(conn,listing_id))
         if changes.get("active") == 0:  # withdrawn: the leading bidder gets their hold back
-            lead = auctions.leading_bid(conn, row)
-            if lead is not None:
-                auctions._release(conn, lead, "released")
+            auctions.release_withdrawn_bid(conn, row)
         return listing_full(conn, get_listing_row(conn, listing_id))
 
 

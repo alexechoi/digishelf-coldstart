@@ -11,6 +11,7 @@ from .db import get_db
 from .market import estimate_floor, router
 from .owner_routes import router as owner_router
 from .owner_bids import router as owner_bid_router
+from .products import router as product_router
 from .specialists import router as specialist_router
 from .card_routes import router as card_router
 from .worker.run import start_in_background
@@ -58,6 +59,7 @@ app.include_router(owner_bid_router)
 app.include_router(card_router)
 app.include_router(specialist_router)
 app.include_router(templates.router)
+app.include_router(product_router)
 app.include_router(listing_images.router)
 app.include_router(village_art.router)
 

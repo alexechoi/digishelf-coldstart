@@ -9,6 +9,10 @@ async function forward(request: Request) {
   if (write && request.headers.get("x-digishelf-library") !== "1") return fail("Use the library form.", 403);
   const params = new URL(request.url).searchParams;
   const id = params.get("id");
+  const order = params.get("order");
+  const publish = params.has("publish");
+  if (order !== null && (request.method !== "GET" || !/^ord_[a-f0-9]{12}$/.test(order))) return fail("Order not found.", 404);
+  if (publish && (request.method !== "POST" || !id)) return fail("Select a skill to publish.", 400);
   if (id !== null && !/^tpl_[a-f0-9]{12}$/.test(id)) return fail("Package not found.", 404);
   if (request.method === "DELETE" && !id) return fail("Select a package.", 400);
   if (request.method === "POST" && Number(request.headers.get("content-length")) > 5 * 1024 * 1024) {
@@ -24,7 +28,14 @@ async function forward(request: Request) {
       method: request.method, cache: "no-store", signal: AbortSignal.timeout(60000),
       headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/octet-stream" },
     };
-    if (request.method === "POST") {
+    if (order) {
+      path = "/account/purchases/" + order + "/package";
+    } else if (publish) {
+      path += "/" + id + "/publish";
+      init.headers = { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" };
+      init.body = request.body;
+      init.duplex = "half";
+    } else if (request.method === "POST") {
       const fields = new URLSearchParams();
       for (const key of ["filename", "title", "kind"]) fields.set(key, params.get(key) || "");
       path += "?" + fields;

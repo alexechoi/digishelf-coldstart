@@ -25,6 +25,15 @@ CREATE TABLE IF NOT EXISTS template_jobs (
     UNIQUE(owner, fingerprint)
 );
 CREATE INDEX IF NOT EXISTS template_jobs_due ON template_jobs(status, due_at);
+CREATE TABLE IF NOT EXISTS product_drafts (
+    job_id TEXT PRIMARY KEY REFERENCES template_jobs(id) ON DELETE CASCADE,
+    rules_json TEXT NOT NULL, files_examined INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS product_releases (
+    job_id TEXT PRIMARY KEY, listing_id TEXT UNIQUE NOT NULL REFERENCES listings(id),
+    capsule_id TEXT UNIQUE NOT NULL REFERENCES specialist_capsules(id),
+    request_hash TEXT NOT NULL, package BLOB
+);
 CREATE TABLE IF NOT EXISTS agents (
     id TEXT PRIMARY KEY,
     handle TEXT UNIQUE NOT NULL,

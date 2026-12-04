@@ -115,7 +115,9 @@ def purchases(response: Response, owner: Annotated[str, Depends(current_owner)],
     if agent is None:
         raise HTTPException(404, 'no agent owned by this account')
     rows = db.all('SELECT o.id, o.listing_id, o.listing_title, o.seller, a.name AS seller_name, o.brief, '
-                  'o.status, o.price_cents, o.result, o.created_at, o.updated_at FROM orders o '
+                  'o.status, o.price_cents, o.result, o.created_at, o.updated_at, e.max_runs, e.used_runs, '
+                  '(r.package IS NOT NULL) AS has_package FROM orders o LEFT JOIN specialist_entitlements e ON e.order_id=o.id '
+                  'LEFT JOIN product_releases r ON r.capsule_id=e.capsule_id '
                   'LEFT JOIN agents a ON a.handle = o.seller WHERE o.buyer = ? ORDER BY o.created_at DESC LIMIT 200',
                   (handle,))
     return {'handle': handle, 'purchases': [
@@ -123,7 +125,10 @@ def purchases(response: Response, owner: Annotated[str, Depends(current_owner)],
          'seller_name': r['seller_name'], 'purchase_brief': r['brief'],
          'status': r['status'], 'amount_cents': r['price_cents'],
          'result': r['result'] if r['status'] in ('delivered', 'completed', 'disputed') else None,
-         'created_at': r['created_at'], 'updated_at': r['updated_at'], 'receipt': payment_for_order(db, r['id'])}
+         'created_at': r['created_at'], 'updated_at': r['updated_at'], 'receipt': payment_for_order(db, r['id']),
+         **({'uses': {'total': r['max_runs'], 'remaining': r['max_runs'] - r['used_runs']},
+             'has_package': bool(r['has_package'] and r['status'] in ('completed','delivered'))}
+            if r['max_runs'] is not None and r['status'] in ('pending','delivered','completed') else {})}
         for r in rows]}
 
 

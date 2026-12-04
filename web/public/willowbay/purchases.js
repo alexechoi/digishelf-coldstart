@@ -74,16 +74,19 @@
       </summary>
       <div class="purchased-body"><h3 class="purchased-brief-label">Why this agent</h3><p class="purchased-brief"></p>
         <div data-delivery-text></div><p class="purchased-note"></p>
-        <div class="purchased-actions"><button type="button" data-purchase-use>Use in chat</button><button type="button" data-purchase-download>Download</button></div>
+        <p data-purchase-uses hidden></p>
+        <div class="purchased-actions"><button type="button" data-purchase-use>Use in chat</button><button type="button" data-purchase-download>Download</button><a data-project-download hidden download>Download project ZIP</a></div>
         <small class="purchased-receipt"></small>
       </div></details>`;
     card.querySelector('details').addEventListener('toggle', () => displayWork(card));
     card.querySelector('[data-purchase-use]').addEventListener('click', () => {
       const order = orders.get(card);
-      if (!order?.result || !validOwner(loadedOwner) || loadedOwner !== owner || !root.contains(card)) return;
+      if ((!order?.result && !order?.uses?.remaining) || !validOwner(loadedOwner) || loadedOwner !== owner || !root.contains(card)) return;
       const title = order.title || 'purchased work';
       const detail = {
-        message: 'Use the purchased work from order ' + order.id + ' (' + title + ') in our next task. Read its delivered result with your marketplace tools, then ask me what I want to build with it.',
+        message: order.uses?.remaining > 0
+          ? 'Use my paid skill (listing ' + order.listing_id + ', order ' + order.id + ') on this draft: '
+          : 'Use the purchased work from order ' + order.id + ' (' + title + ') in our next task. Read its delivered result with your marketplace tools, then ask me what I want to build with it.',
         purchasedWork: {ownerKey: loadedOwner},
         accepted: false,
       };
@@ -138,9 +141,20 @@
     if (previous?.result !== order.result) { window.DigiMarkdown.dispose(text); text.replaceChildren(); delete text.dataset.rendered; }
     text.classList.toggle('purchased-markdown', delivered);
     text.hidden = !delivered;
-    card.querySelector('.purchased-actions').hidden = !delivered;
+    const uses = card.querySelector('[data-purchase-uses]');
+    uses.hidden = !order.uses;
+    if (order.uses) uses.textContent = order.uses.remaining + ' of ' + order.uses.total + ' ' + (order.uses.total === 1 ? 'use' : 'uses') + ' remaining';
+    const run = card.querySelector('[data-purchase-use]');
+    run.hidden = order.uses ? order.uses.remaining < 1 : !delivered;
+    run.textContent = order.uses ? 'Use with DigiSelf' : 'Use in chat';
+    card.querySelector('[data-purchase-download]').hidden = !delivered;
+    const project = card.querySelector('[data-project-download]');
+    project.hidden = !order.has_package;
+    if (order.has_package) project.href = '/api/templates?order=' + encodeURIComponent(order.id);
+    else project.removeAttribute('href');
+    card.querySelector('.purchased-actions').hidden = !delivered && !order.uses?.remaining;
     const note = card.querySelector('.purchased-note');
-    note.hidden = delivered;
+    note.hidden = delivered || Boolean(order.uses);
     if (!delivered) note.textContent = ['cancelled', 'rejected'].includes(order.status) ? 'No accepted delivery.' : 'Waiting for delivery.';
     if (delivered) displayWork(card);
   }

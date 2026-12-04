@@ -124,6 +124,12 @@ def _next_round(conn: sqlite3.Connection, listing_id: str) -> None:
     conn.execute("UPDATE listings SET round = round + 1, ends_at = ? WHERE id = ?", (_at(auction_seconds()), listing_id))
 
 
+def release_withdrawn_bid(conn: sqlite3.Connection, listing: sqlite3.Row) -> None:
+    lead = leading_bid(conn, listing)
+    if lead is not None:
+        _release(conn, lead, "released")
+
+
 def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, price_cents: int, brief: str) -> str:
     """Put the price in escrow and deliver any seller-supplied skill atomically."""
     require_compatible(conn, buyer, listing["seller"])

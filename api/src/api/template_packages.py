@@ -71,7 +71,10 @@ def read_files(filename, raw):
 
 
 def package(filename, raw, title, kind):
-    files = read_files(filename, raw)
+    return build_package(read_files(filename, raw), title, kind)
+
+
+def build_package(files, title, kind):
     settings = {}
     out = BytesIO()
     with ZipFile(out, "w", compression=ZIP_DEFLATED, compresslevel=3) as archive:

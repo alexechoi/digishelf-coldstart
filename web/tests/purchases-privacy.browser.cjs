@@ -6,7 +6,7 @@ let identity = 'alpha', holdInitial = true, purchaseMode = 'ready', delayed, rea
 const initialChecks = [], key = owner => ({alpha:'a',beta:'b',gamma:'c'}[owner]).repeat(64);
 const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
 let secondOrderArrived = false;
-const purchases = owner => ({ owner_key: key(owner), handle: owner, purchases: [{ id: 'ord_' + owner, title: owner + ' private kit', seller: 'specialist', purchase_brief: owner + ' private brief', amount_cents: 500, status: 'completed', result: '**' + owner + ' private delivery**' }, ...(owner === 'alpha' && secondOrderArrived ? [{id:'ord_arrived',title:'New purchase',status:'pending'}] : [])] });
+const purchases = owner => ({ owner_key: key(owner), handle: owner, purchases: [{ id: 'ord_' + owner, title: owner + ' private kit', seller: 'specialist', purchase_brief: owner + ' private brief', amount_cents: 500, status: 'completed', result: '**' + owner + ' private delivery**' }, ...(owner === 'alpha' && secondOrderArrived ? [{id:'ord_arrived',listing_id:'lst_review',title:'Slide review',status:'pending',uses:{total:1,remaining:1}}] : [])] });
 const readiness = res => identity === null ? json(res, 401, { error: 'Sign in.', sign_in_url: '/login?next=library' }) : json(res, 200, { owner_key: key(identity) });
 const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET') { writes++; return json(res, 405, {}); }
@@ -61,6 +61,13 @@ const server = http.createServer(async (req, res) => {
     await useInChat.click();
     const composer = page.locator('#build-brief');
     assert.match(await composer.inputValue(), /ord_alpha/, 'the verified owner can prepare private work while chat is offline');
+    await page.getByRole('button', {name:'Close chat',exact:true}).click();
+    const skill = page.locator('[data-order-id="ord_arrived"]');
+    await skill.locator('summary').click();
+    assert.equal(await skill.locator('[data-purchase-uses]').textContent(), '1 of 1 use remaining');
+    assert.equal(await skill.locator('[data-project-download]').isVisible(), false);
+    await skill.getByRole('button', {name:'Use with DigiSelf'}).click();
+    assert.match(await composer.inputValue(), /listing lst_review, order ord_arrived/);
     purchaseMode = 'delay';
     const checkedIdentity = page.waitForResponse(reply => reply.url().includes('/api/digiself/chat?identity=1'));
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -72,7 +79,7 @@ const server = http.createServer(async (req, res) => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() => document.querySelector('#purchased-status').textContent.includes('Library unavailable'));
     assert.doesNotMatch(await page.locator('#purchased-view').innerText(), /alpha|private delivery/);
-    assert.doesNotMatch(await composer.inputValue(), /ord_alpha|alpha private/, 'an independent owner change clears the previous purchase draft');
+    assert.doesNotMatch(await composer.inputValue(), /ord_alpha|ord_arrived|alpha private/, 'an independent owner change clears the previous purchase draft');
     json(old.res, 200, purchases(old.owner));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await page.locator('.purchased-card').count(), 0, 'late old-account response cannot repopulate the library');
