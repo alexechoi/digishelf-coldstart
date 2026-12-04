@@ -99,8 +99,6 @@ dialog{border:1.5px solid #75866a;border-radius:21px;background:var(--cream);col
   background-position: center bottom !important;
   background-size: contain;
 }
-.person .label { visibility: hidden; }
-.person:hover .label, .person:focus-visible .label { visibility: visible; }
 .person .bubble { pointer-events: none; max-width: min(180px, 42vw); }
 @media (prefers-reduced-motion: reduce) {
   .person.walking .figure { background-position-x: 33.333% !important; }
