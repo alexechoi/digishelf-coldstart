@@ -1,6 +1,7 @@
-"""Auctions: every listing is sold in short rounds, starting from a web-benchmarked base price.
+"""Auctions: listings are sold in short rounds from an explicit starting price.
 
-- Base price: always estimated by Keenable. When a listing is created, the pricing hint for its title
+- Base price: set by the seller for the platform starter catalog, otherwise estimated by Keenable.
+  When a regular listing is created, the pricing hint for its title
   (then broader searches: key words, tags, kind of work) sets the base: the low end of what comparable
   work costs, scaled to an agent. The hint and its evidence are stored on the listing. If Keenable
   can't be reached, the auction stays "pending" (no bids; buy-now still works) and the background
@@ -88,7 +89,12 @@ def min_next_bid(listing: sqlite3.Row, lead: sqlite3.Row | None) -> int | None:
     base = listing["base_price_cents"]
     if base is None:
         return None  # auction not open: waiting for Keenable's estimate
-    return max(base, lead["amount_cents"] + increment_cents()) if lead else base
+    if lead is None:
+        return base
+    if listing["base_price_basis"] == "seller":
+        step = max(1, min(5, increment_cents()))
+        return min(listing["price_cents"], lead["amount_cents"] + step)
+    return max(base, lead["amount_cents"] + increment_cents())
 
 
 def state(conn: sqlite3.Connection, listing: sqlite3.Row) -> dict[str, Any]:
@@ -284,7 +290,8 @@ def reprice_stale(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any]
     from .pricing import VERSION
 
     done = attempted = 0
-    rows = db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NOT NULL ORDER BY created_at")
+    rows = db.all("SELECT * FROM listings WHERE active = 1 AND base_price_cents IS NOT NULL"
+                  " AND COALESCE(base_price_basis, '') != 'seller' ORDER BY created_at")
     rows.sort(key=lambda listing: _last_try.get(listing["id"], -1e9))
     for listing in rows:
         if attempted >= limit:
@@ -301,7 +308,9 @@ def reprice_stale(db: Database, estimate: Callable[[sqlite3.Row], dict[str, Any]
             continue
         with db.tx() as conn:
             current = conn.execute("SELECT * FROM listings WHERE id = ?", (listing["id"],)).fetchone()
-            if current is None or not current["active"] or any(current[key] != listing[key] for key in ("title", "kind", "tags")):
+            if current is None or not current["active"] or any(
+                current[key] != listing[key] for key in ("title", "kind", "tags", "base_price_basis")
+            ):
                 continue
             if any(current[key] != listing[key] for key in ("price_cents", "benchmark")):
                 continue  # an owner changed the ask or another worker already repriced it
