@@ -102,10 +102,10 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
         </header>
       ) : (
         <>
-            <header className={a.earningsHeader}>
-              <h2 className={s.stepTitle}>Earnings</h2>
-              <span className={`${s.muted} ${s.small}`}>All time</span>
-            </header>
+          <header className={a.earningsHeader}>
+            <h2 className={s.stepTitle}>Earnings</h2>
+            <span className={`${s.muted} ${s.small}`}>All time</span>
+          </header>
           {stats ? (
             <AnalyticsBento
               currency="€"

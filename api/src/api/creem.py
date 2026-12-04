@@ -579,8 +579,9 @@ def _verified_reversal(row: sqlite3.Row | dict[str, Any], transaction: dict[str,
 def _apply_reversal(conn: sqlite3.Connection, current: sqlite3.Row, reversal: dict[str, Any]) -> None:
     """Apply verified facts within the caller's settlement/audit transaction."""
     conn.execute("UPDATE checkouts SET last_audited_at=? WHERE id=?", (now(), current["id"]))
+    recipient = wallets.recipient(conn, current["handle"])
     if reversal["chargeback"]:
-        conn.execute("UPDATE card_authorizations SET state='revoked' WHERE handle=? AND state='active'", (current["handle"],))
+        conn.execute("UPDATE card_authorizations SET state='revoked' WHERE handle=? AND state='active'", (recipient,))
     refunded, target = reversal["refunded_cents"], reversal["credit_cents"]
     if refunded <= current["provider_refunded_cents"]:
         return  # replay, out-of-order callback, or concurrent audit: no second debit
@@ -589,7 +590,6 @@ def _apply_reversal(conn: sqlite3.Connection, current: sqlite3.Row, reversal: di
         if current["order_id"]:
             _reverse_order_credits(conn, current, target, reason)
     else:
-        recipient = wallets.recipient(conn, current["handle"])
         funded = conn.execute("SELECT COALESCE(SUM(amount_cents),0) FROM ledger WHERE agent IN (?,?) AND provider='creem'"
                               " AND provider_ref=? AND reason='topup' AND amount_cents>0",
                               (current["handle"], recipient, current["id"])).fetchone()[0]
