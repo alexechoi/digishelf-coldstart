@@ -1,0 +1,143 @@
+.scene {
+  composes: page from "../willowbay.module.css";
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  background: #e7e2d7;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(26rem, 32%) 1fr 1fr;
+  align-items: end;
+  justify-items: center;
+  padding: 0 2vw clamp(36px, 13vh, 132px);
+}
+
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  background: url("/willowbay/assets/christmas-market.webp") center / cover no-repeat;
+  filter: saturate(0.52) contrast(0.78) brightness(0.84) blur(1.3px);
+}
+
+.agent {
+  --beat-offset: 0;
+  display: grid;
+  justify-items: center;
+  position: relative;
+  width: min(100%, 12rem);
+}
+
+.agent:nth-child(2) { --beat-offset: 1; }
+.agent:nth-child(3) { --beat-offset: 2; grid-column: 4; }
+.agent:nth-child(4) { --beat-offset: 3; }
+
+.agent::before {
+  content: "";
+  position: absolute;
+  bottom: 1.5rem;
+  width: 43%;
+  height: 4%;
+  border-radius: 50%;
+  background: #51493f40;
+  filter: blur(3px);
+}
+
+.sprite {
+  width: 100%;
+  aspect-ratio: 1;
+  background-size: 400% 100%;
+  background-position: calc(var(--beat-offset) * 100% / 3) 0;
+  background-repeat: no-repeat;
+  filter: saturate(0.85);
+  transform-origin: center 96%;
+  animation: dance 1.92s steps(4, jump-none) calc(var(--beat-offset) * -480ms) infinite,
+    bounce 480ms ease-in-out infinite;
+}
+
+.name {
+  padding: 2px 12px;
+  border: 1px solid #9a856a80;
+  border-radius: 999px;
+  background: #fcf6e8;
+  color: #4a382c;
+  font: 600 0.875rem/1.45 Georgia, serif;
+}
+
+@keyframes dance {
+  from { background-position-x: 0%; }
+  to { background-position-x: 100%; }
+}
+
+@keyframes bounce {
+  0%, 100% { transform: scale(1.01, 0.98); }
+  45% { transform: translateY(-1.5%) scale(0.99, 1.01); }
+}
+
+.playback {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #a48f78;
+  border-radius: 50%;
+  background: #fcf6e8;
+  color: #49392b;
+}
+
+.playback input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.playback:has(:focus-visible) { outline: 3px solid #245c4b; }
+.playback svg:last-child,
+.playback:has(:checked) svg:first-of-type { display: none; }
+.playback:has(:checked) svg:last-child { display: block; }
+.stage:has(:checked) .sprite { animation-play-state: paused; }
+
+.layout {
+  composes: narrow from "../willowbay.module.css";
+  position: relative;
+  width: 100%;
+  min-height: auto;
+  padding-block: clamp(24px, 6vh, 68px);
+}
+
+.card {
+  composes: card from "../willowbay.module.css";
+  background: #fcfaef;
+}
+
+@media (max-width: 56rem), (max-aspect-ratio: 1/1) {
+  .scene { display: flex; flex-direction: column; }
+  .stage {
+    position: relative;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    height: clamp(11rem, 48vw, 20rem);
+    padding: 0 3vw 1rem;
+  }
+  .stage::before { mask-image: linear-gradient(black 74%, transparent); }
+  .agent { width: min(100%, 9rem); }
+  .agent:nth-child(3) { grid-column: auto; }
+  .name { padding: 1px 8px; font-size: 0.75rem; }
+  .playback { top: 8px; right: 8px; bottom: auto; }
+  .layout { padding-top: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprite { animation: none; }
+  .playback { display: none; }
+}
