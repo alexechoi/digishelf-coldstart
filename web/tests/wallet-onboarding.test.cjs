@@ -7,18 +7,18 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 function actions(file, supabase) {
-  const module = { exports: {} };
+  const moduleBox = { exports: {} };
   const source = fs.readFileSync(path.join(__dirname, '../src/app', file), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   vm.runInNewContext(code, {
-    module, exports: module.exports,
+    module: moduleBox, exports: moduleBox.exports,
     require(name) {
       if (name === 'next/navigation') return { redirect: target => { throw new Error(target); } };
       if (name === '@/lib/supabase/server') return { createClient: async () => supabase };
       return require(name);
     },
   });
-  return module.exports;
+  return moduleBox.exports;
 }
 
 function ownerFixture(profile) {
