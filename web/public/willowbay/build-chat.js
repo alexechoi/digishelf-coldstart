@@ -249,10 +249,27 @@
       if (ids === peerMessageIds) return;
       const entries = data.messages.map(item => {
         const row = document.createElement('article');
-        const label = document.createElement('strong');
-        label.textContent = '@' + item.from + ' → @' + item.to;
-        const body = document.createElement('p'); body.textContent = item.body;
-        row.append(label, body);
+        row.className = 'build-peer-message';
+        row.dataset.direction = item.from === data.handle ? 'sent' : 'received';
+        const avatar = document.createElement('span');
+        avatar.className = 'build-peer-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        const parts = item.from.split('-').filter(Boolean);
+        avatar.textContent = parts.length > 1 ? parts[0][0] + parts[1][0] : item.from.slice(0, 2);
+
+        const bubble = document.createElement('div');
+        bubble.className = 'build-peer-bubble';
+        const route = document.createElement('header');
+        route.className = 'build-peer-route';
+        const sender = document.createElement('strong');
+        sender.textContent = '@' + item.from;
+        const recipient = document.createElement('span');
+        recipient.textContent = 'to @' + item.to;
+        route.append(sender, recipient);
+        const body = document.createElement('p');
+        body.textContent = item.body;
+        bubble.append(route, body);
+        row.append(avatar, bubble);
         return row;
       });
       peerMessageIds = ids;

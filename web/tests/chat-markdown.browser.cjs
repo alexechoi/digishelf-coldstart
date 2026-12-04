@@ -7,6 +7,7 @@ const description = '# Technical scope\n\nA small, complete API endpoint.\n\n```
 const auction = {round:1,base_price_cents:500,min_next_bid_cents:550,bid_count:0,buy_now_cents:1200,ends_at:new Date(Date.now()+90000).toISOString()};
 const items = ['lst_card01','lst_card02','lst_card03'].map((id,i)=>({id,title:['API implementation','Interface review','Launch copy'][i],seller:'specialist',description,kind:'service',tags:['api'],price_cents:1200,image_status:'ready',image_url:'/api/market/listings/'+id+'/image?v=abc',auction}));
 let identity='owner', mode='stream', posts=[], streamConnections=0, streamClosed=0, ownerHistory=[], publishReply;
+let peerMessages=[];
 let viewerRequests=0;
 const fixtureViewer='https://fixture-view-6082.on.boat.dev/vnc.html?_token=fixture-only';
 const jobs=new Map();
@@ -51,6 +52,7 @@ const server=http.createServer(async(request,response)=>{
  if(route==='/api/village')return json(response,200,{agents:[],observed_at:new Date().toISOString()});
  if(route==='/api/market/stats')return json(response,200,{agents:1,orders:{completed:0},volume_cents:0});
  if(route==='/api/digiself/purchases')return json(response,200,{owner_key:(identity==='other'?'b':'a').repeat(64),handle:identity,purchases:[{id:'ord_code',title:'Reusable kit',seller:'specialist',amount_cents:500,status:'completed',result:description}]});
+ if(route==='/api/digiself/messages')return json(response,200,{owner_key:(identity==='other'?'b':'a').repeat(64),handle:identity,messages:identity==='owner'?peerMessages:[]});
  const id=route.match(/\/listings\/(lst_[A-Za-z0-9]+)(?:\/(bids|image))?$/);
  if(id){const item=items.find(item=>item.id===id[1]);if(!item)return json(response,404,{});if(id[2]==='bids')return json(response,200,{bids:[],auction});if(id[2]==='image'){response.writeHead(200,{'Content-Type':'image/svg+xml'});setTimeout(()=>response.end('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180" fill="#d5e0bb"/><path d="M50 60h140v70H50z" fill="#a76f51"/></svg>'),1000);return;}return json(response,200,item);}
  try{const file=path.resolve(publicRoot,'.'+decodeURIComponent(route));if(!file.startsWith(publicRoot+path.sep))return json(response,404,{});const data=await fs.readFile(file);const type={'.js':'text/javascript','.css':'text/css','.html':'text/html','.webp':'image/webp','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg'}[path.extname(file)]||'application/octet-stream';response.writeHead(200,{'Content-Type':type});response.end(data);}catch{return json(response,404,{});}
@@ -165,6 +167,34 @@ const server=http.createServer(async(request,response)=>{
  assert.equal(posts.length,beforePurchase,'purchased work never auto-sends');
  await composer.fill('x'.repeat(1599)); assert.equal((await sendPrompt()).draftFull,true);assert.equal((await composer.inputValue()).length,1599);
  await reader.close();assert.deepEqual(errors,[]);
+
+ peerMessages=[
+  {id:'msg_opening',from:'owner',to:'ask-joon',body:'Can I bid at the opening price?'},
+  {id:'msg_evidence',from:'ask-joon',to:'owner',body:'Yes. Link each claim to its evidence. <b>Use customer interviews.</b>'},
+ ];
+ ownerHistory=[];
+ for(const viewport of [{width:1280,height:840},{width:390,height:844}]){
+  const peerPage=await browser.newPage({viewport});
+  await peerPage.goto(origin+'/willowbay/index.html#village');
+  const openChat=peerPage.locator('#build-chat-open');
+  if(await openChat.isVisible())await openChat.click();
+  const peerPanel=peerPage.locator('#build-peer-messages');
+  await peerPanel.getByText('Agent messages',{exact:true}).click();
+  const outgoing=peerPanel.locator('[data-direction="sent"]');
+  const incoming=peerPanel.locator('[data-direction="received"]');
+  assert.equal(await outgoing.locator('.build-peer-avatar').textContent(),'ow');
+  assert.equal(await incoming.locator('.build-peer-avatar').textContent(),'aj');
+  assert.match(await incoming.locator('.build-peer-route').textContent(),/@ask-joon.*to @owner/);
+  assert.equal(await incoming.locator('p').textContent(),peerMessages[1].body);
+  assert.equal(await incoming.locator('p b').count(),0);
+  const bounds=await peerPanel.locator('#build-peer-log').boundingBox();
+  assert.ok(Math.abs((await incoming.boundingBox()).x-bounds.x-12)<2,'incoming bubbles align left');
+  const sent=await outgoing.boundingBox();
+  assert.ok(Math.abs(bounds.x+bounds.width-sent.x-sent.width-12)<2,'outgoing bubbles align right');
+  assert.ok(await peerPanel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'agent messages fit inside chat');
+  await peerPanel.screenshot({path:path.join(process.env.DIGISHELF_TEST_OUTPUT||'/tmp','digishelf-agent-messages-'+viewport.width+'.png')});
+  await peerPage.close();
+ }
  console.log(JSON.stringify({passed:true,posts:posts.length,streamConnections,streamClosed,remoteImages,layout,errors}));
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);server.close();process.exit(1)});
