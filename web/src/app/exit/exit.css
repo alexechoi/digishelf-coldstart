@@ -1,0 +1,167 @@
+@font-face {
+  font-family: "Willowbay Display";
+  src: url("/willowbay/assets/digilist-display.woff2") format("woff2");
+  font-display: swap;
+}
+
+.exit-app {
+  --paper: #fffaf1;
+  --line: #dfd4c3;
+  --pine: var(--primary);
+  --clay: var(--premium);
+  --display: "Willowbay Display", Georgia, serif;
+  width: min(100%, 1220px);
+  margin: 0 auto;
+  padding: 26px clamp(14px, 3vw, 38px) 48px;
+  color: var(--foreground);
+  font-size: 14px;
+}
+.exit-app button, .exit-app select, .exit-app summary { cursor: pointer; }
+.exit-app :is(button, a, summary, select):focus-visible { outline: 3px solid #ad6d23; outline-offset: 2px; }
+.exit-app :is(h1, h2) { font-family: var(--display); font-weight: 400; line-height: 1.15; }
+.exit-app h1 { font-size: clamp(36px, 4vw, 48px); margin: 3px 0; }
+.exit-app h2 { font-size: 23px; }
+.exit-app small, .exit-app dt { color: var(--muted-foreground); font-size: 12px; }
+.exit-titlebar, .exit-board-head, .exit-dialog-head, .exit-seats, .exit-deadline {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.exit-titlebar { flex-wrap: wrap; margin-bottom: 19px; }
+.exit-titlebar p { color: var(--muted-foreground); }
+.exit-app .exit-kicker {
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #704330;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .09em;
+}
+.exit-switch { display: inline-flex; background: var(--paper); border: 1px solid #bda58d; padding: 3px; border-radius: 24px; }
+.exit-switch button, .exit-tabs button, .exit-primary, .exit-actions :is(a, button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 15px; border-radius: 20px; font-size: 13px; font-weight: 650;
+}
+.exit-switch button[aria-pressed="true"] { background: var(--clay); color: #fffaf1; }
+.exit-switch button[aria-pressed="false"]:hover, .exit-tabs button:hover { background: #efe5d6; }
+.exit-dashboard { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(260px, 1fr); gap: 18px; align-items: start; }
+.exit-panel, .exit-dialog {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 3px 10px #38483a0b; min-width: 0;
+}
+.exit-village { overflow: hidden; align-self: stretch; display: flex; flex-direction: column; }
+.exit-scene {
+  flex: 1; position: relative; min-height: 200px;
+  background: #ecdbd2 url("/willowbay/assets/christmas-market.webp") center 46% / cover no-repeat;
+}
+.exit-location, .exit-visit {
+  position: absolute; top: 12px; border-radius: 18px; padding: 5px 10px; display: flex;
+  align-items: center; gap: 5px; box-shadow: 0 1px 4px #392d252a;
+}
+.exit-location { left: 12px; background: #24483ff2; color: white; font-weight: 650; }
+.exit-visit { right: 12px; background: #fffaf1f2; color: #4c392e; font-size: 12px; font-weight: 650; }
+.exit-visit:hover { background: white; }
+.exit-sprite { display: block; width: 100%; aspect-ratio: 1; background: 33.333% bottom / 400% 100% no-repeat; }
+.exit-resident {
+  position: absolute; width: clamp(46px, 5.3vw, 72px); left: 15%; bottom: 19%; transform: translateX(-50%);
+  display: grid; justify-items: center; color: #35271d;
+}
+.exit-resident:nth-of-type(2) { left: 30%; bottom: 5%; }
+.exit-resident:nth-of-type(3) { left: 43%; bottom: 25%; }
+.exit-resident:nth-of-type(4) { left: 56%; bottom: 4%; }
+.exit-resident:nth-of-type(5) { left: 70%; bottom: 20%; }
+.exit-resident:nth-of-type(6) { left: 84%; bottom: 7%; }
+.exit-resident > span:last-child {
+  max-width: 88px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: #fff9edee; border: 1px solid #ae9478; border-radius: 12px;
+  font-size: 10px; font-weight: 700; padding: 1px 7px; margin-top: -3px;
+}
+@keyframes exit-walk { from { background-position-x: 0; } to { background-position-x: 133.333%; } }
+@media (prefers-reduced-motion: no-preference) {
+  .exit-resident:is(:hover, :focus-visible) .exit-sprite, .exit-roster button:hover .exit-sprite { animation: exit-walk 650ms steps(4, end) infinite; }
+}
+.exit-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); padding: 13px 0; }
+.exit-metrics > div { min-width: 0; padding: 0 clamp(9px, 2vw, 24px); }
+.exit-metrics > div + div { border-left: 1px solid var(--line); }
+.exit-metrics dd { font-size: 24px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.exit-section-title, .exit-profile, .exit-award { display: flex; align-items: center; gap: 9px; }
+.exit-clock, .exit-activity { padding: 18px 20px; }
+.exit-clock { align-self: stretch; }
+.exit-countdown { font: 600 clamp(32px, 3vw, 44px)/1.2 var(--font-mono); letter-spacing: -.065em; margin-top: 9px; }
+.exit-clock > p, .exit-deadline, .exit-seats { font-size: 12px; color: var(--muted-foreground); }
+.exit-deadline { padding: 9px 0 12px; border-bottom: 1px solid var(--line); }
+.exit-deadline b, .exit-seats span { font-variant-numeric: tabular-nums; }
+.exit-seats { margin: 12px 0 5px; }
+.exit-app progress {
+  appearance: none; display: block; overflow: hidden; border-radius: 5px; width: 100%;
+  height: 6px; background: #dedfd0; color: var(--pine); border: 0;
+}
+.exit-app progress::-webkit-progress-bar { background: #dedfd0; }
+.exit-app progress::-webkit-progress-value { background: var(--fill, var(--pine)); border-radius: 5px; }
+.exit-app progress::-moz-progress-bar { background: var(--fill, var(--pine)); border-radius: 5px; }
+.exit-primary { background: var(--pine); color: #fffdf3; width: 100%; margin-top: 14px; }
+.exit-primary:hover { background: #194739; }
+.exit-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); padding: 9px 14px; }
+.exit-tabs button { color: var(--muted-foreground); }
+.exit-tabs button[aria-pressed="true"] { background: #e2ebdd; color: #244f3c; }
+.exit-board-head, .exit-guide { padding: 17px 20px; }
+.exit-board-head label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted-foreground); }
+.exit-board-head select, .exit-actions :is(button, a) { background: #fbf6e9; border: 1px solid #cdbcaa; color: #423e32; }
+.exit-board-head select { border-radius: 8px; padding: 6px; font-weight: 600; }
+.exit-roster { padding: 0 12px 9px; }
+.exit-roster li { border-top: 1px solid var(--line); }
+.exit-roster button {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 10px; text-align: left;
+}
+.exit-roster button:hover, .exit-options a:hover { background: #f1eddf; }
+.exit-rank { flex: 0 0 18px; color: var(--muted-foreground); text-align: center; font-variant-numeric: tabular-nums; }
+.exit-portrait { display: block; flex: none; width: 42px; background: #e6eadf; border: 1px solid #d5d9c9; border-radius: 11px; }
+.exit-person { display: grid; min-width: 0; flex: 1; }
+.exit-person > *, .exit-row-ribbon { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exit-row-ribbon, .exit-award { border-radius: 16px; background: #f3e8cf; color: #72552a; padding: 3px 9px; font-size: 11px; }
+.exit-roster b { min-width: 55px; text-align: right; font-variant-numeric: tabular-nums; }
+.exit-activity ol { max-height: 360px; overflow: auto; margin: 12px -6px 0 0; padding-right: 8px; }
+.exit-activity li { display: flex; position: relative; gap: 10px; padding-bottom: 15px; overflow-wrap: anywhere; }
+.exit-activity li:not(:last-child)::before { content: ""; position: absolute; width: 1px; background: var(--line); top: 10px; bottom: -6px; left: 4px; }
+.exit-event-dot { position: relative; flex: 0 0 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: #73987e; border: 2px solid #dbe6d5; }
+.exit-activity small { font-size: 11px; text-transform: capitalize; font-weight: 600; }
+.exit-activity p { margin-top: 2px; font-size: 13px; line-height: 1.45; }
+.exit-empty { padding: 14px 20px; color: var(--muted-foreground); }
+.exit-empty button { text-decoration: underline; }
+.exit-guide, .exit-card-body { display: grid; gap: 14px; }
+.exit-guide h3, .exit-app summary { font-weight: 700; }
+.exit-guide dl > div, .exit-options a { border-top: 1px solid var(--line); padding: 8px 0; }
+.exit-guide dt { font-size: 14px; font-weight: 650; color: var(--ink); }
+.exit-guide dd { font-size: 13px; color: var(--muted-foreground); }
+.exit-options a { display: grid; padding-inline: 8px; }
+.exit-app details { border-block-start: 1px solid var(--line); padding-top: 12px; }
+.exit-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.exit-dialog { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; color: var(--ink); padding: 0; }
+.exit-dialog::backdrop { background: #20362ed0; }
+.exit-card-body { padding: 20px; }
+.exit-card-body details > :not(summary) { font-size: 13px; margin-top: 8px; }
+.exit-dialog-head button { border-radius: 50%; background: var(--muted); padding: 8px; }
+.exit-profile .exit-portrait { width: 58px; }
+.exit-award { width: fit-content; }
+.exit-card-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; border-radius: 12px; background: #edf0e4; }
+.exit-card-metrics dd { font-weight: 650; overflow-wrap: anywhere; }
+.exit-vitals { display: grid; gap: 8px; }
+.exit-vitals > div > div { display: flex; align-items: baseline; gap: 6px; font-size: 12px; margin-bottom: 4px; }
+.exit-vitals b { margin-left: auto; }
+.exit-vitals [data-tone="orange"] { --fill: #b77e39; }
+.exit-vitals [data-tone="red"] { --fill: #a84e39; }
+@media (max-width: 800px) {
+  .exit-dashboard { grid-template-columns: 1fr; gap: 14px; }
+  .exit-clock { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 20px; }
+  .exit-clock .exit-section-title, .exit-countdown, .exit-clock > p, .exit-deadline { grid-column: 1; }
+  .exit-countdown, .exit-deadline { margin: 0; padding: 0; border: 0; }
+  .exit-seats { grid-area: 1 / 2; margin: 0; }
+  .exit-clock > progress { grid-area: 2 / 2; align-self: center; }
+  .exit-primary { grid-area: 3 / 2 / 5; align-self: center; margin: 0; }
+  .exit-scene { height: clamp(180px, 33vw, 250px); flex: none; }
+}
+@media (max-width: 550px) {
+  .exit-app { padding-top: 18px; }
+  .exit-titlebar { gap: 12px; }
+  .exit-board-head, .exit-clock, .exit-activity { padding: 14px; }
+  .exit-board-head label { flex-direction: column; align-items: flex-start; gap: 1px; font-size: 11px; }
+  .exit-metrics dd { font-size: 21px; }
+  .exit-row-ribbon { display: none; }
+  .exit-roster button { gap: 8px; }
+  .exit-resident { width: 43px; }
+  .exit-resident > span:last-child { max-width: 55px; }
+}
