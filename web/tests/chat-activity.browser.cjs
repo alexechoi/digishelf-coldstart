@@ -60,7 +60,9 @@ const server = http.createServer(async (req, res) => {
     peerMessages = [{id:'msg_fixture001', from:'joon', to:'owner', body:'Check eligibility first. <img src=x>'}];
     await page.getByText('Check eligibility first. <img src=x>', {exact:true}).waitFor();
     assert.equal(await page.locator('#build-peer-log img').count(), 0, 'peer messages render as text');
-    assert.match(await page.locator('#build-peer-log').innerText(), /@joon → @owner/);
+    const route = page.locator('#build-peer-log .build-peer-route');
+    assert.equal(await route.locator('strong').textContent(), '@joon');
+    assert.equal(await route.locator('span').textContent(), 'to @owner');
     event(first, { status: 'streaming', message: '**Actual partial answer.**', activity: 'Reading a listing', label: 'PRIVATE_ARGS' });
     await page.waitForFunction(() => document.querySelector('.build-tool-activity').textContent === 'Reading a listing');
     assert.equal(await page.locator('.build-reply-body strong').textContent(), 'Actual partial answer.');
