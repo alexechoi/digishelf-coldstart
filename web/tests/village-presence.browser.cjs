@@ -54,11 +54,19 @@ const server = http.createServer(async (req, res) => {
     await mobile.locator('#build-chat-close').click();
     await mobile.waitForFunction(() => document.querySelector('[data-person="pixel"] .bubble')?.hidden === false);
     await mobile.screenshot({ path: path.join(output, 'digishelf-village-bubbles-mobile.png') });
+    const reduced = await browser.newPage({ viewport: { width: 1000, height: 800 }, reducedMotion: 'reduce' });
+    reduced.on('pageerror', e => errors.push(e.message));
+    await reduced.goto('http://127.0.0.1:' + server.address().port + '/willowbay/index.html#village');
+    await reduced.waitForFunction(() => document.querySelector('[data-person="pixel"] .bubble')?.hidden === false);
+    const position = await reduced.locator('[data-person="pixel"]').evaluate(el => [el.style.left, el.style.top]);
+    await reduced.waitForTimeout(1300);
+    assert.deepEqual(await reduced.locator('[data-person="pixel"]').evaluate(el => [el.style.left, el.style.top]), position);
+    assert.equal(await reduced.locator('[data-person="pixel"] .bubble').textContent(), 'Last: bid placed');
     stale = true;
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.waitForFunction(() => document.querySelector('[data-person="pixel"] .bubble')?.textContent === 'Connection unavailable');
     assert.equal(await page.locator('[data-person="pixel"] .bubble').isVisible(), true);
     assert.equal(writes, 0); assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ persistentRealActivity: true, noInventedBids: true, idlePresence: true, stalePresence: true, displayFont: 'Shrikhand', mobileOverflow: false, writes, errors }));
+    console.log(JSON.stringify({ persistentRealActivity: true, noInventedBids: true, idlePresence: true, stalePresence: true, reducedMotion: true, displayFont: 'Shrikhand', mobileOverflow: false, writes, errors }));
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; server.close(); });

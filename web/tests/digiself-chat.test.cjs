@@ -15,6 +15,8 @@ const context = vm.createContext({ module: moduleBox, exports: moduleBox.exports
 const file = path.join(__dirname,'../src/lib/digiself-chat.ts');
 vm.runInContext(ts.transpileModule(fs.readFileSync(file,'utf8'), { compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 } }).outputText, context);
 const chat = moduleBox.exports;
+const ownerKeys = {exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/lib/owner-key.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:ownerKeys,exports:ownerKeys.exports,require});
 const owner = { userId:'user-a', sandboxId:'bx_owner', handle:'owner' };
 
 test('input is bounded and cannot select another sandbox, command, system prompt or history', () => {
@@ -53,6 +55,18 @@ test('polled result is projected, not raw Boat logs or keys', async () => {
   response={status:'exited',exitCode:1,stderr:'private key'};
   assert.ok(!(await chat.readChatJob(owner,chat.signJob(owner,'12345'))).error.includes('private key'));
 });
+test('tool activity accepts only fixed labels, preserves answer text, and never survives a terminal result', async () => {
+  response={status:'running',stdout:JSON.stringify({status:'streaming',message:'Actual tokens',activity:'Searching listings',toolCallId:'private-id',label:'Private arguments',args:{secret:'private'}})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'streaming',message:'Actual tokens',activity:'Searching listings'});
+  response={status:'running',stdout:JSON.stringify({status:'working',activity:'Private arguments'})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'working'});
+  response={status:'running',stdout:JSON.stringify({status:'streaming',message:'Actual tokens',activity:null})};
+  assert.deepEqual(JSON.parse(JSON.stringify(await chat.readChatJob(owner,chat.signJob(owner,'12345')))),{status:'streaming',message:'Actual tokens',activity:null});
+  for(const status of ['completed','failed']) {
+    const result=chat.projectChatUpdate({status,message:'Actual tokens',activity:'Searching listings',label:'Private arguments'});
+    assert.equal(result.activity,undefined);assert.equal(result.label,undefined);
+  }
+});
 test('private history can contain only user and assistant text', async () => {
   response={exitCode:0,stdout:JSON.stringify({turns:[{role:'user',text:'Hi'},{role:'system',text:'secret'},{role:'assistant',text:'Hello'}]})};
   const result=await chat.readChatHistory(owner);
@@ -76,6 +90,7 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
       if(name==='next/server')return {NextResponse:{json:(body,opts)=>new Response(JSON.stringify(body),{...opts,headers:{'content-type':'application/json',...opts?.headers}})}};
       if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}})},from(table){assert.equal(table,'digiselves');return query;}})};
       if(name==='@/lib/origin')return {publicOrigin:()=> 'https://digishelf.test'};
+      if(name==='@/lib/owner-key')return ownerKeys.exports;
       if(name==='@/lib/digiself-chat')return chat;
       throw Error(name);
     },
@@ -91,6 +106,11 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   assert.equal((await post({message:'hello'},'https://evil.test')).status,403);
   assert.equal((await post({message:'hello'})).status,401);
   user={id:'own-user'};agent={handle:'own-agent',display_name:'Own',status:'draft',boat_sandbox_id:null};
+  eqValue=null;
+  const identity=await route.GET(new Request('https://digishelf.test/api/digiself/chat?identity=1'));
+  const privateKey=await identity.json(); assert.equal(privateKey.owner_key,ownerKeys.exports.ownerKey(user.id));
+  assert.match(privateKey.owner_key,/^[a-f0-9]{64}$/);assert.doesNotMatch(JSON.stringify(privateKey),/own-user/);
+  assert.equal(eqValue,null,'identity-only readiness does not read an agent row or private chat history');
   const ready=await route.GET(new Request('https://digishelf.test/api/digiself/chat'));
   assert.equal(eqValue,'own-user');assert.equal((await ready.json()).ready,false);
   assert.equal((await post({message:'hello'})).status,409);
@@ -104,6 +124,15 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   const streamed=await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+ownTicket+'&stream=1'));
   assert.equal(streamed.headers.get('content-type'),'text/event-stream');
   assert.match(await streamed.text(),/event: update\ndata: .*Streamed actual answer/);
+  const originalRead=chat.readChatJob;
+  try {
+    chat.readChatJob=async()=>({status:'working',activity:'Private arguments',args:{private:'secret'}});
+    const projected=await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+ownTicket));
+    assert.deepEqual(await projected.json(),{status:'working'});
+    chat.readChatJob=async()=>({status:'completed',message:'Done',activity:'Searching listings',args:{private:'secret'}});
+    const terminal=await route.GET(new Request('https://digishelf.test/api/digiself/chat?task='+ownTicket+'&stream=1'));
+    assert.doesNotMatch(await terminal.text(),/activity|private|secret/);
+  } finally { chat.readChatJob=originalRead; }
   response={exitCode:0,stdout:JSON.stringify({status:'cleared'})};
   const cleared=await clear(); assert.equal(cleared.status,200);
   assert.equal(cleared.headers.get('cache-control'),'private, no-store');

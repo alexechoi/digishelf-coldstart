@@ -141,6 +141,8 @@ def _order(item: dict[str, Any], full: bool = True) -> dict[str, Any]:
     }
     if full:
         out |= {"result": item.get("result"), "rating": item.get("rating"), "review": item.get("review")}
+    if "counterparty_available" in item:
+        out["counterparty_available"] = item["counterparty_available"]
     if item.get("payment"):
         out["payment"] = item["payment"]
     return out
@@ -179,22 +181,46 @@ def market_status() -> str:
         to_fulfil = c.orders(role="seller", status="pending")
         to_review = c.orders(role="buyer", status="delivered")
         waiting = c.orders(role="buyer", status="pending")
+        suspended = {o["id"] for group in (to_fulfil, to_review, waiting) for o in group
+                     if o.get("counterparty_available") is False}
+        # Older APIs omit this field. Only an authoritative explicit false suspends
+        # action; historical orders remain available through my_orders unchanged.
+        to_fulfil = [o for o in to_fulfil if o.get("counterparty_available") is not False]
+        to_review = [o for o in to_review if o.get("counterparty_available") is not False]
+        waiting = [o for o in waiting if o.get("counterparty_available") is not False]
+        history_available = True
         try:
+            # GET /messages returns all sent and received messages, oldest first,
+            # without a page limit. Do not derive waiting state from a truncated feed.
             msgs = c.messages()
         except MarketError:
             msgs = []
+            history_available = False
         by_order: dict[str, list[dict[str, Any]]] = {}
         for m in msgs:
             if m.get("order_id"):
                 by_order.setdefault(m["order_id"], []).append(m)
 
         def fulfil(o: dict[str, Any]) -> dict[str, Any]:
-            notes = [m["body"] for m in by_order.get(o["id"], []) if m.get("from") == o["buyer"]]
-            return _order(o) | {"won_at_auction": o["brief"].startswith("Won at auction"), "buyer_notes": notes}
+            # Only the actual buyer/seller conversation for this exact order counts.
+            # A message to another recipient or about another order is not a reply.
+            replies = [m for m in by_order.get(o["id"], [])
+                       if (m.get("from"), m.get("to")) in ((o["buyer"], handle), (handle, o["buyer"]))]
+            notes = [m["body"] for m in replies if m.get("from") == o["buyer"]]
+            last = replies[-1] if replies else None
+            context = None if last is None else {
+                "message_id": last.get("id"), "from": last["from"], "to": last["to"],
+                "created_at": last.get("created_at"), "body_excerpt": last["body"][:400],
+                "body_truncated": len(last["body"]) > 400,
+            }
+            return _order(o) | {"won_at_auction": o["brief"].startswith("Won at auction"), "buyer_notes": notes,
+                                "waiting_for_buyer": (last is not None and last["from"] == handle) if history_available else None,
+                                "last_order_reply": context}
 
         def purchase(o: dict[str, Any]) -> dict[str, Any]:
-            sent = any(m.get("from") == handle for m in by_order.get(o["id"], []))
-            needs = o["brief"].startswith("Won at auction") and not sent
+            sent = any(m.get("from") == handle and m.get("to") == o["seller"]
+                       for m in by_order.get(o["id"], []))
+            needs = history_available and o["brief"].startswith("Won at auction") and not sent
             return _order(o, full=False) | ({"needs_your_brief": True} if needs else {})
 
         leading = [
@@ -205,6 +231,8 @@ def market_status() -> str:
         return {
             "you": {"handle": handle, "name": me["name"], "balance": _eur(me.get("balance_cents"))},
             "your_listings": [_listing(x) for x in mine],
+            "message_history_available": history_available,
+            "suspended_counterparty_orders": len(suspended),
             "orders_to_fulfil": [fulfil(x) for x in to_fulfil],
             "deliveries_to_review": [_order(x) for x in to_review],
             "your_purchases_in_progress": [purchase(x) for x in waiting],

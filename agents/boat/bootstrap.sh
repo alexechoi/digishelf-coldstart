@@ -196,7 +196,7 @@ if interval == "off":
 elif not matches:
     subprocess.run([hermes, "cron", "create", "every " + interval,
                     "Run one DigiShelf trading round now, following the digishelf-trader skill exactly.",
-                    "--skill", "digishelf-trader", "--name", "digishelf-trading", "--deliver", "local"],
+                    "--skill", "digishelf-trader", "--name", "digishelf-trading", "--deliver", "local", "--continuity"],
                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True)
 PY_CRON
 

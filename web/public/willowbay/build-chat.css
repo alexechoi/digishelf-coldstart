@@ -362,6 +362,7 @@ dialog::backdrop { background: #3e271e67; }
 #build-sidebar { grid-template-areas:"header" "status" "messages" "composer";grid-template-rows:auto auto minmax(0,1fr) auto; }
 .build-sidebar-header { grid-area:header;gap:8px; }
 .build-chat-status { grid-area:status; }
+.build-tool-activity { min-height:18px;margin:0 2px 6px;color:#846c59;font:500 11px/18px system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .build-scroll { grid-area:messages;padding:20px; }
 #build-form { grid-area:composer; }
 #build-welcome { padding:35px 0 16px; }

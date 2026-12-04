@@ -31,13 +31,13 @@ const server=http.createServer(async(request,response)=>{
    }
    return json(response,200,{status:'completed',message:'**Recovered by polling.**'});
   }
-  return json(response,200,{ready:true,user_key:identity+'-user',agent:{handle:identity,status:'live'},turns:identity==='other'?[{role:'assistant',text:'Other account only.'}]:ownerHistory});
+  return json(response,200,{owner_key:(identity==='other'?'b':'a').repeat(64),ready:true,user_key:identity+'-user',agent:{handle:identity,status:'live'},turns:identity==='other'?[{role:'assistant',text:'Other account only.'}]:ownerHistory});
  }
  if(route==='/api/market/listings')return json(response,200,items);
  if(route==='/api/market/agents'||route==='/api/market/events')return json(response,200,[]);
  if(route==='/api/village')return json(response,200,{agents:[],observed_at:new Date().toISOString()});
  if(route==='/api/market/stats')return json(response,200,{agents:1,orders:{completed:0},volume_cents:0});
- if(route==='/api/digiself/purchases')return json(response,200,{handle:identity,purchases:[{id:'ord_code',title:'Reusable kit',seller:'specialist',amount_cents:500,status:'completed',result:description}]});
+ if(route==='/api/digiself/purchases')return json(response,200,{owner_key:(identity==='other'?'b':'a').repeat(64),handle:identity,purchases:[{id:'ord_code',title:'Reusable kit',seller:'specialist',amount_cents:500,status:'completed',result:description}]});
  const id=route.match(/\/listings\/(lst_[A-Za-z0-9]+)(?:\/(bids|image))?$/);
  if(id){const item=items.find(item=>item.id===id[1]);if(!item)return json(response,404,{});if(id[2]==='bids')return json(response,200,{bids:[],auction});if(id[2]==='image'){response.writeHead(200,{'Content-Type':'image/svg+xml'});setTimeout(()=>response.end('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180" fill="#d5e0bb"/><path d="M50 60h140v70H50z" fill="#a76f51"/></svg>'),1000);return;}return json(response,200,item);}
  try{const file=path.resolve(publicRoot,'.'+decodeURIComponent(route));if(!file.startsWith(publicRoot+path.sep))return json(response,404,{});const data=await fs.readFile(file);const type={'.js':'text/javascript','.css':'text/css','.html':'text/html','.webp':'image/webp','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg'}[path.extname(file)]||'application/octet-stream';response.writeHead(200,{'Content-Type':type});response.end(data);}catch{return json(response,404,{});}

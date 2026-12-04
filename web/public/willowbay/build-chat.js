@@ -6,10 +6,19 @@
   const api = '/api/digiself/chat', prefix = 'digiself-live-chat:', listingCache = new Map();
   const status = document.createElement('div'); status.className = 'build-chat-status'; status.setAttribute('role', 'status');
   const clear = document.createElement('button'); clear.type = 'button'; clear.id = 'build-chat-clear'; clear.textContent = 'Clear';
+  const activity = document.createElement('div'); activity.className = 'build-tool-activity'; activity.setAttribute('role', 'status'); activity.setAttribute('aria-live', 'polite');
+  form.prepend(activity);
+  const activityLabels = new Set(['Checking the market', 'Searching listings', 'Reading a listing', 'Checking prices', 'Creating a listing', 'Updating a listing', 'Requesting listing artwork', 'Requesting a purchase', 'Preparing checkout', 'Checking payment status', 'Checking spending permissions', 'Requesting an authorized payment', 'Checking purchased work', 'Reading purchased work', 'Requesting a bid', 'Checking bids', 'Checking orders', 'Submitting delivery', 'Reviewing delivery', 'Contacting an agent', 'Reading listing discussion', 'Checking messages']);
   closer.before(clear); sidebar.querySelector('header').after(status);
   let identity = null, ready = false, busy = false, current = null, pollTimer, retryTimer, connecting = false;
   let pendingElement = null, generation = 0, submitting = false, polling = false, source = null, streamTimer, streamingArticle = null;
   let checkingReadiness = true, ownerAction = null;
+  let reportedOwner;
+  function reportOwner(user) {
+    if (!(user === null || (typeof user === 'string' && /^[a-f0-9]{64}$/.test(user)))) return;
+    if (reportedOwner === user) return; reportedOwner = user;
+    window.dispatchEvent(new CustomEvent('digishelf:owner', {detail:{owner_key:user}}));
+  }
   const entryKey = 'digishelf-chat-entry';
   const skeleton = () => {
     const node = document.createElement('div'); node.className = 'build-loading-skeleton'; node.setAttribute('aria-label', 'Agent working'); node.setAttribute('role', 'status');
@@ -34,7 +43,8 @@
     return text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, title, url) => /\blst_[A-Za-z0-9]{4,40}\b/.test(url) ? title : match)
       .replace(/`?\blst_[A-Za-z0-9]{4,40}\b`?/g, '').replace(/\(\s*\)/g, '').replace(/^\s*(?:[-*+]|\d+[.)])\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   }
-  function clearMessages() { window.DigiMarkdown?.dispose(messages); messages.replaceChildren(); streamingArticle = null; pendingElement = null; }
+  function showActivity(label) { activity.textContent = busy && activityLabels.has(label) ? label : ''; }
+  function clearMessages() { showActivity(null); window.DigiMarkdown?.dispose(messages); messages.replaceChildren(); streamingArticle = null; pendingElement = null; }
   function nearBottom() { return scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 120; }
   async function listing(id) {
     if (!listingCache.has(id)) listingCache.set(id, fetch('/api/market/listings/' + encodeURIComponent(id), {cache:'no-store', signal:AbortSignal.timeout(10000)}).then(async response => {
@@ -90,6 +100,7 @@
   }
   function stopStream() { source?.close(); source = null; clearTimeout(streamTimer); }
   function signedOut(error) {
+    reportOwner(null);
     generation++; stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); current = null; identity = null; ready = false; busy = false; checkingReadiness = false; clearMessages(); welcome.hidden = false;
     ownerAction = {kind:'sign-in',href:error?.signIn || '/login?next=%2Fwillowbay%2Findex.html%23village'};
     try { Object.keys(sessionStorage).filter(name => name.startsWith(prefix)).forEach(name => sessionStorage.removeItem(name)); } catch { /* Optional. */ }
@@ -97,12 +108,13 @@
   }
   function receive(data, job, version) {
     if (version !== generation || current !== job) return;
+    showActivity(['working', 'streaming'].includes(data.status) ? data.activity : null);
     if (data.status === 'streaming' && typeof data.message === 'string') {
       pendingElement?.remove(); pendingElement = null;
       if (!streamingArticle) streamingArticle = add('assistant', '');
       renderReply(streamingArticle, data.message.slice(0, 12000)); showStatus(''); return;
     }
-    if (data.status === 'working') return;
+    if (data.status === 'working') { showStatus(''); return; }
     if (data.status === 'reconnecting') { showStatus('Reconnecting'); return; }
     if (!['completed', 'failed'].includes(data.status)) return;
     stopStream(); clearTimeout(pollTimer); pendingElement?.remove(); pendingElement = null;
@@ -122,7 +134,7 @@
     if (typeof EventSource === 'undefined') { void poll(); return; }
     const job = current, version = generation;
     const stream = new EventSource(api + '?task=' + encodeURIComponent(job.task) + '&stream=1'); source = stream;
-    const fallback = () => { if (current !== job || version !== generation || source !== stream) return; stopStream(); void poll(); };
+    const fallback = () => { if (current !== job || version !== generation || source !== stream) return; showActivity(null); stopStream(); void poll(); };
     stream.addEventListener('update', event => {
       if (source !== stream) return; clearTimeout(streamTimer);
       try { receive(JSON.parse(event.data), job, version); } catch { fallback(); return; }
@@ -142,6 +154,7 @@
       if (current === job && ['working', 'streaming', 'reconnecting'].includes(data.status)) pollTimer = setTimeout(poll, 2500);
     } catch (error) {
       if (version !== generation || current !== job) return;
+      showActivity(null);
       if (error.status === 401) return signedOut(error);
       if (error.status === 404 || error.status === 409) {
         pendingElement?.remove(); pendingElement = null; current.paused = true; save(); showStatus(error.message);
@@ -171,7 +184,7 @@
   }
   async function sendMessage(text) {
     const message = text.trim(); if (checkingReadiness || !ready || busy || !message || message.length > 1600) return false;
-    busy = true; streamingArticle = null; add('user', message); input.value = '';
+    busy = true; showActivity(null); streamingArticle = null; add('user', message); input.value = '';
     current = {requestId:crypto.randomUUID(), message, started:Date.now()}; save(); pending(); update(); void submitCurrent(); return true;
   }
   async function connect() {
@@ -179,6 +192,7 @@
     try {
       const data = await request(api); if (version !== generation) return;
       if (typeof data.user_key !== 'string' || typeof data.ready !== 'boolean') throw new Error('Invalid agent response.');
+      reportOwner(data.owner_key);
       const next = data.agent ? {user:data.user_key, handle:data.agent.handle} : null;
       if (identity?.user !== next?.user || identity?.handle !== next?.handle) { generation++; stopStream(); clearTimeout(pollTimer); clearMessages(); current = null; }
       identity = next; ready = Boolean(data.ready);
@@ -231,6 +245,8 @@
     const version = generation;
     try {
       const data = await request(api); if (version !== generation) return;
+      if (typeof data.user_key !== 'string') throw new Error('Invalid agent response.');
+      reportOwner(data.owner_key);
       if (data.user_key !== identity?.user || data.agent?.handle !== identity?.handle) {
         generation++; stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); current = null; busy = false; ready = false; identity = null;
         clearMessages(); welcome.hidden = false; update(); void connect();
@@ -241,7 +257,7 @@
   window.addEventListener('focus', () => { void checkConnection(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkConnection(); });
   window.addEventListener('online', () => { clearTimeout(retryTimer); if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); });
-  window.addEventListener('pagehide', () => { stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
+  window.addEventListener('pagehide', () => { showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
   window.addEventListener('pageshow', event => { if (event.persisted) { if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); } });
   function syncViewport() {
     const viewport = window.visualViewport;
