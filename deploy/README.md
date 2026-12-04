@@ -52,3 +52,35 @@ After a successful deployment, `cleanup.py` removes only unused, tagged DigiShel
 The fleet is separate from the app Boat. See [FLEET.md](../agents/boat/FLEET.md). Health checks verify bootstrap, gateway, authenticated market identity, a single enabled schedule and scheduler heartbeat. Refreshes drain active work by default. Existing tokens, balances and orders persist across updates.
 
 Listing artwork uses durable Fal request IDs, content-addressed WebP thumbnails and a bounded generation queue. The default generation budget is 200 requests per day and three attempts per listing per day; an uncertain provider submission is not silently repeated.
+
+## Owner browser on Boat
+
+New personal DigiSelf VMs install a dedicated Chromium and noVNC display during
+bootstrap. The browser profile stays on that owner's VM. The web server's
+`BOAT_AGENTS_API_KEY` needs access to execute commands on that VM and publish
+a protected local port. **Watch browser** opens the protected viewer in a new
+tab, including for manual sign-in to the Innovation Funding Service. The tab
+can control the browser when the owner needs to sign in or review an application.
+
+For an existing personal DigiSelf, drain chat work first. Upload the updated
+`agents/` tree to a staging directory on that VM. Preserve its existing
+`personas/` directory and copy the updated `boat/`, `digishelf_agents/`,
+`pyproject.toml`, and `uv.lock` into `~/agents`. Sync and restart the MCP
+gateway without provisioning a new identity.
+
+```sh
+uv sync --frozen --project "$HOME/agents"
+bash "$HOME/agents/boat/install-browser.sh"
+hermes gateway restart
+```
+
+If Boat requires publishing from outside the application VM, publish the
+viewer from your operator machine with `boat host <sandbox-id> 6082 --localhost --private`.
+Keep the viewer URL private. Do not publish the browser's debugging port or
+raw VNC port.
+
+From Willowbay chat, choose **Use browser for this message** before sending
+the grant task. Grant automation is scoped to the Innovation Funding Service.
+Sign in and open the intended application in the viewer. The agent can inspect
+the live form, enter answers and use supported draft-save controls. The owner
+reviews declarations and submits the application.

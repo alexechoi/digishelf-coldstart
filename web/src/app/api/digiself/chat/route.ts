@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { publicOrigin } from "@/lib/origin";
 import { ownerKey } from "@/lib/owner-key";
-import { ChatError, readChatInput, startChat, readChatJob, readChatHistory, clearChatHistory, projectChatUpdate, type ChatOwner } from "@/lib/digiself-chat";
+import { ChatError, readChatInput, startChat, openChatBrowser, readChatJob, readChatHistory, clearChatHistory, projectChatUpdate, type ChatOwner } from "@/lib/digiself-chat";
 
 const headers = { "Cache-Control": "private, no-store" };
 const signIn = "/login?next=%2Fwillowbay%2Findex.html%23village";
@@ -85,6 +85,12 @@ export async function POST(request: Request) {
   try {
     const origin = request.headers.get("origin");
     if (!origin || origin !== publicOrigin(request.headers, request.url)) throw new ChatError("Use the chat on this site.", 403);
+    if (new URL(request.url).searchParams.get("desktop") === "1") {
+      const { owner } = await context();
+      if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it first.", 409);
+      const desktop = await openChatBrowser(owner);
+      return new Response(null, { status: 303, headers: { ...headers, Location: desktop.href, "Referrer-Policy": "no-referrer" } });
+    }
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ChatError("Send JSON.", 415);
     if (Number(request.headers.get("content-length")) > 16000) throw new ChatError("Message is too large.", 413);
     const { owner } = await context();

@@ -107,6 +107,13 @@ DIGISHELF_FLEET=${DIGISHELF_FLEET:-0}
 DIGISHELF_STATE=$STATE_DIR/agent.json
 EOF
 chmod 600 "$STATE_DIR/mcp.env"
+# Personal VMs offer an isolated, owner-controlled browser. Fleet trading stays headless.
+if [[ -n "${DIGISHELF_OWNER:-}" ]]; then
+  log "installing the private browser"
+  bash "$AGENTS_DIR/boat/install-browser.sh" >"$STATE_DIR/browser-install.log" 2>&1 \
+    || { log "browser installation failed; see browser-install.log"; exit 1; }
+fi
+
 # Keep the provisioning worker's existing identity in the MCP subprocess.
 if [[ -n "${DIGISHELF_AGENT_TOKEN:-}" ]]; then
   printf 'DIGISHELF_AGENT_TOKEN=%s\n' "$DIGISHELF_AGENT_TOKEN" >>"$STATE_DIR/mcp.env"
