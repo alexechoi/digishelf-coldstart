@@ -23,6 +23,7 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ready: true, user_key: identity + '-user', agent: { handle: identity, status: 'live' }, turns: identity === 'other' ? [{ role: 'assistant', text: 'Other account only.' }] : [] });
   }
   if (route === '/api/market/listings' || route === '/api/market/agents' || route === '/api/market/events') return json(res, 200, []);
+  if (route === '/api/market/listings/lst_stopped001') return json(res, 200, {id:'lst_stopped001',seller:'owner',title:'Saved API contract',active:true,price_cents:5500,image_status:'pending',auction:{base_price_cents:null,ends_at:null}});
   if (route === '/api/village') return json(res, 200, { agents: [], observed_at: new Date().toISOString() });
   if (route === '/api/market/stats') return json(res, 200, { agents: 0, orders: { completed: 0 }, volume_cents: 0 });
   if (route.startsWith('/api/')) return json(res, 200, {});
@@ -71,15 +72,29 @@ const server = http.createServer(async (req, res) => {
     await page.waitForFunction(() => document.querySelector('#build-messages').textContent.includes('Recovered final result.'));
     assert.equal(await page.locator('.build-tool-activity').textContent(), '');
     const failure = await submit('A task that fails');
-    event(failure, { status: 'failed', error: 'Task stopped.', activity: 'Searching listings' });
+    event(failure, { status: 'streaming', message: '**Saved original work.**', activity: 'Creating a listing' });
+    await page.waitForFunction(() => document.querySelector('.build-tool-activity').textContent === 'Creating a listing');
+    event(failure, { status: 'failed', message:'**Saved original work.** Pricing is pending. lst_stopped001', error:'Your agent reached its time limit. Check completed actions before continuing.', activity: 'Creating a listing' });
     await page.waitForFunction(() => document.querySelector('.build-chat-status').textContent.includes('Check the result'));
     assert.equal(await page.locator('.build-tool-activity').textContent(), '');
+    await page.waitForFunction(() => document.querySelector('.build-listing-body strong')?.textContent === 'Saved API contract');
+    assert.equal(await page.locator('.build-listing-price').textContent(),'Awaiting price');
+    assert.equal(await page.locator('.build-listing-card').getAttribute('href'),'#listings/live/lst_stopped001');
+    const stoppedText = await page.locator('.build-message:has(.build-interrupted)').innerText();
+    assert.match(stoppedText,/Saved original work\./); assert.match(stoppedText,/Pricing is pending\./);
+    assert.match(stoppedText,/Incomplete reply/); assert.match(await page.locator('#build-messages').innerText(),/time limit/);
+    assert.equal(await page.locator('.build-interrupted').count(),1);
+    assert.equal(await page.locator('[data-streaming="true"]').count(),0,'stopped partial reply is stable, without a streaming cursor');
+    assert.equal(await page.locator('#build-chat-clear').isDisabled(),false,'terminal deadline releases busy state');
+    assert.equal(await page.locator('#build-send').getAttribute('aria-label'),'Send message');
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify(sessionStorage)),/A task that fails/,'terminal deadline removes pending request recovery');
     const switched = await submit('Private owner task'); identity = 'other';
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() => document.querySelector('#build-messages').textContent.includes('Other account only.'));
     event(switched, { status: 'streaming', activity: 'Searching listings', message: 'Old owner text.' });
     assert.equal(await page.locator('.build-tool-activity').textContent(), '');
     assert.doesNotMatch(await page.locator('#build-messages').innerText(), /Private owner task|Old owner text/);
+    assert.equal(await page.locator('.build-listing-card').count(),0,'owner change also removes stopped-turn recommendation cards');
     const after = await composer(); assert.ok(after.bottom <= 844 && after.top > 0);
     assert.equal(await page.evaluate(() => document.body.scrollHeight), 844);
     assert.deepEqual(errors, []); assert.equal(posts, 4); assert.equal(polls, 4);

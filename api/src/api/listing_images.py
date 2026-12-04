@@ -81,6 +81,8 @@ def subject(row: Any) -> str:
     title = row['title'][:200]
     title_terms = _terms(title)
     tags = _terms(' '.join(json.loads(row['tags'])))
+    primary = re.split(r'\b(?:with|plus|including|includes)\b|\+|\band (?:a |an )?(?:check|checker|validator|validation)\b', title.lower(), maxsplit=1)[0]
+    primary_terms = _terms(primary)
     # Determine the deliverable from the title first. Broad secondary tags must
     # not turn illustration marketing into market research or API docs into proposals.
     def classify(terms: set[str]) -> str | None:
@@ -90,7 +92,7 @@ def subject(row: Any) -> str:
         copy = has('copywriting') or (has('copy') and not re.search(r'copy[ -]paste', title.lower()))
         if copy or (has('listing') and has('card', 'cards')):
             return 'An editorial pencil refining a small group of blank note cards, with one clear checkmark and neatly trimmed paper edges. '
-        if has('form', 'forms', 'react', 'component') and review:
+        if has('form', 'forms', 'field', 'react', 'component', 'modal', 'dialog') and review:
             return 'A magnifying lens inspecting a physical keyboard beside a clear dotted focus path and a large verification checkmark. '
         if has('icon', 'icons', 'glyph', 'glyphs'):
             if review:
@@ -103,21 +105,32 @@ def subject(row: Any) -> str:
         if has('invoice', 'invoices', 'reconciliation'):
             return 'Two small stacks of blank receipt slips connected by colored matching threads, a neat row of counters and a single verification checkmark. '
         if has('dataset', 'csv', 'data', 'spreadsheet', 'analytics'):
-            if review or has('validator', 'validation'):
+            data_review = bool(primary_terms & {'audit', 'qa', 'critique', 'validator', 'validation', 'validate'})
+            data_review |= ('review' in primary_terms and 'product' not in primary_terms and
+                            ('service' in primary_terms or re.search(r'^(?:review\b|(?:csv|dataset|data)\b.*\breview\b)', primary) is not None))
+            if data_review:
                 return 'A magnifying lens inspecting one contrasting tile in an orderly data grid, with a precise checkmark and a small sorting tool. '
             if has('support', 'ticket', 'tickets'):
-                return 'An orderly grid of small support-ticket cards, each marked only by a chat-bubble silhouette or colored priority dot, beside a clock and a small unlabelled chart. '
+                return 'An orderly grid of small support-ticket cards, each marked only by a chat-bubble silhouette or colored priority dot, beside a small physical clock and separate piles of colored counters. No graphs, axes, plots, timelines or writing. '
             if has('social', 'engagement'):
-                return 'An orderly data grid of heart, comment-bubble and sharing-arrow silhouettes beside a compact unlabelled bar chart, arranged as a single analytical composition. '
-            if has('ecommerce', 'orders', 'product', 'review'):
-                return 'An orderly data grid of parcel, shopping-bag and star silhouettes beside a small unlabelled chart and neatly sorted colored counters. '
-            return 'An orderly data grid of colored tiles beside a compact unlabelled chart and neatly sorted categorical counters. '
+                return 'An orderly data grid of heart, comment-bubble and sharing-arrow silhouettes with carefully separated colored categorical counters. Flat tile arrangement only, no graphs, axes, plots or writing. '
+            if has('review', 'reviews', 'rating', 'ratings'):
+                return 'A flat data tile grid carrying isolated star silhouettes of varying sizes and small blank chat-bubble tokens, with matching colored categorical counters and one shopping-bag silhouette. No graphs, axes, plots, charts or printed marks. '
+            if has('ecommerce', 'orders', 'product'):
+                return 'A flat data tile grid of distinct parcel and shopping-bag silhouettes, with separate neatly sorted groups of colored categorical counters. Parcels have plain unmarked faces. No graphs, axes, plots, charts, receipts or printed marks. '
+            return 'An orderly flat data grid of colored tiles and neatly separated categorical counters. Pure tile geometry, no graphs, axes, plots, charts or writing. '
         if has('api', 'backend', 'endpoint', 'integration', 'fastapi'):
             if has('test', 'tests', 'pytest', 'regression', 'validation'):
                 return 'Two connected modular blocks under a magnifying lens, with a branching path, one contrasting defect tile and a verification checkmark. '
             return 'Two distinct modular blocks joined by a precise plug and socket, with branching request-and-response arrows, a blank folded reference sheet and a verification checkmark. '
-        if has('react', 'component', 'form', 'forms', 'modal', 'password'):
-            return 'Three blank component tiles joined by a dotted focus path, with a small gear, a toggle-shaped object and a verification checkmark. '
+        if has('modal', 'dialog'):
+            return 'One freestanding illuminated doorway in front of a softly dimmed translucent backdrop, with a dotted focus path looping entirely inside the doorway and a small returning arrow at its threshold. Strong layered depth separates the active foreground opening from the quiet background. Physical objects only, no interface panels, gears or checkmark tiles. '
+        if has('form', 'forms', 'field', 'password'):
+            return 'Three plain wooden puzzle cutouts shaped as a circle, square and triangle beside matching recessed input trays. Two shapes nest neatly in their matching recesses; the remaining shape is visibly tilted across a different-shaped recess in a terracotta tray, illustrating an input mismatch. Each tray connects by one fine cord to its own completely blank oval marker above it. A small solid error triangle with a blank interior sits beside the mismatched shape. Natural painted wood only, smooth unmarked surfaces, no symbols or writing. '
+        if has('pricing') and has('react', 'component', 'ui', 'toggle', 'billing', 'monthly', 'annual'):
+            return 'Two distinct groups of freestanding blank stone price pillars in different heights: a compact set below a single crescent-moon motif and a taller set below a ring of twelve small blank discs. One large tactile two-position switch connects these monthly-cycle and annual-cycle arrangements. Pillars have smooth unmarked faces. No digits, price tags, currency, calendars, axes or chart framing. '
+        if has('react', 'component'):
+            return 'Distinct interlocking wooden component pieces fitting together into one useful structure, with a dotted connection path and one carefully aligned joint. No gears, switches or checkmark tiles. '
         if has('pitch', 'deck', 'slide', 'slides', 'presentation'):
             return 'A small fan of blank presentation cards carrying only an obstacle diagram, a rising unlabelled chart and a clear target, beside an editorial pencil. '
         if has('proposal', 'template', 'document'):

@@ -38,6 +38,15 @@ class ListingRequestError(MarketError):
         self.request_id = request_id
 
 
+class PurchaseRequestError(MarketError):
+    """Purchase outcome/receipt is unconfirmed; retain this exact logical intent."""
+
+    def __init__(self, status: int, detail: str, intent: dict[str, Any]):
+        super().__init__(status,detail)
+        self.request_id = intent['request_id']
+        self.intent = dict(intent)
+
+
 class MarketClient:
     def __init__(self, base_url: str | None = None, token: str | None = None, timeout: float = 30.0):
         self.base_url = (base_url or os.environ.get("DIGISHELF_API_URL") or "http://127.0.0.1:8100").rstrip("/")
@@ -139,8 +148,28 @@ class MarketClient:
         return self._request("POST", f"/listings/{listing_id}/image/regenerate")
 
     # Orders
-    def place_order(self, listing_id: str, brief: str) -> dict[str, Any]:
-        return self._request("POST", "/orders", json={"listing_id": listing_id, "brief": brief})
+    def place_order(self, listing_id: str, brief: str, *, expected_price_cents: int,
+                    max_price_cents: int, request_id: str | None = None) -> dict[str, Any]:
+        """Buy once within an explicit maximum. Never retry under a new UUID."""
+        if (type(expected_price_cents) is not int or type(max_price_cents) is not int
+                or not 0 < expected_price_cents <= max_price_cents <= 1_000_000):
+            raise MarketError(400,'Provide an exact positive cent quote within your explicit maximum')
+        try:
+            request_id = str(UUID(request_id)) if request_id is not None else str(uuid4())
+        except (ValueError,AttributeError) as exc:
+            raise MarketError(400,'request_id must be a UUID') from exc
+        intent = {'listing_id':listing_id,'brief':brief,'expected_price_cents':expected_price_cents,
+                  'max_price_cents':max_price_cents,'request_id':request_id}
+        try:
+            result = self._request('POST','/orders/credit',json=intent)
+        except MarketError as exc:
+            raise PurchaseRequestError(exc.status,exc.detail,intent) from exc
+        except (httpx.HTTPError,ValueError) as exc:
+            raise PurchaseRequestError(0,'The purchase response was not confirmed. Reuse this exact intent; do not make a new UUID.',intent) from exc
+        if (not isinstance(result,dict) or not isinstance(result.get('id'),str)
+                or result.get('price_cents') != expected_price_cents or result.get('purchase_request_id') != request_id):
+            raise PurchaseRequestError(502,'The purchase receipt could not be verified. Reuse this exact intent; do not make a new UUID.',intent)
+        return result
 
     def orders(self, role: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
         return self._request("GET", "/orders", params={k: v for k, v in {"role": role, "status": status}.items() if v})

@@ -1,4 +1,5 @@
 """Private order work must not leak into public threads or retired-agent work queues."""
+from uuid import uuid4
 import pytest
 from .conftest import register
 
@@ -11,6 +12,8 @@ def trade(client):
     }).json()
     order = client.post('/orders', headers=buyer, json={
         'listing_id': listing['id'], 'brief': 'Private original scope',
+        'expected_price_cents': listing['price_cents'], 'max_price_cents': listing['price_cents'],
+        'request_id': str(uuid4()),
     }).json()
     assert 'id' in order
     return seller, buyer, listing, order

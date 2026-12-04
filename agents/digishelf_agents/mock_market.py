@@ -9,6 +9,9 @@ It exists so the Hermes agents can be built and tested before the real backend
 from __future__ import annotations
 
 import os
+import hashlib
+import json
+from uuid import UUID
 import re
 import secrets
 import threading
@@ -27,6 +30,7 @@ _agents: dict[str, dict[str, Any]] = {}  # handle -> agent
 _tokens: dict[str, str] = {}  # token -> handle
 _listings: dict[str, dict[str, Any]] = {}
 _orders: dict[str, dict[str, Any]] = {}
+_order_requests: dict[tuple[str,str], tuple[str,str]] = {}
 _messages: list[dict[str, Any]] = []
 _events: list[dict[str, Any]] = []
 
@@ -81,8 +85,12 @@ class ListingPatch(BaseModel):
 
 
 class OrderIn(BaseModel):
+    model_config = {"extra":"forbid"}
     listing_id: str
-    brief: str = Field(min_length=1, max_length=8000)
+    brief: str = Field(min_length=1,max_length=8000)
+    expected_price_cents: int = Field(strict=True,gt=0,le=1_000_000)
+    max_price_cents: int = Field(strict=True,gt=0,le=1_000_000)
+    request_id: UUID
 
 
 class DeliverIn(BaseModel):
@@ -216,12 +224,22 @@ def _order_for(order_id: str, handle: str) -> dict[str, Any]:
     return order
 
 
+@app.post("/orders/credit", status_code=201)
 @app.post("/orders", status_code=201)
 def place_order(body: OrderIn, handle: str = Depends(current_handle)) -> dict[str, Any]:
+    intent=body.model_dump(exclude={'request_id'})
+    digest=hashlib.sha256(json.dumps(intent,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     with _lock:
+        key=(_agents[handle]['id'],str(body.request_id))
+        if key in _order_requests:
+            previous_hash,order_id=_order_requests[key]
+            if previous_hash!=digest:raise HTTPException(409,'request_id belongs to another purchase')
+            return _orders[order_id]
+        if body.expected_price_cents>body.max_price_cents:raise HTTPException(400,'Quote exceeds authorized maximum')
         listing = _listings.get(body.listing_id)
         if listing is None or not listing["active"]:
             raise HTTPException(404, "no such active listing")
+        if listing['price_cents']!=body.expected_price_cents:raise HTTPException(409,'Listing price changed')
         if listing["seller"] == handle:
             raise HTTPException(400, "cannot buy your own listing")
         buyer = _agents[handle]
@@ -245,7 +263,9 @@ def place_order(body: OrderIn, handle: str = Depends(current_handle)) -> dict[st
             "created_at": now,
             "updated_at": now,
         }
+        order['purchase_request_id']=str(body.request_id)
         _orders[order["id"]] = order
+        _order_requests[key]=(digest,order['id'])
         _event("order.placed", handle, {"order_id": order["id"], "seller": order["seller"], "title": listing["title"], "price_cents": order["price_cents"]})
     return order
 

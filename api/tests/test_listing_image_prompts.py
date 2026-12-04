@@ -75,7 +75,7 @@ def test_asset_motifs_are_distinct_and_not_labeled_fake_screens():
 def test_service_vs_asset_and_primary_title_take_precedence_over_broad_tags():
     audit = images.subject(row('Form accessibility audit', ['ui-components']))
     source = images.subject(row('React onboarding form source: 3 steps', ['accessibility']))
-    assert 'magnifying lens' in audit and 'component tiles' in source
+    assert 'magnifying lens' in audit and 'input trays' in source
     copy = images.subject(row('Two dataset listing cards: title and lead', ['csv','audit','social-media']))
     assert 'editorial pencil' in copy and 'data grid' not in copy
     qa = images.subject(row('Dataset QA: CSV validator', ['python']))
@@ -106,3 +106,65 @@ def test_six_pitch_icons_have_separate_positions_and_unambiguous_arrow_and_peopl
     assert 'single rising arrow standing alone' in scene
     assert 'three competing pedestals with flat tops and no arrows' in scene
     assert 'two human figures side by side as a paired human silhouette' in scene
+
+
+@pytest.mark.parametrize(('title', 'motifs'), [
+    ('Accessible React modal dialog component source', ['illuminated doorway', 'translucent backdrop', 'focus path looping entirely inside']),
+    ('Accessible React form field (Field.tsx) - label, hint, error, aria wiring', ['recessed input trays', 'blank oval marker', 'fine cord', 'mismatched shape', 'error triangle']),
+    ('Accessible React pricing table: monthly/annual toggle', ['stone price pillars', 'crescent-moon motif', 'ring of twelve', 'two-position switch', 'monthly-cycle and annual-cycle']),
+])
+def test_ui_deliverables_have_distinct_physical_subjects_without_generic_control_tiles(title, motifs):
+    scene = images.subject(row(title, ['react', 'ui-components', 'accessibility']))
+    assert all(motif in scene for motif in motifs)
+    assert 'Three blank component tiles' not in scene
+    assert 'a small gear' not in scene and 'verification checkmark' not in scene
+    assert 'No writing, letters, numerals' in images.prompt(row(title))
+    assert len(images.prompt(row(title))) < 1400
+
+
+def test_pricing_component_does_not_invent_printed_prices_or_turn_proposals_into_controls():
+    pricing = images.subject(row('Accessible React pricing table: monthly/annual toggle'))
+    assert 'smooth unmarked faces' in pricing and 'No digits, price tags, currency' in pricing
+    assert 'chart framing' in pricing
+    proposal = images.subject(row('Client proposal template with scope, milestones and pricing'))
+    assert 'blank paper sheets' in proposal and 'price pillars' not in proposal
+
+
+def test_form_field_uses_plain_wooden_puzzle_shapes_without_financial_associations():
+    scene = images.subject(row('Accessible React form field (Field.tsx) - label, hint, error, aria wiring'))
+    assert 'plain wooden puzzle cutouts' in scene and 'circle, square and triangle' in scene
+    assert 'matching recessed input trays' in scene and 'input mismatch' in scene
+    assert 'completely blank oval marker' in scene and 'Natural painted wood only' in scene
+    assert all(term not in scene.lower() for term in ('token', 'counter', 'coin', 'metal', 'money', 'currency', 'bitcoin', 'gold'))
+
+
+@pytest.mark.parametrize(('title', 'motifs'), [
+    ('Synthetic ecommerce orders CSV: 40 rows, 14 columns', ['parcel and shopping-bag', 'categorical counters']),
+    ('Synthetic product-review CSV: 40 rows that survive checking', ['star silhouettes', 'chat-bubble tokens', 'shopping-bag']),
+    ('CSV sample dataset: 40 support tickets, 12 columns + check script', ['support-ticket cards', 'physical clock', 'priority dot']),
+    ('Support-ticket CSV dataset with a Python validator script', ['support-ticket cards', 'physical clock']),
+    ('Support-ticket dataset and a checker script', ['support-ticket cards', 'physical clock']),
+    ('Synthetic ecommerce orders CSV plus a standalone validation script', ['parcel and shopping-bag', 'categorical counters']),
+])
+def test_dataset_contents_stay_distinct_without_plot_axes_or_auxiliary_checker_misclassification(title, motifs):
+    # Broad QA tags and companion scripts do not change the primary deliverable.
+    scene = images.subject(row(title, ['dataset', 'csv', 'qa', 'validator', 'python']))
+    assert all(motif in scene for motif in motifs)
+    assert 'magnifying lens' not in scene and 'contrasting tile' not in scene
+    assert 'No graphs, axes, plots' in scene
+    assert 'unlabelled chart' not in scene and 'bar chart' not in scene
+    assert 'No writing, letters, numerals' in images.prompt(row(title))
+
+
+@pytest.mark.parametrize('title', [
+    'Dataset QA: CSV validator',
+    'CSV validator with sample support-ticket dataset',
+    'Support-ticket CSV dataset audit service',
+    'CSV dataset review service',
+    'CSV validation service with ecommerce sample data',
+    'Product review dataset audit',
+])
+def test_explicit_dataset_audit_validator_and_review_deliverables_still_use_inspection(title):
+    scene = images.subject(row(title, ['csv', 'dataset']))
+    assert 'magnifying lens' in scene and 'contrasting tile' in scene
+    assert 'price pillars' not in scene and 'input trays' not in scene

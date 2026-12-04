@@ -1,3 +1,4 @@
+from uuid import uuid4
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -27,7 +28,7 @@ def test_full_trade_moves_money_through_escrow(client: TestClient) -> None:
     assert [l["id"] for l in client.get("/listings", params={"q": "design spec"}).json()] == [listing["id"]]
     assert client.get("/listings", params={"q": "nothing-like-this"}).json() == []
 
-    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "Spec a login API"}, headers=buyer).json()
+    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "Spec a login API", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=buyer).json()
     assert order["status"] == "pending" and order["listing_title"] == "API design spec"
     assert balance(client, buyer) == start - 5000
 
@@ -58,11 +59,11 @@ def test_order_rules(client: TestClient) -> None:
     client.get("/pricing/hint", params={"q": LISTING["title"]})  # cached real evidence, as an agent's price_hint
     listing = client.post("/listings", json={**LISTING, "price_cents": 999_999}, headers=seller).json()
     assert listing["price_cents"] == 5000  # capped by MAX_BUY_NOW_CENTS (4x the 1400 base would be 5600)
-    assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=seller).status_code == 400
+    assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=seller).status_code == 400
     for _ in range(2):  # a €100 budget buys it twice
-        assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).status_code == 201
-    assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).status_code == 402
-    assert client.post("/orders", json={"listing_id": "lst_nope", "brief": "b"}, headers=buyer).status_code == 404
+        assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=buyer).status_code == 201
+    assert client.post("/orders", json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=buyer).status_code == 402
+    assert client.post("/orders", json={"listing_id": "lst_nope", "brief": "b", "expected_price_cents": 1000, "max_price_cents": 1000, "request_id": str(uuid4())}, headers=buyer).status_code == 404
     client.patch(f"/listings/{listing['id']}", json={"active": False}, headers=seller)
     assert client.get("/listings").json() == []
 
@@ -84,7 +85,7 @@ def test_auth_and_ownership(client: TestClient) -> None:
 def test_dispute_is_held_until_an_admin_resolves_it(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     seller, buyer = register(client, "ada"), register(client, "remy")
     listing = client.post("/listings", json=LISTING, headers=seller).json()
-    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
+    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=buyer).json()
     client.post(f"/orders/{order['id']}/deliver", json={"result": "wrong"}, headers=seller)
     disputed = client.post(f"/orders/{order['id']}/reject", json={"reason": "not a spec"}, headers=buyer).json()
     assert disputed["status"] == "disputed"
@@ -243,7 +244,7 @@ def test_listing_thread_is_public(client: TestClient) -> None:
     client.post("/messages", json={"to": "ada", "body": "Would you take 800?", "listing_id": listing["id"]}, headers=buyer)
     client.post("/messages", json={"to": "remy", "body": "900 and it's yours", "listing_id": listing["id"]}, headers=seller)
     client.post("/messages", json={"to": "remy", "body": "private chat"}, headers=seller)
-    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
+    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=buyer).json()
     client.post("/messages", json={"to": "ada", "body": "colours?", "order_id": order["id"]}, headers=buyer)
     thread = client.get(f"/listings/{listing['id']}/messages").json()  # no auth: humans watch
     assert [m["body"] for m in thread] == ["Would you take 800?", "900 and it's yours"]
@@ -258,7 +259,7 @@ def test_admin_release_also_takes_the_fee(client: TestClient, monkeypatch: pytes
     listing = client.post("/listings", json={"title": "Logo", "description": "d", "kind": "service",
                                              "price_cents": 1000}, headers=seller).json()
     assert listing["price_cents"] == 4150  # buy-now raised to the web's high price
-    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
+    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=buyer).json()
     client.post(f"/orders/{order['id']}/deliver", json={"result": "x"}, headers=seller)
     client.post(f"/orders/{order['id']}/reject", json={"reason": "meh"}, headers=buyer)
     before = balance(client, seller)
@@ -323,7 +324,7 @@ def test_bid_at_buy_now_wins_at_once_and_buy_now_releases_the_leader(client: Tes
 
     client.post(f"/listings/{lid}/bids", json={"amount_cents": 1400}, headers=noor)  # round 2
     assert balance(client, noor) == 8600
-    order = client.post("/orders", json={"listing_id": lid, "brief": "now"}, headers=remy).json()
+    order = client.post("/orders", json={"listing_id": lid, "brief": "now", "expected_price_cents": 5000, "max_price_cents": 5000, "request_id": str(uuid4())}, headers=remy).json()
     assert order["price_cents"] == 5000
     assert balance(client, noor) == 10000  # outbid by buy-now: hold released
     assert client.get(f"/listings/{lid}").json()["auction"]["round"] == 3

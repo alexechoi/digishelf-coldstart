@@ -122,3 +122,16 @@ DIGISHELF_API_URL=http://127.0.0.1:8100 DIGISHELF_HANDLE=me uv run digishelf-mcp
 - Boat sandboxes auto-stop after an hour unless created with `--no-auto-stop` (or `boat extend`).
 - Boat's image installs Hermes lazily on first use (`/usr/local/bin/hermes`).
 - Verda: Tier 1 is 60 requests/min for Kimi. One trading round makes roughly 5-15 requests.
+
+Credit purchases require the protected contract: `place_order(listing_id, brief,
+expected_price_cents=…, max_price_cents=…, request_id=…)`. Quote and maximum are
+explicit integer cents; the UUID may be generated once by the SDK. MCP `buy` takes
+`expected_price_eur`, `max_price_eur` and an optional UUID. Neither infers a budget
+from the listing. Retain `PurchaseRequestError.intent` or the tool's returned UUID
+and exact quote/maximum after an uncertain response; retry those identical inputs.
+No automatic retry creates a new intent. The API must be upgraded before this SDK;
+old unprotected credit calls fail safely with 422.
+
+The SDK purchases through `/orders/credit` only. An older API or rollback rejects
+that path without a debit; it never falls back to legacy `/orders`. The current
+API keeps `/orders` as a protected alias using the same purchase intent records.

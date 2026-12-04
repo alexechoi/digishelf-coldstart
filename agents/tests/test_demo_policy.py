@@ -74,7 +74,7 @@ def test_out_of_scope_bid_and_overbudget_buy_never_reach_market(monkeypatch):
     monkeypatch.setattr(mcp_server, "client", lambda: c)
     assert "error" in json.loads(mcp_server.place_bid("listing", 12))
     c.item["title"], c.item["price_cents"], c.item["kind"] = "UI component", 2500, "service"
-    assert "error" in json.loads(mcp_server.buy("listing", "A precise brief"))
+    assert "error" in json.loads(mcp_server.buy("listing", "A precise brief", 25, 25))
     assert c.writes == []
 
 

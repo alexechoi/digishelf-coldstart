@@ -110,7 +110,7 @@ function shellQuote(value: string) { return "'" + value.replaceAll("'", "'\\''")
 // Executed inside the user's VM. Inputs travel on stdin, not through shell interpolation.
 // A VM-local lock and stored request receipts survive web deploys and prevent duplicate work.
 export const CHAT_SCRIPT = String.raw`
-import fcntl, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request, urllib.error
+import fcntl, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, time, urllib.request, urllib.error
 from pathlib import Path
 root = Path.home() / ".digishelf"
 root.mkdir(mode=0o700, exist_ok=True)
@@ -133,28 +133,85 @@ def replay():
     else:
         emit(data)
     sys.exit(0)
-if receipt.exists():
-    replay()
 lock = (root / "web-chat.lock").open("a")
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
-    # A retry of the SAME request waits for the original receipt instead of running tools twice.
+    # A retry waits for the same worker's lock, then journals any surviving
+    # legacy receipt before returning it. No retry may start a second turn.
     if pending.exists():
         if pending.read_text() != input_hash:
             emit({"status":"failed","error":"This request ID belongs to another message."}); sys.exit(0)
+    if pending.exists() or receipt.exists():
         for _ in range(600):
-            if receipt.exists():
-                replay()
-            time.sleep(1)
-    emit({"status":"failed","error":"Your DigiSelf is handling another message. Check its result before retrying."}); sys.exit(0)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                time.sleep(1)
+        else:
+            emit({"status":"failed","error":"Your DigiSelf is handling another message. Check its result before retrying."}); sys.exit(0)
+    else:
+        emit({"status":"failed","error":"Your DigiSelf is handling another message. Check its result before retrying."}); sys.exit(0)
+def claim_request():
+    # Text receipts are deliberately bounded; executed UUIDs are not. Store only
+    # UUID, input hash and timestamp, in this VM's existing private namespace.
+    # Pruned legacy UUIDs that predate this journal cannot be reconstructed.
+    journal = root / "web-chat-executed-v1.sqlite3"
+    try:
+        fd = os.open(journal, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        pass
+    else:
+        os.close(fd)
+    if (journal.is_symlink() or not journal.is_file() or journal.stat().st_nlink != 1
+            or journal.stat().st_mode & 0o777 != 0o600):
+        raise OSError("Unsafe replay journal")
+    conn = sqlite3.connect(journal, timeout=5)
+    try:
+        conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise ValueError("Invalid replay journal")
+        with conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS executed_requests (request_id TEXT PRIMARY KEY, input_hash TEXT NOT NULL, claimed_at REAL NOT NULL)")
+            # Migrate surviving old receipts/pending sentinels before any text
+            # can be pruned. Never put message/response/credential text in SQLite.
+            for suffix in ("json", "pending"):
+                for path in receipts.glob("*." + suffix):
+                    old_id = path.stem
+                    if not re.fullmatch(r"[a-fA-F0-9-]{36}", old_id):
+                        continue
+                    old_hash = json.loads(path.read_text()).get("input_hash") if suffix == "json" else path.read_text()
+                    if not isinstance(old_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", old_hash):
+                        raise ValueError("Invalid legacy replay hash")
+                    previous = conn.execute("SELECT input_hash FROM executed_requests WHERE request_id=?", (old_id,)).fetchone()
+                    if previous is not None and previous[0] != old_hash:
+                        raise ValueError("Conflicting legacy replay hash")
+                    conn.execute("INSERT OR IGNORE INTO executed_requests VALUES (?,?,?)", (old_id, old_hash, path.stat().st_mtime))
+            previous = conn.execute("SELECT input_hash FROM executed_requests WHERE request_id=?", (rid,)).fetchone()
+            if previous is None:
+                conn.execute("INSERT INTO executed_requests VALUES (?,?,?)", (rid, input_hash, time.time()))
+            # The transaction commits before pending/history or gateway actions.
+        return previous[0] if previous is not None else None
+    finally:
+        conn.close()
+try:
+    claimed_hash = claim_request()
+except Exception:
+    emit({"status":"failed","error":"Your DigiSelf could not verify its replay journal. Check completed actions before continuing."}); sys.exit(0)
+if claimed_hash is not None and claimed_hash != input_hash:
+    emit({"status":"failed","error":"This request ID belongs to another message. Check the original task."}); sys.exit(0)
 if receipt.exists():
     replay()
-if pending.exists():
-    # The previous worker lost its lock without committing a receipt. Tools may
-    # already have changed the market; never replay an uncertain side effect.
-    emit({"status":"failed","error":"The previous attempt stopped without a receipt. Check your listings, bids and purchases before starting a new task."}); sys.exit(0)
+if claimed_hash is not None:
+    emit({"status":"failed","error":"The previous attempt is recorded but its text receipt is unavailable. Check your listings, bids and purchases before starting a new task."}); sys.exit(0)
 pending.write_text(input_hash); pending.chmod(0o600)
+# Trusted wall-clock budget for this new API turn, including gateway preparation.
+# Receipt replays/lock waits above never start another agent turn. This is not a
+# server iteration override: expiry is checked between setup operations and every
+# stream line/chunk. One blocked setup/read can add up to 30 seconds, plus local
+# receipt/cleanup I/O; closing the stream cannot undo committed tool effects.
+turn_deadline = time.monotonic() + 120
 history_file = root / "web-chat-history-v2.json"
 try:
     history = json.loads(history_file.read_text())[-12:]
@@ -172,15 +229,32 @@ tool_activity = ${JSON.stringify(TOOL_ACTIVITY)}
 active_tools = {}
 class TurnStopped(Exception):
     pass
+def check_budget():
+    if time.monotonic() >= turn_deadline:
+        raise TurnStopped("Your agent reached this message's time limit. Check completed actions before continuing.")
+def read_gateway_json(response):
+    data = bytearray()
+    while True:
+        check_budget()
+        chunk = response.read1(65536)
+        check_budget()
+        if not chunk:
+            return json.loads(data)
+        data.extend(chunk)
+        if len(data) > 1048576:
+            raise TurnStopped("Your agent returned an oversized response. Check completed actions before continuing.")
 try:
+    check_budget()
     auth = (root / "api_server_key").read_text().strip()
     # Supported Hermes platform allowlist: API calls get only DigiShelf MCP.
     # Cron/CLI toolsets are unchanged. Never expose a general terminal/file agent here.
     hermes = shutil.which("hermes") or str(Path.home()/".local/bin/hermes")
     subprocess.run([hermes, "config", "set", "platform_toolsets.api_server", '["digishelf"]'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+    check_budget()
     headers = {"Authorization":"Bearer " + auth, "Content-Type":"application/json"}
     check = urllib.request.Request("http://127.0.0.1:8642/v1/toolsets", headers=headers)
-    capabilities = json.load(urllib.request.urlopen(check, timeout=15))
+    with urllib.request.urlopen(check, timeout=15) as capability_response:
+        capabilities = read_gateway_json(capability_response)
     if not isinstance(capabilities.get("data"), list) or any(t.get("enabled") and t.get("name") not in ("digishelf", "mcp-digishelf") for t in capabilities["data"]):
         raise ValueError("unsafe gateway toolsets")
     r = urllib.request.Request("http://127.0.0.1:8642/v1/chat/completions", data=json.dumps(body).encode(), headers=headers)
@@ -208,26 +282,51 @@ try:
                             text = text[:-length]
                             break
         return text
-    with urllib.request.urlopen(r, timeout=540) as response:
+    check_budget()
+    with urllib.request.urlopen(r, timeout=30) as response:
+        check_budget()
         if "text/event-stream" in response.headers.get("Content-Type", ""):
             parts = []
             last_emit = 0
             terminal = None
             stopped_message = None
             def frames():
-                event, data, size = "message", [], 0
-                for raw in response:
-                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
-                    if not line:
-                        if data and size <= 65536:
-                            yield event, "\n".join(data)
-                        event, data, size = "message", [], 0
-                    elif line.startswith("event:"):
-                        event = line[6:].strip()
-                    elif line.startswith("data:"):
-                        size += len(line)
-                        if size <= 65536:
+                event, data, frame_bytes = "message", [], 0
+                pending_line = bytearray()
+                while True:
+                    check_budget()
+                    # read1 returns available body bytes without waiting for a
+                    # newline/full buffer. A dripped unfinished line must not
+                    # renew the socket timeout and evade the wall-clock check.
+                    chunk = response.read1(16384)
+                    check_budget()
+                    if not chunk:
+                        return
+                    pending_line.extend(chunk)
+                    while b"\n" in pending_line:
+                        check_budget()
+                        end = pending_line.index(10)
+                        raw = bytes(pending_line[:end]); del pending_line[:end+1]
+                        if len(raw) > 65536:
+                            raise TurnStopped("Your agent returned an oversized stream line. Check completed actions before continuing.")
+                        frame_bytes += len(raw) + 1
+                        if frame_bytes > 65536:
+                            raise TurnStopped("Your agent returned an oversized stream frame. Check completed actions before continuing.")
+                        # Decode complete lines only, preserving UTF-8 characters
+                        # whose bytes cross network chunks, including CRLF frames.
+                        line = raw.removesuffix(b"\r").decode("utf-8", errors="replace")
+                        if not line:
+                            if data:
+                                yield event, "\n".join(data)
+                            event, data, frame_bytes = "message", [], 0
+                        elif line.startswith("event:"):
+                            event = line[6:].strip()
+                        elif line.startswith("data:"):
                             data.append(line[5:].lstrip(" "))
+                    if len(pending_line) > 65536:
+                        raise TurnStopped("Your agent returned an oversized stream line. Check completed actions before continuing.")
+                    if frame_bytes + len(pending_line) > 65536:
+                        raise TurnStopped("Your agent returned an oversized stream frame. Check completed actions before continuing.")
             def snapshot():
                 active = next(iter(active_tools.values()), None)
                 label = active[1] if active else None
@@ -278,8 +377,8 @@ try:
                 piece = delta.get("content")
                 if isinstance(piece, str) and piece:
                     parts.append(piece)
+                    partial_reply = clean("".join(parts)[:12000], partial=True)
                     if time.monotonic() - last_emit >= 0.15:
-                        partial_reply = clean("".join(parts)[:12000], partial=True)
                         snapshot()
                         last_emit = time.monotonic()
             content = "".join(parts)
@@ -287,7 +386,7 @@ try:
             if terminal != "stop" or stopped_message:
                 raise TurnStopped(stopped_message or "Your agent’s stream ended before completion. Check completed actions before continuing.")
         else:
-            result = json.load(response)
+            result = read_gateway_json(response)
             content = result["choices"][0]["message"]["content"]
             extras = result.get("hermes") or {}
             if result["choices"][0].get("finish_reason") != "stop" or extras.get("failed") or extras.get("partial") or extras.get("completed") is False:
@@ -302,6 +401,8 @@ try:
     tmp.write_text(json.dumps(history[-12:])); tmp.chmod(0o600); tmp.replace(history_file)
 except TurnStopped as error:
     result = {"status":"failed","error":str(error),"message":partial_reply}
+except TimeoutError:
+    result = {"status":"failed","error":"The gateway stopped responding. Check completed actions before continuing.","message":partial_reply}
 except urllib.error.HTTPError as error:
     result = {"status":"failed","error":"The Hermes gateway refused the request (HTTP " + str(error.code) + "). Try again after its current trading round."}
 except Exception:
