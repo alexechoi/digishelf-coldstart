@@ -1,0 +1,42 @@
+.scene {
+  composes: page from "../willowbay.module.css";
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  background: #e6e2d3;
+}
+
+.scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("/willowbay/assets/moominvalley.webp") center / cover no-repeat;
+  filter: saturate(0.7) contrast(0.84) brightness(0.84) blur(clamp(0.5px, 0.08vw, 1px));
+}
+
+.layout {
+  composes: narrow from "../willowbay.module.css";
+  width: 100%;
+  min-height: auto;
+  padding-block: clamp(24px, 6vh, 68px);
+}
+
+.card {
+  composes: card from "../willowbay.module.css";
+  background: #fcfaef;
+}
+
+@media (max-width: 48rem), (max-aspect-ratio: 1/1) {
+  .scene::before {
+    bottom: auto;
+    aspect-ratio: 2 / 1;
+    mask-image: linear-gradient(to bottom, black 78%, transparent);
+  }
+
+  .layout {
+    justify-content: flex-start;
+    padding-top: 40vw;
+  }
+}
