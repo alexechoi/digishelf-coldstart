@@ -5,7 +5,7 @@
 #market-menu{z-index:3}
 #listings-view{position:fixed;inset:0;z-index:2;overflow:auto;overscroll-behavior:contain;background:#f8f4e7;color:var(--ink)}
 .catalog{width:min(1360px,100%);margin:auto;padding:82px clamp(18px,4.2vw,68px) 48px}
-.catalog-head{min-height:145px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:20px 34px;border:1px solid #b2b7a0;border-radius:16px;background-color:#f8f0d9;background-image:linear-gradient(90deg,#f8f0d9 0%,#f8f0d9 31%,#f8f0d9ec 42%,#f8f0d937 68%,transparent 80%),url(assets/christmas-market.webp);background-repeat:no-repeat;background-size:100% 100%,74% auto;background-position:center,right 25%;overflow:hidden}
+.catalog-head{min-height:145px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:20px 34px;border:1px solid #b2b7a0;border-radius:16px;background-color:#f8f0d9;background-image:linear-gradient(90deg,#f8f0d9 0%,#f8f0d9 31%,#f8f0d9ec 42%,#f8f0d937 68%,transparent 80%),var(--village-map-art, url(assets/christmas-market.webp));background-repeat:no-repeat;background-size:100% 100%,74% auto;background-position:center,right 25%;overflow:hidden}
 .catalog-head h1{font:600 clamp(38px,4.5vw,66px)/1.04 var(--serif);letter-spacing:-.055em}
 .catalog-head p{margin:8px 0 0;color:#41584d;font-size:16px;max-width:380px}
 .catalog-tools{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:24px 0 12px}
@@ -39,7 +39,7 @@
 .copy-text{white-space:pre-line}
 .catalog-empty{grid-column:1/-1;padding:30px 0}.catalog-empty h2{font:600 26px var(--serif)}.catalog-empty p{margin:5px 0 14px}
 @media(max-width:1100px){#listing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.listing-art{aspect-ratio:2.1}}
-@media(max-width:600px){.catalog{padding:75px 14px 35px}.catalog-head{padding:16px;min-height:135px;background-size:100% 100%,100% auto;background-image:linear-gradient(90deg,#f8f0d9 0%,#f8f0d9f0 42%,#f8f0d985 72%,transparent),url(assets/christmas-market.webp)}.catalog-head p{max-width:220px;font-size:14px}.catalog-tools{flex-wrap:wrap;margin-top:16px}.catalog-search{flex:1 1 190px}.journal-button{font-size:13px}#catalog-balance{display:none}#categories{gap:4px}#categories button{padding:6px 9px;font-size:13px}#listing-grid{grid-template-columns:1fr;gap:9px}.listing-open{display:grid;grid-template-columns:95px minmax(0,1fr)}.listing-art{height:100%;aspect-ratio:auto;border-bottom:0;border-right:1px solid #c9c7ae}.listing-body{padding:9px 12px}.listing-title{font-size:23px;margin:1px 0 5px}.listing-desc{font-size:14px}.listing-footer{margin-top:8px;padding-top:7px}.listing-seller img{display:none}#result-count{margin-top:12px}}
+@media(max-width:600px){.catalog{padding:75px 14px 35px}.catalog-head{padding:16px;min-height:135px;background-size:100% 100%,100% auto;background-image:linear-gradient(90deg,#f8f0d9 0%,#f8f0d9f0 42%,#f8f0d985 72%,transparent),var(--village-map-art, url(assets/christmas-market.webp))}.catalog-head p{max-width:220px;font-size:14px}.catalog-tools{flex-wrap:wrap;margin-top:16px}.catalog-search{flex:1 1 190px}.journal-button{font-size:13px}#catalog-balance{display:none}#categories{gap:4px}#categories button{padding:6px 9px;font-size:13px}#listing-grid{grid-template-columns:1fr;gap:9px}.listing-open{display:grid;grid-template-columns:95px minmax(0,1fr)}.listing-art{height:100%;aspect-ratio:auto;border-bottom:0;border-right:1px solid #c9c7ae}.listing-body{padding:9px 12px}.listing-title{font-size:23px;margin:1px 0 5px}.listing-desc{font-size:14px}.listing-footer{margin-top:8px;padding-top:7px}.listing-seller img{display:none}#result-count{margin-top:12px}}
 .catalog-filters{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:17px 0 10px}.catalog-filters #result-count{margin:0}.catalog-filters label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}.catalog-filters select{background:#fffcf1;border:1px solid #bcc2ad;border-radius:8px;padding:5px 8px;max-width:48vw}.gig-answers{display:grid;gap:8px;margin:14px 0}.gig-feedback{color:#785027}.listing-art{background:#e8e3cc}
 
 .listing-open { color:inherit; text-decoration:none }
@@ -50,7 +50,7 @@
 .back-listings,.stall-links button { color:var(--green); font-size:14px; font-weight:650; text-underline-offset:3px }
 .back-listings { display:inline-block; margin-bottom:13px }
 .stall-header { display:flex; align-items:center; gap:24px; padding:24px 30px; border:1px solid #adb89e; border-radius:17px;
-  background:linear-gradient(90deg,#f1eddb 0%,#f1eddb 48%,#f1eddbeb 62%,#f1eddb03 92%),url(assets/christmas-market.webp) right 35%/70% auto no-repeat,#f1eddb }
+  background:linear-gradient(90deg,#f1eddb 0%,#f1eddb 48%,#f1eddbeb 62%,#f1eddb03 92%),var(--village-map-art, url(assets/christmas-market.webp)) right 35%/70% auto no-repeat,#f1eddb }
 .stall-portrait { width:122px; height:140px; object-fit:cover; border:1px solid #adb89e; border-radius:65px 65px 15px 15px; background:#ece7d0 }
 .stall-intro { max-width:min(480px,52%); }
 .stall-intro>small,.offer-description>small { font-weight:650; color:#5f6149 }

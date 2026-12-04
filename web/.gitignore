@@ -46,3 +46,6 @@ next-env.d.ts
 
 # Isolated browser regression screenshots and summary.
 /test-results/
+
+# Content-hashed public village asset manifest, built before CSS loads.
+/public/willowbay/village-art.bundle.js

@@ -12,11 +12,19 @@ function browserResource(value) {
   return isFixtureUrl(value) || /^(?:about:blank$|data:|blob:http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/)/.test(value);
 }
 async function launch(options = {}) {
-  const browser = await installedChromium.launch({...options,headless:true});
+  const {fixtureCacheProxy, ...launchOptions} = options;
+  if (fixtureCacheProxy && !isFixtureUrl(fixtureCacheProxy)) throw new Error('Cache fixture proxy must be a local HTTP deny proxy.');
+  const browser = await installedChromium.launch({...launchOptions,headless:true,
+    ...(fixtureCacheProxy ? {proxy:{server:fixtureCacheProxy,bypass:'127.0.0.1,localhost,[::1]'}} : {})});
   const protectedContexts = new WeakSet(), blocked = [];
   async function protect(context) {
     if (protectedContexts.has(context)) return; protectedContexts.add(context);
-    await context.route('**/*', route => {
+    if (fixtureCacheProxy) context.on('request', request => {
+      // Cache-mode traffic has no interception (which disables HTTP cache).
+      // Every non-loopback request is forced through the test's local deny proxy.
+      if (!browserResource(request.url())) blocked.push(request.url());
+    });
+    else await context.route('**/*', route => {
       const url = route.request().url();
       if (browserResource(url)) return route.continue();
       blocked.push(url); return route.abort('blockedbyclient');

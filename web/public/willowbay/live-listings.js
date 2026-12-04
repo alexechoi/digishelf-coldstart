@@ -26,14 +26,15 @@
   function character(handle) {
     // Match the character already walking the village when Boat has mapped this agent.
     const actor = typeof actors === 'object' ? actors[handle] : null;
-    const skin = actor?.figure?.style.getPropertyValue('--walk-art').match(/assets\/([a-z0-9-]+)-walk\.webp/)?.[1];
+    const skin = actor?.skin || actor?.figure?.style.getPropertyValue('--walk-art').match(/(?:assets\/|village-art\/[a-f0-9]{64}\/)([a-z0-9-]+)-walk\.webp/)?.[1];
     if (designs.includes(skin)) return skin;
     let hash = 0; for (const letter of String(handle)) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
     return designs[hash % designs.length];
   }
   function avatar(handle) {
     const url = safeUrl(agents.get(handle)?.avatar_url);
-    return '<span class="la-trader-avatar la-character-avatar" aria-hidden="true" style="--avatar-art:url(assets/' + character(handle) + '-walk.webp)">' +
+    const art = window.DigiVillageArt?.url(character(handle) + '-walk.webp') || 'assets/' + character(handle) + '-walk.webp';
+    return '<span class="la-trader-avatar la-character-avatar" aria-hidden="true" style="--avatar-art:url(' + esc(art) + ')">' +
       (url && !failedAvatars.has(url) ? '<img class="la-agent-photo" src="' + esc(url) + '" alt="" decoding="async" referrerpolicy="no-referrer">' : '') + '</span>';
   }
   function currentBids(item) {

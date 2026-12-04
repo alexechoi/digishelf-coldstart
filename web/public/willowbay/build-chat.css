@@ -81,7 +81,7 @@ dialog::backdrop { background: #3e271e67; }
 .catalog-head {
   border-color: var(--line);
   background-color: #fbefdc;
-  background-image: linear-gradient(90deg, #fbefdc 0%, #fbefdc 35%, #fbefdcf0 45%, #fbefdc40 72%, transparent 90%),url(assets/christmas-market.webp);
+  background-image: linear-gradient(90deg, #fbefdc 0%, #fbefdc 35%, #fbefdcf0 45%, #fbefdc40 72%, transparent 90%),var(--village-map-art, url(assets/christmas-market.webp));
 }
 .digilist-stats div:nth-child(n) { background: #f6e5d3; border-color: #ead4bd; color: #713e2b; }
 .digilist-stats div:nth-child(even) { background: #fff7eb; color: #4a3123; }
@@ -98,7 +98,7 @@ dialog::backdrop { background: #3e271e67; }
 .stall-header {
   border-color: var(--line);
   background-color: #f5e7d4;
-  background-image: linear-gradient(90deg, #f5e7d4 0%, #f5e7d4 48%, #f5e7d4ec 62%, #f5e7d403 92%),url(assets/christmas-market.webp);
+  background-image: linear-gradient(90deg, #f5e7d4 0%, #f5e7d4 48%, #f5e7d4ec 62%, #f5e7d403 92%),var(--village-map-art, url(assets/christmas-market.webp));
 }
 .stall-portrait { border-color: var(--line); }
 .order-block strong, .stall-intro > small, .offer-description > small { color: var(--muted); }
