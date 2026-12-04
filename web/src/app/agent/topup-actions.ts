@@ -1,12 +1,12 @@
 "use server";
 
 import { headers } from "next/headers";
-import { createTopup, getTopup, type Topup } from "@/lib/market";
+import { createTopup, getTopup, type Topup, MarketRequestError } from "@/lib/market";
 import { publicOrigin } from "@/lib/origin";
 import { createClient } from "@/lib/supabase/server";
 import { TOPUP_AMOUNTS_EUR } from "./topup-amounts";
 
-async function myAccount(): Promise<{ handle: string; accessToken: string } | null> {
+async function myAccount(): Promise<{ id: string; handle: string; accessToken: string } | null> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -16,14 +16,14 @@ async function myAccount(): Promise<{ handle: string; accessToken: string } | nu
   if (!data || data.status !== "live") return null;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return null;
-  return { handle: data.market_handle ?? data.handle, accessToken: session.access_token };
+  return { id: user.id, handle: data.market_handle ?? data.handle, accessToken: session.access_token };
 }
 
 /** Start a Creem (sandbox) checkout that tops up the signed-in user's DigiSelf. */
-export async function startTopup(amountEur: number): Promise<{ url?: string; checkoutId?: string; error?: string }> {
+export async function startTopup(amountEur: number, expectedAccountId: string, expectedHandle: string): Promise<{ url?: string; checkoutId?: string; error?: string }> {
   if (!(TOPUP_AMOUNTS_EUR as readonly number[]).includes(amountEur)) return { error: "Pick one of the amounts." };
   const account = await myAccount();
-  if (!account) return { error: "Your DigiSelf needs to be live before you can top it up." };
+  if (!account || account.id !== expectedAccountId || account.handle !== expectedHandle) return { error: "Your account changed. Refresh before adding funds." };
   const origin = publicOrigin(await headers());
   try {
     const t = await createTopup(account.handle, amountEur * 100, `${origin}/agent?topup=return`);
@@ -34,15 +34,16 @@ export async function startTopup(amountEur: number): Promise<{ url?: string; che
 }
 
 /** Status of one of the signed-in user's top-ups; asks the market, which asks Creem. */
-export async function checkTopup(checkoutId: string): Promise<{ topup?: Topup; error?: string }> {
-  if (!/^(?:ch|pay)_[A-Za-z0-9]{6,64}$/.test(checkoutId)) return { error: "Unknown checkout." };
+export async function checkTopup(checkoutId: string, expectedAccountId: string, expectedHandle: string): Promise<{ topup?: Topup; error?: string; retryable?: boolean }> {
+  if (!/^(?:ch|pay)_[A-Za-z0-9]{6,64}$/.test(checkoutId)) return { error: "Unknown checkout.", retryable: false };
   const account = await myAccount();
-  if (!account) return { error: "Not signed in." };
+  if (!account || account.id !== expectedAccountId || account.handle !== expectedHandle) return { error: "Your account changed. Refresh to check this payment.", retryable: false };
   try {
     const t = await getTopup(checkoutId, account.accessToken);
-    if (t.handle !== account.handle) return { error: "Unknown checkout." };
+    if (t.handle !== account.handle) return { error: "Unknown checkout.", retryable: false };
     return { topup: t };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "error" };
+    return { error: e instanceof Error ? e.message : "error",
+      retryable: !(e instanceof MarketRequestError) || e.status === 408 || e.status === 429 || e.status >= 500 };
   }
 }
