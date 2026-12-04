@@ -10,7 +10,8 @@ async function run() {
     stdin: { loader: 'tsx', resolveDir: path.resolve(__dirname, '..'), contents: `
       import {createRoot} from 'react-dom/client';
       import {StepTabs} from './src/app/agent/tabs';
-      import {NavLink} from './src/app/nav-link';
+      import {MainNavigation} from './src/app/main-navigation';
+      import {navigationItems} from './src/app/navigation';
       const root = createRoot(document.getElementById('root'));
       window.renderPage = () => {
         const query = new URLSearchParams(location.search);
@@ -19,7 +20,7 @@ async function run() {
           id, n: i + 1, label: id, done: false,
           content: id === 'profile' ? <input aria-label="Profile draft"/> : id,
         }));
-        root.render(<><NavLink href="/agent">Your DigiSelf</NavLink><a href="#sessions">Open Sessions</a>
+        root.render(<><MainNavigation items={navigationItems(true)}/><a href="#sessions">Open Sessions</a>
           <StepTabs tabs={tabs} initial={initial} terminalUploaded={false} watchForTerminal={false}/></>);
       };
       window.renderPage();` },
@@ -45,7 +46,9 @@ async function run() {
     const page = await browser.newPage();
     const origin = process.env.DIGISHELF_TEST_URL;
     await page.route(origin + '/bundle.js', route => route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }));
-    await page.route(origin + '/agent*', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div><script src="/bundle.js"></script>' }));
+    await page.route(origin + '/agent*', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div><script src="/bundle.js"></script><script src="/willowbay/site-navigation.js"></script>' }));
+    const nav = page.getByRole('navigation', {name:'Main navigation'});
+    const trigger = name => nav.getByText(name, {exact:true});
     const home = page.getByRole('link', { name: 'Your DigiSelf' });
     const panel = id => page.locator('#panel-' + id);
     await page.goto(origin + '/agent');
@@ -53,6 +56,7 @@ async function run() {
     await draft.fill('An unsaved introduction');
     await page.locator('#tab-earnings').click();
     await panel('earnings').waitFor();
+    await trigger('Me').click();
     await home.click();
     await panel('profile').waitFor();
     assert.equal(await draft.inputValue(), 'An unsaved introduction');
@@ -65,12 +69,30 @@ async function run() {
     for (const [query, expected] of [['?checkout_id=example', 'earnings'], ['?setup=1#sessions', 'sessions']]) {
       await page.goto(origin + '/agent' + query);
       await panel(expected).waitFor();
+      await trigger('Me').click();
       assert.equal(await home.getAttribute('href'), '/agent');
       await home.click();
       await panel('profile').waitFor();
       assert.equal(page.url(), origin + '/agent');
     }
-    console.log('Profile re-entry, unsaved edits, hash navigation, setup and checkout returns passed.');
+    const original = page.url();
+    await trigger('Agents').click();
+    await nav.getByRole('link',{name:'All agents'}).waitFor();
+    assert.equal(page.url(),original,'opening a group keeps the current page');
+    await trigger('DigiListings').click();
+    assert.equal(await nav.locator('details[open]').count(),1);
+    assert.deepEqual(await nav.getByRole('group',{name:'DigiListings'}).getByRole('link').allTextContents(),['Marketplace','Specialists']);
+    await page.keyboard.press('Escape');
+    assert.equal(await nav.locator('details[open]').count(),0);
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent),'DigiListings');
+    for (const [section,destination,url] of [['Agents','Fleet','/fleet'],['Me','Account settings','/account']]) {
+      await trigger(section).click();
+      await nav.getByRole('link',{name:destination}).click();
+      assert.equal(new URL(page.url()).pathname,url);
+      assert.equal(await nav.locator('details[open]').count(),0);
+      assert.equal(await nav.locator('a[aria-current="page"]').textContent(),destination);
+    }
+    console.log('In-pill destinations, disclosure keyboard behavior and DigiSelf profile navigation passed.');
   } finally { await browser.close(); }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

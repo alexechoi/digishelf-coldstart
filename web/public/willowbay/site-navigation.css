@@ -1,11 +1,12 @@
 .site-navigation {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 2px;
   min-width: 0;
   box-sizing: border-box;
-  overflow-x: auto;
-  scrollbar-width: thin;
   padding: 4px;
   border: 1px solid var(--ds-glass-border);
   border-radius: 26px;
@@ -14,9 +15,8 @@
   backdrop-filter: var(--ds-glass-filter);
   box-shadow: var(--ds-glass-shadow);
 }
-.site-navigation a {
+.site-navigation > a, .site-navigation summary {
   display: block;
-  flex: none;
   padding: 0 16px;
   border-radius: 22px;
   color: #322219;
@@ -24,53 +24,93 @@
   white-space: nowrap;
   text-decoration: none;
 }
-.site-navigation a:hover { background: #eed9c5; }
-.site-navigation a[aria-current="page"] { color: #fffaf1; background: #a14327; }
-.site-navigation a:focus-visible { outline: 2px solid #ad6d23; outline-offset: -2px; }
-.site-navigation a[href="/account"] {
-  position: sticky;
-  right: 0;
-  z-index: 1;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  margin-inline-start: 3px;
-  border-radius: 50%;
-  background: #ecd2ba;
-  color: #713d27;
-  box-shadow: 0 0 0 3px #fffaf3;
+.site-navigation summary { list-style: none; cursor: pointer; }
+.site-navigation summary::-webkit-details-marker { display: none; }
+.site-navigation summary::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 1px 3px 8px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
 }
-.site-navigation a[href="/account"]:hover { background: #e6c2a4; }
-.site-navigation a[href="/account"][aria-current="page"] { color: #fffaf1; background: #a14327; }
-.site-navigation a[href="/account"]::before,
-.site-navigation a[href="/account"]::after {
+.site-navigation details[open] summary::after { transform: rotate(225deg); margin-bottom: 0; }
+.site-navigation :is(a, summary):hover, .site-navigation details[open] summary { background: var(--ds-tint); }
+.site-navigation > a[aria-current="page"],
+.site-navigation details:has(a[aria-current="page"]) summary { color: #fffaf1; background: var(--ds-accent); }
+.site-navigation :is(a, summary):focus-visible { outline: 2px solid #ad6d23; outline-offset: -2px; }
+
+/* The expanded destinations sit in a second row within the same glass capsule. */
+.site-navigation:has(details[open]) { padding-bottom: 49px; }
+.site-subtabs {
+  position: absolute;
+  inset: auto 10px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ds-line);
+  overflow-x: auto;
+}
+.site-subtabs a {
+  flex: none;
+  padding: 0 13px;
+  border-radius: 18px;
+  color: var(--ds-muted);
+  font: 600 14px/35px var(--font-geist-sans, "Segoe UI"), Arial, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.site-subtabs a[aria-current="page"] { color: var(--ds-accent-strong); background: var(--ds-tint); }
+
+.site-subtabs a[href="/account"] {
+  position: relative;
+  padding-inline-start: 29px;
+}
+.site-subtabs a[href="/account"]::before,
+.site-subtabs a[href="/account"]::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: 15px;
   transform: translateX(-50%);
   background: currentColor;
   pointer-events: none;
 }
-.site-navigation a[href="/account"]::before {
-  top: 8px;
-  width: 8px;
-  height: 8px;
+.site-subtabs a[href="/account"]::before {
+  top: calc(50% - 7px);
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
 }
-.site-navigation a[href="/account"]::after {
-  top: 18px;
-  width: 17px;
-  height: 10px;
-  border-radius: 9px 9px 4px 4px;
+.site-subtabs a[href="/account"]::after {
+  top: calc(50% + 1px);
+  width: 12px;
+  height: 7px;
+  border-radius: 7px 7px 3px 3px;
 }
-.site-navigation-account-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+
 @media (max-width: 760px) {
-  .site-navigation a { padding-inline: 11px; font-size: 13px; }
+  .site-navigation > a, .site-navigation summary { padding-inline: 11px; font-size: 13px; }
+}
+@media (max-width: 560px) {
+  .site-navigation { gap: 0 2px; padding: 3px; border-radius: 20px; }
+  .site-navigation > a, .site-navigation summary { padding-inline: 8px; line-height: 31px; }
+  .site-subtabs { inset-inline: 5px; gap: 2px; }
+  .site-subtabs a {
+    flex: 0 1 auto;
+    display: grid;
+    place-items: center;
+    min-height: 35px;
+    padding: 2px 8px;
+    font-size: 13px;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+  }
+  #view-switch:has(a[href="/agents"]) ~ :is(#listings-view, #purchased-view) {
+    padding-top: max(152px, calc(env(safe-area-inset-top) + 140px));
+  }
 }

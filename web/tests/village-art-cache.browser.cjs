@@ -51,6 +51,7 @@ const server=http.createServer(serve),assetServer=http.createServer(serve);
   await page.evaluate(async()=>{for(const actor of Object.values(actors)){const image=new Image();image.src=getComputedStyle(actor.figure).backgroundImage.match(/url\(["']?(.*?)["']?\)/)[1];await image.decode();}});
   assert.equal(reads.size,20);assert.equal([...reads.values()].reduce((a,b)=>a+b,0),20,'one immutable HTTP read per asset');
   assert.equal(localReads.size,0,'no duplicate local map/player/character download');
+  await page.locator('#view-switch summary').filter({hasText:'DigiListings'}).click();
   await page.locator('#listings-link').click();
   await page.locator('#listings-view:not([hidden])').waitFor();
   assert.equal(localReads.size,0,'DigiListings headers reuse the immutable map, including mobile CSS');

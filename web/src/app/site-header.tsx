@@ -3,7 +3,8 @@ import { navigationItems } from "./navigation";
 import "../../public/willowbay/site-navigation.css";
 import localFont from "next/font/local";
 import { getUser } from "@/lib/supabase/server";
-import { NavLink } from "./nav-link";
+import Script from "next/script";
+import { MainNavigation } from "./main-navigation";
 import s from "./site-header.module.css";
 
 // Willowbay's display face (Shrikhand, OFL; licence in public/willowbay/assets).
@@ -24,19 +25,12 @@ export function SiteHeader() {
       <Suspense fallback={<span className={s.pending} role="status" aria-label="Checking sign-in" />}>
         <AuthLink />
       </Suspense>
+      <Script src="/willowbay/site-navigation.js?v=grouped-navigation" />
     </header>
   );
 }
 
 async function AuthLink() {
   const user = await getUser();
-  return (
-    <nav className="site-navigation" aria-label="Main navigation">
-      {navigationItems(Boolean(user)).map(({ href, label }) => href.includes("#") ? (
-        <a key={href} href={href}>{label}</a>
-      ) : (
-        <NavLink key={href} href={href}>{label}</NavLink>
-      ))}
-    </nav>
-  );
+  return <MainNavigation items={navigationItems(Boolean(user))} />;
 }

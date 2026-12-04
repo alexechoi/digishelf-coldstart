@@ -14,8 +14,8 @@
   <link rel="stylesheet" href="build-chat.css?v=expand-browser-viewer">
   <link rel="stylesheet" href="live-listings.css?v=budget-listings">
   <link rel="stylesheet" href="purchases.css">
-  <link rel="stylesheet" href="site-navigation.css?v=account-avatar">
-  <script src="site-navigation.js?v=account-avatar" defer></script>
+  <link rel="stylesheet" href="site-navigation.css?v=grouped-navigation">
+  <script src="site-navigation.js?v=grouped-navigation" defer></script>
   <link rel="icon" href="assets/digilist-icon.png" type="image/png">
 </head>
 <body>
@@ -31,7 +31,13 @@
   </main>
   <nav id="view-switch" class="site-navigation" aria-label="Main navigation">
     <a href="#village" id="village-link" aria-current="page">Village</a>
-    <a href="#listings" id="listings-link">DigiListings</a>
+    <details name="site-sections">
+      <summary>DigiListings</summary>
+      <div class="site-subtabs" role="group" aria-label="DigiListings">
+        <a href="#listings" id="listings-link">Marketplace</a>
+        <a href="/specialists">Specialists</a>
+      </div>
+    </details>
     <a href="#purchased" id="purchased-link">Purchased</a>
     <a href="/login">Sign in</a>
   </nav>

@@ -42,6 +42,7 @@ const server=http.createServer(serve),assetServer=http.createServer(serve);
    await page.waitForFunction(()=>document.querySelectorAll('.person').length===2);
    assert.equal(await page.locator('[data-person="unmapped-bidder"]').count(),0,'bidder has no mapped Boat actor');
    assert.equal(remoteReads,0,'distinct bidder skin was not preloaded by another actor');
+   await page.locator('#view-switch summary').filter({hasText:'DigiListings'}).click();
    await page.locator('#listings-link').click();await page.locator('[data-open="lst_unmapped01"]').click();
    const avatar=page.locator('[data-bidders] [data-agent="unmapped-bidder"] .la-trader-avatar');await avatar.waitFor();
    await page.waitForFunction(name=>document.querySelector('[data-bidders] [data-agent="unmapped-bidder"] .la-trader-avatar')?.style.getPropertyValue('--avatar-art').includes('assets/'+name),target,{timeout:13000});

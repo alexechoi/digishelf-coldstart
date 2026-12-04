@@ -22,6 +22,7 @@
 
 .brand {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 11px;
   font-family: var(--digilist-display), "Iowan Old Style", Georgia, serif;
@@ -63,4 +64,8 @@
 @media (max-width: 760px) {
   .header { gap: 8px; padding-inline: 10px; }
   .brand { font-size: 0; gap: 0; }
+}
+
+@media (max-width: 560px) {
+  .header:has(a[href="/agents"]) { min-height: 72px; padding-block: 1px; }
 }
