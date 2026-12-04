@@ -234,7 +234,7 @@
     }).join('');
     const links = checkLinks(sources);
     return '<section><h3>' + name + '</h3>' + (rows ? '<ol>' + rows + '</ol>'
-      : '<p>' + (sources.length ? 'No checkable claims identified.' : 'No matching sources found.') + '</p>') +
+      : '<p>' + (sources.length ? 'No claims established by these sources.' : 'No matching sources found.') + '</p>') +
       (links ? '<details><summary>Search results</summary><ul>' + links + '</ul></details>' : '') + '</section>';
   }
   function paintCheck(item) {
