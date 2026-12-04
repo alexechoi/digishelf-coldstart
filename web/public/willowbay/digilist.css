@@ -9,6 +9,8 @@
 :root { --digilist-display: Shrikhand, "Iowan Old Style", Georgia, serif; }
 
 .digilist-brand {
+  width: 72px;
+  height: 72px;
   position: fixed;
   top: max(14px, env(safe-area-inset-top));
   left: max(14px, env(safe-area-inset-left));
@@ -18,7 +20,7 @@
   overflow: hidden;
   box-shadow: 0 2px 6px #263b3233;
 }
-.digilist-brand img { display: block; width: 58px; height: 58px; }
+.digilist-brand img { display: block; width: 100%; height: 100%; }
 #market-menu { top: calc(max(14px, env(safe-area-inset-top)) + 69px); }
 #market-tools { top: calc(max(14px, env(safe-area-inset-top)) + 123px); max-height: calc(100dvh - 148px); }
 .willowbay-music {
@@ -162,7 +164,6 @@
 }
 @media (max-width: 510px) {
   .digilist-brand { left: max(9px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); }
-  .digilist-brand img { width: 44px; height: 44px; }
   #market-menu { left: auto; right: max(10px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); }
   .willowbay-music { right: max(10px, env(safe-area-inset-right)); top: calc(max(14px, env(safe-area-inset-top)) + 50px); }
   #market-tools { left: auto; right: max(10px, env(safe-area-inset-right)); top: 67px; max-height: calc(100dvh - 85px); }
