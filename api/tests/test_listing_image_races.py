@@ -1,5 +1,6 @@
 """Deterministic interleavings reproduce stale workers without provider calls."""
 from types import SimpleNamespace
+import pytest
 from api import listing_images as images
 from .test_listing_images import Fal, valid_image
 from .test_listing_image_rollout import make, due, state
@@ -115,3 +116,37 @@ def test_unknown_provider_identity_is_terminal_instead_of_generating_forever(cli
     assert row['state']=='uncertain' and row['request_id'] is None
     assert state(fresh_db,ident)['image_status']=='failed'
     assert len(fal.submissions)==1
+
+
+@pytest.mark.parametrize('setting',['STYLE_VERSION','MODEL'])
+def test_style_or_model_setup_preserves_published_art_paid_jobs_and_ambiguous_intent(client,fresh_db,tmp_path,monkeypatch,setting):
+    ready,url,_=make(client,fresh_db,tmp_path,'style-ready')
+    active_id,_,_=make(client,fresh_db,tmp_path,'style-active',False)
+    unknown,unknown_url,_=make(client,fresh_db,tmp_path,'style-unknown')
+    legacy,legacy_url,_=make(client,fresh_db,tmp_path,'style-legacy')
+    with fresh_db.tx() as c:
+        c.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,request_id,model,prompt_version,attempts) VALUES(?,?,'generating','paid-original','original-model',?,1)",
+                  (active_id,images.revision(state(fresh_db,active_id)),images.PROMPT_VERSION))
+        c.execute("UPDATE listings SET image_status='generating' WHERE id=?",(active_id,))
+        c.execute("UPDATE listing_image_jobs SET state='uncertain',attempts=1 WHERE listing_id=?",(unknown,))
+        c.execute('DELETE FROM listing_image_jobs WHERE listing_id=?',(legacy,))
+    before={r['listing_id']:dict(r) for r in fresh_db.all('SELECT * FROM listing_image_jobs')}
+    requests=fresh_db.one('SELECT COUNT(*) FROM listing_image_requests')[0]
+    monkeypatch.setattr(images,setting,'future-private-test-value')
+    images.setup(fresh_db)
+    for ident,prior in before.items():
+        after=dict(fresh_db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?',(ident,)))
+        assert after=={**prior,'prompt_version':None}
+    for ident,old in [(ready,url),(unknown,unknown_url),(legacy,legacy_url)]:
+        assert state(fresh_db,ident)['image_url']==old and state(fresh_db,ident)['image_status']=='ready'
+    legacy_job=fresh_db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?',(legacy,))
+    assert legacy_job['state']=='pending' and legacy_job['request_id'] is None
+    assert fresh_db.one('SELECT COUNT(*) FROM listing_image_requests')[0]==requests
+    snapshot=[dict(r) for r in fresh_db.all('SELECT * FROM listing_image_jobs ORDER BY listing_id')]
+    images.setup(fresh_db)
+    assert [dict(r) for r in fresh_db.all('SELECT * FROM listing_image_jobs ORDER BY listing_id')]==snapshot
+    fal=Fal();images.tick(fresh_db,fal)
+    assert fal.lookups==['paid-original'],'reconcile original paid work before new generation'
+    original=fresh_db.one('SELECT request_id,model FROM listing_image_jobs WHERE listing_id=?',(active_id,))
+    assert tuple(original)==('paid-original','original-model')
+    assert fresh_db.one('SELECT state FROM listing_image_jobs WHERE listing_id=?',(unknown,))[0]=='uncertain'

@@ -158,9 +158,12 @@ def setup(db: Database) -> None:
         previous = c.execute("SELECT value FROM listing_image_settings WHERE name='style'").fetchone()
         version = STYLE_VERSION + ':' + MODEL
         if previous is None or previous[0] != version:
-            # A deliberate style/model release gets new artwork, not cached generic scenes.
-            c.execute("UPDATE listings SET image_status='pending', image_url=NULL, image_error=NULL WHERE active=1")
-            c.execute('DELETE FROM listing_image_jobs')
+            # Style/model changes use the same bounded rollout as prompt changes.
+            # Keep paid request identities/models and published files intact.
+            c.execute('UPDATE listing_image_jobs SET prompt_version=NULL')
+            c.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,model,is_refresh) "
+                      "SELECT l.id,'legacy-artwork','pending',?,1 FROM listings l "
+                      "LEFT JOIN listing_image_jobs j ON j.listing_id=l.id WHERE l.image_url IS NOT NULL AND j.listing_id IS NULL", (MODEL,))
             c.execute("INSERT INTO listing_image_settings(name,value) VALUES('style',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", (version,))
 
 def thumbnail(data: bytes) -> bytes:
