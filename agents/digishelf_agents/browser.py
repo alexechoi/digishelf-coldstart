@@ -24,7 +24,8 @@ SAVE_LABELS = {
 }
 SENSITIVE = re.compile(r"password|passcode|one.time|verification code|security code|credit card|card number", re.I)
 COMMIT_ACTION = re.compile(r"submit|withdraw|delete|remove|log.?out|sign.?out|accept|decline|mark.as.complete", re.I)
-CONTROL = "a[href], input, textarea, select, button"
+DRAFT_EDITOR = 'main [contenteditable="true"][role="textbox"][aria-label]'
+CONTROL = f"a[href], input, textarea, select, button, {DRAFT_EDITOR}"
 INSPECT = r"""elements => {
     const identifier = 'data-digishelf-control';
     document.querySelectorAll('[' + identifier + ']').forEach(node => node.removeAttribute(identifier));
@@ -32,7 +33,7 @@ INSPECT = r"""elements => {
     const controls = [];
     for (const node of elements) {
         if (!node.getClientRects().length || getComputedStyle(node).visibility !== 'visible') continue;
-        const tag = node.tagName.toLowerCase(), type = node.type || tag;
+        const tag = node.tagName.toLowerCase(), type = node.isContentEditable ? 'contenteditable' : node.type || tag;
         if (tag === 'input' && !['text', 'email', 'tel', 'number', 'url', 'date', 'radio', 'checkbox'].includes(type)) continue;
         const label = text(node.getAttribute('aria-label') ||
             Array.from(node.labels || []).map(label => label.innerText).join(' ') ||
@@ -111,7 +112,13 @@ def control(page, identifier: str):
 
 def apply_field(page, field: FieldValue) -> None:
     element = control(page, field.id)
-    tag, kind, name = element.evaluate("(e) => [e.tagName, e.type, [e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), ...Array.from(e.labels || [], l => l.innerText)].join(' ')]", timeout=TIMEOUT)
+    tag, kind, name, draft_editor = element.evaluate(
+        """(e, editor) => [e.tagName, e.type,
+            [e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), ...Array.from(e.labels || [], l => l.innerText)].join(' '),
+            e.matches(editor) && e.isContentEditable]""",
+        DRAFT_EDITOR,
+        timeout=TIMEOUT,
+    )
     if SENSITIVE.search(name):
         raise FormError("The owner needs to complete this sensitive field in the desktop.")
     element.scroll_into_view_if_needed(timeout=TIMEOUT)
@@ -121,7 +128,7 @@ def apply_field(page, field: FieldValue) -> None:
         if field.value not in ("true", "false") or (kind == "radio" and field.value == "false"):
             raise FormError("Use true or false for checkboxes and true for the intended radio option.")
         element.set_checked(field.value == "true", timeout=TIMEOUT)
-    elif tag == "TEXTAREA" or (tag == "INPUT" and kind in ("text", "email", "tel", "number", "url", "date")):
+    elif tag == "TEXTAREA" or draft_editor or (tag == "INPUT" and kind in ("text", "email", "tel", "number", "url", "date")):
         element.fill(field.value, timeout=TIMEOUT)
     else:
         raise FormError("That control is a link or action. Inspect the page for a draft field.")
