@@ -14,6 +14,7 @@ export type MarketAgentStats = {
   balance_cents?: number;
   wallet_mode?: "test" | "live";
   topups_available?: boolean;
+  topup_amounts_cents?: number[];
 };
 
 export type AccountWallet = {
@@ -79,7 +80,7 @@ export async function agentStats(handle: string, ownerAccessToken?: string): Pro
     const [all, account] = await Promise.all([
       call<MarketAgentStats[]>("/agents"),
       ownerAccessToken
-        ? call<{ handle: string; balance_cents: number; topups_available?: boolean }>(`/account/balance?handle=${encodeURIComponent(handle)}`, {
+        ? call<Pick<MarketAgentStats, "handle" | "balance_cents" | "topups_available" | "topup_amounts_cents">>(`/account/balance?handle=${encodeURIComponent(handle)}`, {
             headers: { Authorization: `Bearer ${ownerAccessToken}` },
           }).catch(() => null)
         : null,
@@ -87,7 +88,8 @@ export async function agentStats(handle: string, ownerAccessToken?: string): Pro
     const stats = all.find((a) => a.handle === handle);
     if (!stats) return null;
     return account?.handle === handle && Number.isSafeInteger(account.balance_cents)
-      ? { ...stats, balance_cents: account.balance_cents, topups_available: account.topups_available }
+      ? { ...stats, balance_cents: account.balance_cents, topups_available: account.topups_available,
+        topup_amounts_cents: account.topup_amounts_cents }
       : stats;
   } catch {
     return null;

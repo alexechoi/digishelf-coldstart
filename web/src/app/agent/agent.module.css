@@ -164,6 +164,23 @@
   gap: 8px;
 }
 
+.customTopup {
+  display: grid;
+  gap: 6px;
+}
+
+.customTopupControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.customTopupControls input {
+  flex: 1;
+  width: 0;
+  min-width: 90px;
+}
+
 .checkoutProgress {
   width: min(24rem, calc(100% - 2rem));
   margin: auto;

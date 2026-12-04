@@ -2,7 +2,7 @@
 
 import { createAccountTopup, createWalletTopup, getAccountWallet, getTopup, type Topup, MarketRequestError } from "@/lib/market";
 import { createClient } from "@/lib/supabase/server";
-import { TOPUP_AMOUNTS_EUR, walletTopupAmounts } from "./topup-amounts";
+import { TOPUP_AMOUNTS_EUR, isCustomTopup, walletTopupAmounts } from "./topup-amounts";
 
 async function myAccount(wallet: boolean): Promise<{ id: string; handle: string; accessToken: string; amounts: readonly number[] } | null> {
   const supabase = await createClient();
@@ -29,7 +29,7 @@ export async function startTopup(amountEur: number, expectedAccountId: string, e
   try {
     const account = await myAccount(wallet);
     if (!account || account.id !== expectedAccountId || account.handle !== expectedHandle) return { error: "Your account changed. Refresh before adding funds." };
-    if (!account.amounts.includes(amountEur)) return { error: "Pick one of the amounts." };
+    if (!account.amounts.includes(amountEur) && !isCustomTopup(amountEur)) return { error: "Pick one of the amounts." };
     const t = wallet ? await createWalletTopup(amountEur * 100, requestId, account.accessToken)
       : await createAccountTopup(account.handle, amountEur * 100, requestId, account.accessToken);
     return { url: t.checkout_url, checkoutId: t.checkout_id };

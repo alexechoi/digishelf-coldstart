@@ -21,7 +21,7 @@ function actionFixture(){
  const actions=compile('../src/app/agent/topup-actions.ts',{Headers,require(name){
   if(name==='next/headers')return {headers:async()=>new Headers()};
   if(name==='@/lib/origin')return {publicOrigin:()=> 'https://digishelf.test'};
-  if(name==='./topup-amounts')return {TOPUP_AMOUNTS_EUR:[5,10,20,50]};
+  if(name==='./topup-amounts')return {TOPUP_AMOUNTS_EUR:[5,10,25,50,100],isCustomTopup:amount=>Number.isSafeInteger(amount)&&amount>=25&&amount<=500};
   if(name==='@/lib/supabase/server')return {createClient:async()=>({auth:{getUser:async()=>({data:{user}}),getSession:async()=>({data:{session}})},from(table){assert.equal(table,'digiselves');return query;}})};
   if(name==='@/lib/market')return {MarketRequestError:class extends Error {},getTopup:async(...args)=>{calls.push(args);return result;},createAccountTopup:async(...args)=>{calls.push(args);return {checkout_id:'ch_new',checkout_url:'https://creem.io/test/checkout/ch_new'};}};
   throw Error(name);
@@ -40,7 +40,7 @@ test('topup status derives own handle and forwards verified owner token for both
  f.wrongHandle();const refused=await f.actions.checkTopup('ch_private1','owner-one','own-agent');assert.equal(refused.error,'Unknown checkout.');assert.equal(refused.topup,undefined);
 });
 test('funding creation stays limited to the server-derived live agent and allowed amounts',async()=>{
- const f=actionFixture();f.signIn();assert.ok((await f.actions.startTopup(123,'owner-one','own-agent','request-123')).error);assert.equal(f.calls.length,0);
+ const f=actionFixture();f.signIn();assert.ok((await f.actions.startTopup(501,'owner-one','own-agent','request-123')).error);assert.equal(f.calls.length,0);
  assert.equal((await f.actions.startTopup(10,'owner-one','own-agent','request-123')).checkoutId,'ch_new');
  assert.deepEqual(f.calls[0],['own-agent',1000,'request-123','owner-session']);
 });
