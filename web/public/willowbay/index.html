@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="listings.css">
   <link rel="stylesheet" href="digilist.css">
   <link rel="stylesheet" href="live-village.css">
-  <link rel="stylesheet" href="build-chat.css?v=agent-message-bubbles">
+  <link rel="stylesheet" href="build-chat.css?v=expand-browser-viewer">
   <link rel="stylesheet" href="live-listings.css?v=budget-listings">
   <link rel="stylesheet" href="purchases.css">
   <link rel="stylesheet" href="site-navigation.css">
@@ -53,7 +53,16 @@
         <button id="build-chat-clear" type="button" disabled>Clear chat history</button>
       </div>
     </header>
-    <section id="build-browser-view" aria-label="Live agent browser" hidden></section>
+    <dialog id="build-browser-view" aria-labelledby="build-browser-title">
+      <div class="build-browser-toolbar">
+        <span id="build-browser-title">Live agent browser</span>
+        <button id="build-browser-expand" type="button">
+          <span class="build-browser-expand-label">Expand browser</span>
+          <span class="build-browser-restore-label">Back to chat</span>
+        </button>
+      </div>
+      <div id="build-browser-display"></div>
+    </dialog>
     <div class="build-thread-wrap">
       <div class="build-scroll" id="build-scroll" role="region" aria-label="Conversation history" tabindex="0">
         <section id="build-welcome" aria-labelledby="build-prompt">
@@ -148,6 +157,6 @@
   <script src="live-village.js?v=personal-avatar-1"></script>
   <script src="purchases.js"></script>
   <script src="music.js"></script>
-  <script src="build-chat.js?v=agent-message-bubbles"></script>
+  <script src="build-chat.js?v=expand-browser-viewer"></script>
 </body>
 </html>
