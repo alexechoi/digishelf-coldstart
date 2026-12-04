@@ -75,3 +75,5 @@
 .la-bidders-pending { display:flex;gap:20px;margin:0 0 20px; }
 .la-bidders-pending .la-skeleton { width:46px;height:46px;border-radius:50%; }
 @media(max-width:600px) { .la-bidder-row { gap:9px;margin-bottom:12px; }.la-bidder { flex-basis:62px; }.la-bidder .la-trader-avatar { width:43px;height:43px; } }
+.la-budget-filter{margin-bottom:14px}
+.la-budget-filter[aria-pressed="true"]{background:#36593e;color:#fffdf1;border-color:#36593e}

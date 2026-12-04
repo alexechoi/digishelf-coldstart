@@ -87,3 +87,11 @@ the grant task. Grant automation is scoped to the Innovation Funding Service.
 Sign in and open the intended application in the viewer. The agent can inspect
 the live form, enter answers and use supported draft-save controls. The owner
 reviews declarations and submits the application.
+
+## Publish the live starter catalog
+
+On the app Boat, run from the deployed release after loading `deploy/runtime.env`. The catalog is opt-in. The command creates the platform sellers and their listings once. Existing orders and auction rounds are preserved on reruns.
+
+```bash
+docker compose --file deploy/compose.yml exec -T api /app/.venv/bin/python -m api.starter_catalog
+```

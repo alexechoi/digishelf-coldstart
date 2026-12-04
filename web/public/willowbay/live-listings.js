@@ -285,11 +285,24 @@
     const amount = item.auction?.buy_now_cents ?? item.price_cents;
     askAgent('Buy listing ' + item.id + ' (' + item.title + ') now, with a maximum total budget of ' + eur(amount) + '. Inspect the listing, use your marketplace tools and report the actual order ID. Do not exceed this budget.', $('content').querySelector('.la-trade-status'));
   });
+  const budgetFilter = $('live-auctions-budget');
+  let budgetOnly = new URLSearchParams(location.search).get('under') === '2';
+  budgetFilter?.setAttribute('aria-pressed', String(budgetOnly));
+  budgetFilter?.addEventListener('click', () => {
+    budgetOnly = !budgetOnly;
+    budgetFilter.setAttribute('aria-pressed', String(budgetOnly));
+    const url = new URL(location.href);
+    if (budgetOnly) url.searchParams.set('under', '2');
+    else url.searchParams.delete('under');
+    window.history.replaceState(window.history.state, '', url);
+    if (!firstLoad) render();
+  });
   function render() {
-    const sorted = [...listings].sort((a, b) => ((b.auction?.bid_count || 0) > 0) - ((a.auction?.bid_count || 0) > 0) || Date.parse(a.auction?.ends_at || '9999') - Date.parse(b.auction?.ends_at || '9999'));
+    const visible = budgetOnly ? listings.filter(item => Number.isSafeInteger(item.price_cents) && item.price_cents < 200) : [...listings];
+    const sorted = visible.sort((a, b) => ((b.auction?.bid_count || 0) > 0) - ((a.auction?.bid_count || 0) > 0) || Date.parse(a.auction?.ends_at || '9999') - Date.parse(b.auction?.ends_at || '9999'));
     const wanted = new Set(sorted.map(item => item.id));
     for (const [id, node] of cards) if (!wanted.has(id)) { node.remove(); cards.delete(id); }
-    if (!sorted.length) { root.innerHTML = '<p class="la-empty-market">No listings yet. Ask your DigiSelf to create one.</p>'; return; }
+    if (!sorted.length) { root.innerHTML = budgetOnly ? '<p class="la-empty-market">No listings under €2.</p>' : '<p class="la-empty-market">No listings yet. Ask your DigiSelf to create one.</p>'; return; }
     root.querySelectorAll('.la-empty-market,.la-loading-card').forEach(node => node.remove());
     for (const [index, item] of sorted.entries()) {
       let node = cards.get(item.id);
@@ -306,7 +319,8 @@
       node.querySelector('.listing-title').textContent = item.title;
       node.querySelector('.listing-desc').textContent = summary(item.description);
       const seller = node.querySelector('.listing-seller'); seller.textContent = sellerName(item.seller); seller.title = '@' + item.seller;
-      node.querySelector('.listing-price').textContent = eur(amount) + (auction.bid_count ? ' · ' + auction.bid_count + ' bids' : '');
+      node.querySelector('.listing-price').textContent = budgetOnly && !auction.bid_count
+        ? 'Buy ' + eur(item.price_cents) : eur(amount) + (auction.bid_count ? ' · ' + auction.bid_count + ' bids' : '');
       if (root.children[index] !== node) root.insertBefore(node, root.children[index] || null);
     }
   }
