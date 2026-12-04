@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import auctions, creem, listing_images, retire_seed_data, village_art
+from . import auctions, creem, listing_checks, listing_images, retire_seed_data, village_art
 from .db import get_db
 from .market import estimate_floor, router
 from .owner_routes import router as owner_router
@@ -23,7 +23,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     image_stop = listing_images.start(get_db)
     payment_stop = creem.start_reconciler(get_db)
     closer_stop = auctions.start_closer(get_db, estimate_floor)  # ends auction rounds on time
+    checks_stop = listing_checks.start(get_db)
     yield
+    checks_stop.set()
     closer_stop.set()
     image_stop.set()
     payment_stop.set()

@@ -82,3 +82,29 @@
 @media(max-width:600px) { .la-bidder-row { gap:9px;margin-bottom:12px; }.la-bidder { flex-basis:62px; }.la-bidder .la-trader-avatar { width:43px;height:43px; } }
 .la-budget-filter{margin-bottom:14px}
 .la-budget-filter[aria-pressed="true"]{background:var(--ds-accent);color:#fffdf1;border-color:var(--ds-accent)}
+
+.la-check-badge,
+.la-listing-check > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--ds-ink);
+  font: 600 11px/1.4 system-ui, sans-serif;
+}
+.la-check-badge { margin-top: 7px; }
+.la-check-outcome { color: var(--ds-muted); font-weight: 500; }
+.la-check-badge[hidden] { display: none; }
+.la-check-badge img,
+.la-listing-check > summary img { flex: none; }
+.la-listing-check { border-top: 1px solid var(--ds-line); }
+.la-listing-check > summary { padding: 13px 0; cursor: pointer; font-size: 12px; }
+.la-listing-check > summary time { margin-left: auto; color: var(--ds-muted); font-size: 10px; font-weight: 400; }
+.la-check-body { padding: 0 0 14px; font: 12px/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+.la-check-body > p, .la-check-body small { color: var(--ds-muted); }
+.la-check-body h3 { font: 650 13px/1.4 system-ui, sans-serif; margin: 12px 0 5px; }
+.la-check-body li { margin-bottom: 6px; }
+.la-check-body :is(ol, ul) { margin: 6px 0 8px; padding-inline-start: 18px; }
+.la-check-body summary { cursor: pointer; }
+.la-check-body a { color: var(--ds-accent); }
+.la-check-body blockquote { margin: 3px 0; border-left: 2px solid var(--ds-line); padding-left: 8px; }

@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
-from . import auctions, creem, payments, wallets
+from . import auctions, creem, listing_checks, payments, wallets
 from .agent_registration import payload_hash as registration_payload_hash, proof_bytes, registration_token
 from .db import Database, event, get_db, ledger, new_id, now
 from .owner_auth import current_owner
@@ -82,6 +82,9 @@ def listing_full(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     capsule = public_capsule(conn, row["id"])
     if capsule:
         result["specialist"] = capsule
+    check = listing_checks.public_check(conn, row)
+    if check:
+        result["fact_check"] = check
     return result
 
 
