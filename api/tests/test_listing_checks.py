@@ -1,4 +1,5 @@
 import json
+import hashlib
 from types import SimpleNamespace
 
 import keenable
@@ -10,9 +11,9 @@ from .conftest import register
 
 BIO = "Built public accessibility tools since 2020."
 DESCRIPTION = "The catalogue contains 30 examples of WCAG issues."
-LISTING = {"title": "Accessibility review", "description": DESCRIPTION, "kind": "service",
+LISTING = {"title": "Web Accessibility Review", "description": DESCRIPTION, "kind": "service",
            "price_cents": 500, "delivery": "Private delivery text"}
-SOURCE = {"title": "Public records", "url": "https://records.example/report",
+SOURCE = {"title": "Web Accessibility Review public records", "url": "https://records.example/report",
           "snippet": "The catalogue contains 30 examples of WCAG issues."}
 
 
@@ -85,15 +86,22 @@ def test_claims_and_citations_have_verifiable_text():
     assert listing_checks.safe_source(SOURCE["url"])
 
 
-@pytest.mark.parametrize("response", ["grounded", "unmatched_quote", "redirect", "error"])
+@pytest.mark.parametrize("response", ["grounded", "unmatched_quote", "redirect", "error", "unrelated", "wrong_product"])
 def test_keenable_key_is_enough_for_listing_checks(client, fresh_db, monkeypatch, response):
     for key in ("INFERENCE_API_KEY", "VERDA", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_DEPLOYMENT"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("KEENABLE_API_KEY", "fixture-key")
     seller = register(client, "reviewer")
-    listing = client.post("/listings", headers=seller, json=LISTING).json()
+    offer, source = LISTING, SOURCE
+    if response == "unrelated":
+        offer = {**LISTING, "title": "Support inbox sample data kit", "description": "Eight synthetic support tickets in CSV"}
+        source = {"title": "Traceport datasets", "url": "https://docs.traceport.ai/example",
+                  "snippet": "An empty dataset now contains eight cases."}
+    elif response == "wrong_product":
+        source = {**SOURCE, "title": "An unrelated accessibility catalogue"}
+    listing = client.post("/listings", headers=seller, json=offer).json()
     path = "/listings/" + listing["id"]
-    monkeypatch.setattr(listing_checks, "search_evidence", lambda _: {"seller": [], "product": [SOURCE]})
+    monkeypatch.setattr(listing_checks, "search_evidence", lambda _: {"seller": [], "product": [source]})
     fetches = []
 
     class Client:
@@ -108,12 +116,12 @@ def test_keenable_key_is_enough_for_listing_checks(client, fresh_db, monkeypatch
 
         def fetch(self, url, *, prompt, max_chars):
             fetches.append(url)
-            assert DESCRIPTION in prompt
+            assert offer["description"] in prompt
             assert "Private delivery text" not in prompt
             assert len(prompt) <= 2000 and max_chars == 1800
             if response == "error":
                 raise RuntimeError("internal provider detail")
-            body = {"claims": [{"text": DESCRIPTION, "quote": SOURCE["snippet"] if response != "unmatched_quote"
+            body = {"claims": [{"text": offer["description"], "quote": source["snippet"] if response != "unmatched_quote"
                                else "This phrase was never in the original evidence."}]}
             page_url = "https://different.example/other" if response == "redirect" else url
             return SimpleNamespace(results=[SimpleNamespace(url=page_url, error=None, content=json.dumps(body))])
@@ -124,7 +132,34 @@ def test_keenable_key_is_enough_for_listing_checks(client, fresh_db, monkeypatch
     assert listing_checks.process_next(fresh_db)
     check = client.get(path).json()["fact_check"]
     assert check["status"] == "checked"
-    assert check["product"]["sources"] == [{"title": SOURCE["title"], "url": SOURCE["url"]}]
+    assert check["product"]["sources"] == [{"title": source["title"], "url": source["url"]}]
     statuses = [claim["status"] for claim in check["product"]["claims"]]
     assert ("supported" in statuses) == (response == "grounded")
-    assert fetches == [SOURCE["url"]]
+    assert fetches == [source["url"]]
+
+
+def test_previous_policy_results_are_hidden_and_requeued_despite_paused_attempt(client, fresh_db, monkeypatch):
+    seller = register(client, "reviewer")
+    listing = client.post("/listings", headers=seller, json=LISTING).json()
+    path = "/listings/" + listing["id"]
+    with fresh_db.tx() as conn:
+        row = conn.execute(listing_checks.QUERY + " AND l.id=?", (listing["id"],)).fetchone()
+        previous = hashlib.sha256(json.dumps(listing_checks.public_claims(row), sort_keys=True).encode()).hexdigest()
+        old = {"status": "checked", "seller": {"claims": [{"status": "supported"}]}}
+        conn.execute("INSERT INTO listing_checks(listing_id,fingerprint,next_attempt_at,result) VALUES(?,?,?,?)",
+                     (listing["id"], previous, "9999-01-01T00:00:00+00:00", json.dumps(old)))
+    monkeypatch.setattr(listing_checks, "configured", lambda: True)
+    monkeypatch.setattr(listing_checks, "search_evidence", lambda _: {"seller": [], "product": []})
+    assert client.get(path).json()["fact_check"] == {"status": "pending"}
+    assert listing_checks.process_next(fresh_db)
+    assert client.get(path).json()["fact_check"]["seller"]["claims"] == []
+
+
+def test_seller_evidence_requires_the_exact_handle():
+    finding = listing_checks.FetchedClaim(text=BIO, quote=BIO)
+    namesake = {**SOURCE, "title": "Reviewer's work"}
+    wrong_handle = {**SOURCE, "title": "@reviewer-team work"}
+    exact_handle = {**SOURCE, "title": "A public project by @reviewer"}
+    assert listing_checks.fetched_finding(finding, "@reviewer", namesake).status == "inconclusive"
+    assert listing_checks.fetched_finding(finding, "@reviewer", wrong_handle).status == "inconclusive"
+    assert listing_checks.fetched_finding(finding, "@reviewer", exact_handle).status == "supported"
