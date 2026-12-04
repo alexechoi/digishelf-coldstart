@@ -212,7 +212,7 @@
       if (streamingArticle) renderReply(streamingArticle, data.message, true); else add('assistant', data.message);
       showStatus(''); document.dispatchEvent(new Event('digishelf:market-refresh'));
     } else {
-      if (typeof data.message === 'string' && data.message.trim()) { if (!streamingArticle) streamingArticle = add('assistant', ''); renderReply(streamingArticle, data.message, false); }
+      if (typeof data.message === 'string' && data.message.trim()) { if (!streamingArticle) streamingArticle = add('assistant', ''); renderReply(streamingArticle, data.message, true); }
       if (streamingArticle) { streamingArticle.dataset.streaming = 'false'; const note = document.createElement('small'); note.className = 'build-interrupted'; note.textContent = 'Incomplete reply'; streamingArticle.append(note); }
       add('status', data.error || 'Task stopped.'); showStatus('Check the result before retrying.');
     }
