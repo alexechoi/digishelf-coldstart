@@ -110,7 +110,7 @@ def test_six_pitch_icons_have_separate_positions_and_unambiguous_arrow_and_peopl
 
 @pytest.mark.parametrize(('title', 'motifs'), [
     ('Accessible React modal dialog component source', ['illuminated doorway', 'translucent backdrop', 'focus path looping entirely inside']),
-    ('Accessible React form field (Field.tsx) - label, hint, error, aria wiring', ['recessed input trays', 'blank circular marker', 'fine cord', 'misfitting token', 'warning triangle']),
+    ('Accessible React form field (Field.tsx) - label, hint, error, aria wiring', ['recessed input trays', 'blank oval marker', 'fine cord', 'mismatched shape', 'error triangle']),
     ('Accessible React pricing table: monthly/annual toggle', ['stone price pillars', 'crescent-moon motif', 'ring of twelve', 'two-position switch', 'monthly-cycle and annual-cycle']),
 ])
 def test_ui_deliverables_have_distinct_physical_subjects_without_generic_control_tiles(title, motifs):
@@ -128,6 +128,14 @@ def test_pricing_component_does_not_invent_printed_prices_or_turn_proposals_into
     assert 'chart framing' in pricing
     proposal = images.subject(row('Client proposal template with scope, milestones and pricing'))
     assert 'blank paper sheets' in proposal and 'price pillars' not in proposal
+
+
+def test_form_field_uses_plain_wooden_puzzle_shapes_without_financial_associations():
+    scene = images.subject(row('Accessible React form field (Field.tsx) - label, hint, error, aria wiring'))
+    assert 'plain wooden puzzle cutouts' in scene and 'circle, square and triangle' in scene
+    assert 'matching recessed input trays' in scene and 'input mismatch' in scene
+    assert 'completely blank oval marker' in scene and 'Natural painted wood only' in scene
+    assert all(term not in scene.lower() for term in ('token', 'counter', 'coin', 'metal', 'money', 'currency', 'bitcoin', 'gold'))
 
 
 @pytest.mark.parametrize(('title', 'motifs'), [
