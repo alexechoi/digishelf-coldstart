@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import socket
@@ -5,33 +6,48 @@ import ssl
 import subprocess
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import urlopen
 
 import pytest
+from mcp.server.fastmcp import FastMCP
 
 from digishelf_agents import browser
 
 
-class ToolRegistry(dict):
-    def tool(self):
-        def register(tool):
-            self[tool.__name__] = tool
-            return tool
-        return register
+def call_tool(mcp, tool, **arguments):
+    content = asyncio.run(mcp.call_tool(tool, arguments))
+    if isinstance(content, tuple):
+        content = content[0]
+    return json.loads(content[0].text)
 
 
 def test_browser_requires_owner_turn_and_exact_origin(monkeypatch, tmp_path):
     monkeypatch.setattr(browser, "STATE", tmp_path)
-    tools = ToolRegistry()
-    browser.register(tools)
-    assert "Enable browser use" in json.loads(tools["browser_inspect"]())["error"]
+    mcp = FastMCP()
+    browser.register(mcp)
+    assert "active turn in your own chat" in call_tool(mcp, "browser_inspect")["error"]
     (tmp_path / "web-chat-browser").write_text(str(time.monotonic() - 1))
-    assert "Enable browser use" in json.loads(tools["browser_visit"]("abc"))["error"]
+    assert "active turn in your own chat" in call_tool(mcp, "browser_visit", control_id="abc")["error"]
     assert browser.grant_url(browser.GRANT_ORIGIN + "/application/1")
     assert not browser.grant_url(browser.GRANT_ORIGIN + ".example.org/")
     assert not browser.grant_url("https://fake@" + browser.GRANT_ORIGIN.split("//")[1])
     assert not browser.grant_url("http://localhost:9227")
+
+
+def test_fastmcp_calls_playwright_outside_its_event_loop(monkeypatch):
+    @contextmanager
+    def browser_without_event_loop():
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+        raise browser.FormError("Browser worker reached")
+        yield
+
+    monkeypatch.setattr(browser, "grant_page", browser_without_event_loop)
+    mcp = FastMCP()
+    browser.register(mcp)
+    assert call_tool(mcp, "browser_inspect") == {"error": "Browser worker reached"}
 
 
 CHROME_EXECUTABLE = os.getenv("CHROME_EXECUTABLE")
@@ -97,19 +113,19 @@ def test_real_chromium_fills_and_saves_draft_but_blocks_submission(monkeypatch, 
             monkeypatch.setattr(browser, "CDP", cdp)
             lease = tmp_path / "web-chat-browser"
             lease.write_text(str(time.monotonic() + 60))
-            tools = ToolRegistry()
-            browser.register(tools)
-            inspection = json.loads(tools["browser_inspect"]())
+            mcp = FastMCP()
+            browser.register(mcp)
+            inspection = call_tool(mcp, "browser_inspect")
             controls = {item["label"]: item["id"] for item in inspection["controls"]}
             assert "Password" not in controls
-            assert "error" in json.loads(tools["browser_visit"](controls["Submit application"]))
+            assert "error" in call_tool(mcp, "browser_visit", control_id=controls["Submit application"])
             summary = browser.FieldValue(id=controls["Project summary"], value="A measurable milestone")
-            assert json.loads(tools["browser_fill"]([summary])) == {"filled": [summary.id]}
-            assert json.loads(tools["browser_visit"](controls["Save and continue"]))["path"] == "/save"
+            assert call_tool(mcp, "browser_fill", fields=[summary.model_dump()]) == {"filled": [summary.id]}
+            assert call_tool(mcp, "browser_visit", control_id=controls["Save and continue"])["path"] == "/save"
             assert posted == [("/save", b"summary=A+measurable+milestone&password=")]
-            assert json.loads(tools["browser_inspect"]())["headings"] == ["Draft saved"]
+            assert call_tool(mcp, "browser_inspect")["headings"] == ["Draft saved"]
             lease.unlink()
-            assert "error" in json.loads(tools["browser_fill"]([summary]))
+            assert "error" in call_tool(mcp, "browser_fill", fields=[summary.model_dump()])
         finally:
             process.terminate()
             process.wait(timeout=10)
