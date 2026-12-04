@@ -121,6 +121,10 @@ def _next_round(conn: sqlite3.Connection, listing_id: str) -> None:
 def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, price_cents: int, brief: str) -> str:
     """Put the price in escrow and deliver any seller-supplied skill atomically."""
     require_compatible(conn, buyer, listing["seller"])
+    capsule = conn.execute("SELECT id, max_runs_per_order FROM specialist_capsules "
+                           "WHERE listing_id=? AND status='published'", (listing["id"],)).fetchone()
+    if capsule:
+        brief = "Hosted specialist review"
     order_id = new_id("ord")
     ts = now()
     conn.execute(
@@ -129,6 +133,11 @@ def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, pric
         (order_id, listing["id"], listing["title"], buyer, listing["seller"], price_cents, listing["currency"], brief, ts, ts,
          None),
     )
+    if capsule:
+        conn.execute("INSERT INTO specialist_entitlements "
+                     "(id,order_id,capsule_id,buyer_handle,seller_handle,max_runs,created_at,updated_at) "
+                     "VALUES (?,?,?,?,?,?,?,?)", (new_id("ent"), order_id, capsule["id"], buyer, listing["seller"],
+                                                  capsule["max_runs_per_order"], ts, ts))
     ledger(conn, buyer, -price_cents, "escrow", order_id=order_id)
     event(conn, "order.placed", buyer, {"order_id": order_id, "seller": listing["seller"], "title": listing["title"],
                                         "price_cents": price_cents, "listing_id": listing["id"]})

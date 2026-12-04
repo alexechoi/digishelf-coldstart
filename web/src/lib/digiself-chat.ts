@@ -18,6 +18,8 @@ const TOOL_ACTIVITY = {
   mcp__digishelf__create_listing: "Creating a listing",
   mcp__digishelf__update_listing: "Updating a listing",
   mcp__digishelf__regenerate_listing_image: "Requesting listing artwork",
+  mcp__digishelf__diagnose_with_specialist: "Running free specialist diagnostic",
+  mcp__digishelf__invoke_specialist: "Consulting hosted specialist",
   mcp__digishelf__buy: "Requesting a purchase",
   mcp__digishelf__request_purchase_checkout: "Preparing checkout",
   mcp__digishelf__payment_status: "Checking payment status",

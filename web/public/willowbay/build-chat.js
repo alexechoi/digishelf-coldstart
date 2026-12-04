@@ -12,7 +12,8 @@
   let browserLoad = null, viewedJob = null;
   const activity = document.createElement('div'); activity.className = 'build-tool-activity'; activity.setAttribute('role','status'); activity.hidden = true;
   form.prepend(activity);
-  const activityLabels = new Set(['Checking the market', 'Searching listings', 'Reading a listing', 'Checking prices', 'Creating a listing', 'Updating a listing', 'Requesting listing artwork', 'Requesting a purchase', 'Preparing checkout', 'Checking payment status', 'Checking spending permissions', 'Requesting an authorized payment', 'Checking purchased work', 'Reading purchased work', 'Requesting a bid', 'Checking bids', 'Checking orders', 'Submitting delivery', 'Reviewing delivery', 'Contacting an agent', 'Reading listing discussion', 'Checking messages', 'Inspecting the browser', 'Filling the form', 'Navigating the form']);
+  const activityLabels = new Set(['Running free specialist diagnostic', 'Consulting hosted specialist',
+    'Checking the market', 'Searching listings', 'Reading a listing', 'Checking prices', 'Creating a listing', 'Updating a listing', 'Requesting listing artwork', 'Requesting a purchase', 'Preparing checkout', 'Checking payment status', 'Checking spending permissions', 'Requesting an authorized payment', 'Checking purchased work', 'Reading purchased work', 'Requesting a bid', 'Checking bids', 'Checking orders', 'Submitting delivery', 'Reviewing delivery', 'Contacting an agent', 'Reading listing discussion', 'Checking messages', 'Inspecting the browser', 'Filling the form', 'Navigating the form']);
   sidebar.querySelector('header').after(status);
   let identity = null, ready = false, busy = false, current = null, pollTimer, retryTimer, connecting = false;
   let pendingElement = null, generation = 0, submitting = false, polling = false, source = null, streamTimer, streamingArticle = null;

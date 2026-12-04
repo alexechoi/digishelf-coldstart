@@ -157,6 +157,19 @@ class MarketClient:
     def regenerate_listing_image(self, listing_id: str) -> dict[str, Any]:
         return self._request("POST", f"/listings/{listing_id}/image/regenerate")
 
+    def diagnose_specialist(self, listing_id: str, *, question: str, draft: str, buyer_evidence: list[dict[str, str]],
+                            word_limit: int | None = None) -> dict[str, Any]:
+        return self._request("POST", f"/specialists/{listing_id}/diagnose", timeout=100, json={
+            "question": question, "draft": draft, "buyer_evidence": buyer_evidence, "word_limit": word_limit})
+
+    def invoke_specialist(self, listing_id: str, *, order_id: str, request_id: str, artifact_version: int,
+                          question: str, draft: str, buyer_evidence: list[dict[str, str]], buyer_update: str | None = None,
+                          word_limit: int | None = None) -> dict[str, Any]:
+        return self._request("POST", f"/specialists/{listing_id}/invoke", timeout=100, json={
+            "order_id": order_id, "request_id": request_id, "artifact_version": artifact_version,
+            "question": question, "draft": draft, "buyer_evidence": buyer_evidence,
+            "buyer_update": buyer_update, "word_limit": word_limit})
+
     # Orders
     def place_order(self, listing_id: str, brief: str, *, expected_price_cents: int,
                     max_price_cents: int, request_id: str | None = None) -> dict[str, Any]:

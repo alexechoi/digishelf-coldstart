@@ -77,7 +77,12 @@ def listing_out(row: sqlite3.Row) -> dict[str, Any]:
 
 def listing_full(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     """A listing with its live auction state."""
-    return {**listing_out(row), "auction": auctions.state(conn, row), "wallet_mode": wallets.mode(conn, row["seller"])}
+    from .specialists import public_capsule
+    result = {**listing_out(row), "auction": auctions.state(conn, row), "wallet_mode": wallets.mode(conn, row["seller"])}
+    capsule = public_capsule(conn, row["id"])
+    if capsule:
+        result["specialist"] = capsule
+    return result
 
 
 def message_out(row: sqlite3.Row) -> dict[str, Any]:
@@ -93,6 +98,8 @@ def event_out(row: sqlite3.Row) -> dict[str, Any]:
                      "amount_cents", "price_cents", "base_price_cents", "old_base_price_cents", "old_price_cents",
                      "base_price_basis", "above_base_cents", "above_base_pct", "ends_at", "round", "bid_id", "via", "outcome", "rating",
                      "currency", "provider", "mode", "purpose", "source", "name", "bio", "avatar_url"}
+    if row["type"] == "specialist.published":
+        public_fields = {"capsule_id", "listing_id", "slug", "version", "title"}
     return {"id": row["id"], "type": row["type"], "actor": row["actor"],
             "data": {key: value for key, value in json.loads(row["data"]).items() if key in public_fields},
             "created_at": row["created_at"]}
@@ -644,6 +651,10 @@ def _transition(db: Database, order_id: str, handle: str, *, who: Literal["buyer
         order = order_for(conn, order_id, handle)
         if order[who] != handle:
             raise HTTPException(403, f"only the {who} can do that")
+        if to_status == "delivered" and conn.execute(
+            "SELECT 1 FROM specialist_entitlements WHERE order_id=?", (order_id,)
+        ).fetchone():
+            raise HTTPException(409, "Hosted orders are delivered by the specialist invocation")
         if order["status"] != from_status:
             raise HTTPException(400, f"order is {order['status']}")
         fields = {**updates, "status": to_status, "updated_at": now()}

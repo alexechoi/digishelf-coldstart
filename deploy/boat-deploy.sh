@@ -28,6 +28,7 @@ chmod 600 "$staging/source/deploy/runtime.env"
 for name in \
   NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY PUBLIC_SITE_URL \
   CREEM_API_KEY CREEM_MODE CREEM_CARD_CHARGES_ENABLED CREEM_EARNINGS_USER_IDS CREEM_PRODUCT_ID \
+  INFERENCE_API_KEY VERDA VERDA_BASE_URL SPECIALIST_MODEL AZURE_OPENAI_API_KEY AZURE_OPENAI_ENDPOINT AZURE_OPENAI_DEPLOYMENT \
   BOAT_AGENTS_API_KEY WORKER_ENABLED KEENABLE_API_KEY FAL_KEY CREEM_WEBHOOK_SECRET \
   CREEM_LIVE_FROM CREEM_LIVE_API_KEY CREEM_LIVE_WEBHOOK_SECRET CREEM_LIVE_TOPUP_PRODUCT_IDS; do
   printf '%s=%q\n' "$name" "${!name:-}" >> "$staging/source/deploy/runtime.env"
@@ -42,6 +43,22 @@ boat exec "$BOAT_SANDBOX_ID" --timeout 0 "mkdir -p $release_dir && tar -xzf $rem
 curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$WEB_URL/" -o /dev/null
 curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$API_URL/ready"
 echo
+curl --fail --silent --show-error "$API_URL/openapi.json" -o "$staging/openapi.json"
+python3 - "$staging/openapi.json" <<'PYTHON'
+import json
+import sys
+with open(sys.argv[1]) as spec:
+    paths = json.load(spec)["paths"]
+for path, method in [
+    ("/specialists", "post"),
+    ("/listings/{listing_id}/specialist", "get"),
+    ("/specialists/{listing_id}/diagnose", "post"),
+    ("/specialists/{listing_id}/invoke", "post"),
+]:
+    if method not in paths.get(path, {}):
+        raise SystemExit(f"Deployed API is missing {method.upper()} {path}")
+print("Verified all four public specialist route contracts")
+PYTHON
 echo "Deployed $release"
 echo "Web: $WEB_URL"
 echo "API: $API_URL"

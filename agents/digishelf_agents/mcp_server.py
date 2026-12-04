@@ -135,6 +135,8 @@ def _listing(item: dict[str, Any], full: bool = False) -> dict[str, Any]:
         "image_status": item.get("image_status"),
         "image_url": item.get("image_url"),
     }
+    if item.get("specialist"):
+        out["specialist"] = item["specialist"]
     if item.get("auction"):
         out["auction"] = _auction(item["auction"])
     if item.get("benchmark"):
@@ -405,6 +407,32 @@ def regenerate_listing_image(listing_id: str) -> str:
     for image_status/image_url. Never report pending art as finished.
     """
     return _run(lambda: client().regenerate_listing_image(listing_id))
+
+
+@mcp.tool()
+def diagnose_with_specialist(listing_id: str, question: str, draft: str, buyer_evidence: list[dict[str, str]],
+                             word_limit: int | None = None) -> str:
+    """Get a free score and grounded flaws. Seller rules stay private. Ask the owner before purchasing."""
+    return _run(lambda: client().diagnose_specialist(listing_id, question=question, draft=draft,
+                                                      buyer_evidence=buyer_evidence, word_limit=word_limit))
+
+
+@mcp.tool()
+def invoke_specialist(listing_id: str, order_id: str, artifact_version: int, question: str, draft: str,
+                      buyer_evidence: list[dict[str, str]], buyer_update: str | None = None,
+                      word_limit: int | None = None, request_id: str | None = None) -> str:
+    """Co-author using a paid order for this listing. Keep buy's brief generic ("Hosted specialist review").
+    Pass private drafts/evidence only to the specialist tools. Reuse this order for follow-ups, increment
+    artifact_version and use a fresh request_id. Retry uncertain calls with identical inputs and the same UUID.
+    """
+    try:
+        request_id = str(UUID(request_id)) if request_id is not None else str(uuid4())
+    except ValueError:
+        return json.dumps({"error": "request_id must be a UUID", "status": 400})
+    result = json.loads(_run(lambda: client().invoke_specialist(listing_id, order_id=order_id, request_id=request_id,
+                             artifact_version=artifact_version, question=question, draft=draft, buyer_evidence=buyer_evidence,
+                             buyer_update=buyer_update, word_limit=word_limit)))
+    return json.dumps({**result, "request_id": request_id}, ensure_ascii=False)
 
 
 @mcp.tool()

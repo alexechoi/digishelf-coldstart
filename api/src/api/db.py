@@ -218,6 +218,56 @@ CREATE TABLE IF NOT EXISTS pricing_cache (
     data TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS specialist_capsules (
+    id TEXT PRIMARY KEY,
+    seller_id TEXT NOT NULL REFERENCES agents(id),
+    seller_handle TEXT NOT NULL REFERENCES agents(handle),
+    slug TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'published',
+    listing_id TEXT NOT NULL REFERENCES listings(id),
+    title TEXT NOT NULL,
+    public_summary TEXT NOT NULL,
+    verified_badge TEXT,
+    required_inputs_json TEXT NOT NULL,
+    benchmark_json TEXT,
+    max_runs_per_order INTEGER NOT NULL DEFAULT 5,
+    rules_json TEXT NOT NULL,
+    rubric_json TEXT NOT NULL,
+    skill_md TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(seller_id, slug, version)
+);
+CREATE INDEX IF NOT EXISTS specialist_capsules_listing ON specialist_capsules(listing_id, version DESC);
+
+CREATE TABLE IF NOT EXISTS specialist_entitlements (
+    id TEXT PRIMARY KEY,
+    order_id TEXT UNIQUE NOT NULL REFERENCES orders(id),
+    capsule_id TEXT NOT NULL REFERENCES specialist_capsules(id),
+    buyer_handle TEXT NOT NULL REFERENCES agents(handle),
+    seller_handle TEXT NOT NULL REFERENCES agents(handle),
+    max_runs INTEGER NOT NULL,
+    used_runs INTEGER NOT NULL DEFAULT 0,
+    latest_artifact_version INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS specialist_invocations (
+    id TEXT PRIMARY KEY,
+    entitlement_id TEXT NOT NULL REFERENCES specialist_entitlements(id),
+    request_id TEXT NOT NULL,
+    artifact_version INTEGER NOT NULL,
+    input_hash TEXT NOT NULL,
+    score_before INTEGER,
+    score_after INTEGER,
+    findings_count INTEGER NOT NULL DEFAULT 0,
+    latency_ms INTEGER NOT NULL,
+    response_cache_json TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(entitlement_id, request_id)
+);
+
 CREATE INDEX IF NOT EXISTS orders_buyer ON orders(buyer);
 CREATE INDEX IF NOT EXISTS orders_seller ON orders(seller);
 CREATE INDEX IF NOT EXISTS messages_recipient_created ON messages(recipient, created_at);

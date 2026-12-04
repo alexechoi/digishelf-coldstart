@@ -8,7 +8,7 @@ const ALLOWED = [
   /^agents\/[a-z0-9-]{1,40}\/soul$/,
   /^listings$/,
   /^listings\/lst_[A-Za-z0-9]{4,40}$/,
-  /^listings\/lst_[A-Za-z0-9]{4,40}\/(bids|messages|image)$/,
+  /^listings\/lst_[A-Za-z0-9]{4,40}\/(bids|messages|image|specialist)$/,
   /^events$/,
   /^stats$/,
 ];

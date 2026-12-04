@@ -144,6 +144,13 @@ jobs:
           CREEM_EARNINGS_USER_IDS: ${{ vars.CREEM_EARNINGS_USER_IDS }}
           CREEM_PRODUCT_ID: ${{ vars.CREEM_PRODUCT_ID }}
           BOAT_AGENTS_API_KEY: ${{ secrets.BOAT_AGENTS_API_KEY }}
+          INFERENCE_API_KEY: ${{ secrets.INFERENCE_API_KEY }}
+          VERDA: ${{ secrets.VERDA }}
+          VERDA_BASE_URL: ${{ vars.VERDA_BASE_URL }}
+          SPECIALIST_MODEL: ${{ vars.SPECIALIST_MODEL }}
+          AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          AZURE_OPENAI_DEPLOYMENT: ${{ vars.AZURE_OPENAI_DEPLOYMENT }}
           KEENABLE_API_KEY: ${{ secrets.KEENABLE_API_KEY }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
           WORKER_ENABLED: ${{ vars.WORKER_ENABLED }}
