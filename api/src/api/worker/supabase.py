@@ -6,10 +6,17 @@ Uses the secret (service-role) key, which bypasses row-level security: keep it s
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 from urllib.parse import quote
 
 import httpx
+
+_LIST_PAGE_SIZE = 1000
+_LIST_MAX_ENTRIES = 20_000  # folders count too, as in the archive entry budget
+_LIST_MAX_PAGES = 21  # includes the empty terminator after 20 full pages
+_LIST_MAX_SECONDS = 30.0
+_LIST_MAX_PAGE_BYTES = 4 * 1024 * 1024
 
 
 def canonical_storage_key(path: str, *, owner_id: str | None = None) -> str:
@@ -96,17 +103,46 @@ class Supabase:
         )).json()
 
     def list_objects(self, prefix: str) -> list[str]:
-        """Object names under a folder prefix, in name order."""
+        """Object names in name order; fail a bounded scan rather than truncate it."""
         prefix = prefix.strip("/")
         names: list[str] = []
-        while True:
-            page = self._check(self._http.post(
-                "/storage/v1/object/list/sessions",
-                json={"prefix": prefix, "limit": 1000, "offset": len(names), "sortBy": {"column": "name", "order": "asc"}},
-            )).json()
-            names += [f"{prefix}/{item['name']}" for item in page if item.get("id")]  # folders have no id
-            if len(page) < 1000:
+        offset = 0
+        deadline = time.monotonic() + _LIST_MAX_SECONDS
+        for _ in range(_LIST_MAX_PAGES):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError("Storage listing exceeded its time limit")
+            # A normal post reads the entire body before returning. Stream it
+            # so continuous small chunks cannot bypass the wall-clock budget.
+            with self._http.stream("POST", "/storage/v1/object/list/sessions",
+                    json={"prefix": prefix, "limit": _LIST_PAGE_SIZE, "offset": offset,
+                          "sortBy": {"column": "name", "order": "asc"}},
+                    timeout=min(10.0, remaining)) as response:
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("Storage listing exceeded its time limit")
+                    if len(body) + len(chunk) > _LIST_MAX_PAGE_BYTES:
+                        raise RuntimeError("Storage listing page is too large")
+                    body.extend(chunk)
+                # Preserve the client's normal HTTP error handling without
+                # allowing an error response to escape the same body bounds.
+                page = self._check(httpx.Response(response.status_code, content=bytes(body), request=response.request)).json()
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Storage listing exceeded its time limit")
+            if not isinstance(page, list) or len(page) > _LIST_PAGE_SIZE:
+                raise RuntimeError("Storage returned an invalid listing page")
+            offset += len(page)  # advance over folders as well as file objects
+            if offset > _LIST_MAX_ENTRIES:
+                raise RuntimeError("Storage listing contains too many entries")
+            for item in page:
+                if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"]:
+                    raise RuntimeError("Storage returned an invalid listing entry")
+                if item.get("id"):  # folders have no id; preserve literal object names
+                    names.append(f"{prefix}/{item['name']}")
+            if len(page) < _LIST_PAGE_SIZE:
                 return names
+        raise RuntimeError("Storage listing exceeded its page limit")
 
     def download(self, path: str, bucket: str = "sessions") -> bytes:
         return self._check(self._http.get(object_route(bucket, path))).content
