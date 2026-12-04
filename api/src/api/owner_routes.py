@@ -54,7 +54,7 @@ def account_wallet(response: Response, owner: Annotated[str, Depends(current_own
 def create_wallet_topup(body: WalletTopupIn, response: Response, owner: Annotated[str, Depends(current_owner)],
                         db: Annotated[Database, Depends(get_db)]) -> dict[str, Any]:
     response.headers['Cache-Control'] = 'private, no-store'
-    if body.amount_cents not in creem.WALLET_TOPUP_AMOUNTS:
+    if body.amount_cents not in creem.WALLET_TOPUP_AMOUNTS and not creem.is_custom_topup(body.amount_cents):
         raise HTTPException(400, 'Choose a supported top-up amount')
     wallet = wallets.owner_wallet(db, owner, create=True)
     return _create_topup(db, owner, wallet['handle'], wallet['wallet_mode'], body, '/wallet')

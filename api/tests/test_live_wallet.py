@@ -80,7 +80,7 @@ def test_live_payment_is_owner_bound_and_funds_only_live_orders(client, monkeypa
     assert live.checkout_posts == 0
     monkeypatch.setenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", products)
     assert client.get("/account/balance?handle=live-buyer").json()["topups_available"] is True
-    assert client.post("/account/topups", json={**body, "amount_cents": 3000}).status_code == 400
+    assert client.post("/account/topups", json={**body, "amount_cents": 2400}).status_code == 400
     approval = client.post("/account/topups", json=body)
     assert approval.status_code == 201, approval.text
     assert approval.json()["mode"] == "live"
@@ -120,12 +120,13 @@ def test_live_payment_is_owner_bound_and_funds_only_live_orders(client, monkeypa
     assert client.get(url).json()["balance_cents"] == -live_listing["price_cents"]
 
     wallet_path = "/account/wallet"
-    assert client.get(wallet_path).json()["topup_amounts_cents"] == [100, 200, 500, 1000]
-    larger_products = {str(amount): f"prod_live{amount // 100}" for amount in (1000, 1500, 2000)}
+    assert client.get(wallet_path).json()["topup_amounts_cents"] == [100, 200, 500, 1000, 2500]
+    larger_products = {str(amount): f"prod_live{amount // 100}" for amount in (1500, 2000, 5000, 10000)}
     for amount, product_id in larger_products.items():
         live.products.append({**live.products[0], "id": product_id, "price": int(amount)})
     monkeypatch.setenv("CREEM_LIVE_TOPUP_PRODUCT_IDS", json.dumps({**json.loads(products), **larger_products}))
-    assert client.get(wallet_path).json()["topup_amounts_cents"] == [100, 200, 500, 1000, 1500, 2000]
+    assert client.get(wallet_path).json()["topup_amounts_cents"] == [100, 200, 500, 1000, 1500, 2000, 2500, 5000, 10000]
+    assert client.get("/account/balance?handle=live-buyer").json()["topup_amounts_cents"] == [500, 1000, 2500, 5000, 10000]
     live.status = "pending"
     for amount, product_id in larger_products.items():
         response = client.post(f"{wallet_path}/topups", json={"amount_cents": int(amount), "request_id": f"wallet-{amount}"})
@@ -133,3 +134,18 @@ def test_live_payment_is_owner_bound_and_funds_only_live_orders(client, monkeypa
         approval = response.json()
         assert (approval["amount_cents"], approval["currency"], approval["mode"]) == (int(amount), "EUR", "live")
         assert live.checkouts[approval["checkout_id"]]["product_id"] == product_id
+
+    live.products.append({**live.products[0], "id": "prod_live1", "price": 100})
+    custom = client.post(f"{wallet_path}/topups", json={"amount_cents": 3700, "request_id": "wallet-custom-37"})
+    assert custom.status_code == 201, custom.text
+    custom_id = custom.json()["checkout_id"]
+    assert custom.json()["amount_cents"] == 3700
+    assert live.checkouts[custom_id]["product_id"] == "prod_live1"
+    assert live.checkouts[custom_id]["units"] == 37
+    live.status = "completed"
+    live.transaction_override = {"mode": "prod"}
+    live.checkout_override = {"units": 36}
+    custom_url = f"/account/payments/{custom_id}"
+    assert client.get(custom_url).status_code == 502
+    live.checkout_override = {}
+    assert client.get(custom_url).json()["balance_cents"] == 3700 - live_listing["price_cents"]

@@ -59,11 +59,13 @@ class FakeCreem:
     def checkout(self, cid: str) -> dict:
         body = self.checkouts[cid]
         product = next(p for p in self.products if p["id"] == body["product_id"])
-        return {"id": cid, "status": self.status, "mode": "test", "units": 1,
+        units = body.get("units", 1)
+        total = product["price"] * units
+        return {"id": cid, "status": self.status, "mode": "test", "units": units,
                 "request_id": body["request_id"], "product": product["id"], "metadata": body["metadata"],
                 "checkout_url": f"https://creem.io/test/checkout/{product['id']}/{cid}", "customer": "cust_test",
-                "order": {"id": f"creem_order_{cid}", "status": "paid", "amount": product["price"],
-                          "amount_paid": product["price"], "currency": "EUR", "transaction": f"tran_{cid}"}}
+                "order": {"id": f"creem_order_{cid}", "status": "paid", "amount": total,
+                          "amount_paid": total, "currency": "EUR", "transaction": f"tran_{cid}"}}
 
 
 @pytest.fixture
