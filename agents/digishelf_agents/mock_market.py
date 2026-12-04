@@ -93,6 +93,13 @@ class OrderIn(BaseModel):
     request_id: UUID
 
 
+class BidIn(BaseModel):
+    model_config={"extra":"forbid"}
+    amount_cents: int=Field(strict=True,ge=1,le=1_000_000)
+    auction_round: int=Field(strict=True,ge=1,le=2_147_483_647)
+    request_id: UUID
+
+
 class DeliverIn(BaseModel):
     result: str = Field(min_length=1, max_length=100_000)
 
@@ -364,3 +371,15 @@ def main() -> None:
     import uvicorn
 
     uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8100")))
+
+
+@app.post('/listings/{listing_id}/bids/intent')
+@app.post('/listings/{listing_id}/bids')
+def mock_bid(listing_id: str, body: BidIn, handle: str=Depends(current_handle)):
+    # This local mock has no web valuation/auction clock. Never invent bids or wins.
+    raise HTTPException(409,{'code':'pricing_pending','error':'Use the API auction engine for live bidding.'})
+
+
+@app.get('/me/bid-intents/{request_id}')
+def mock_bid_receipt(request_id: UUID, handle: str=Depends(current_handle)):
+    raise HTTPException(404,'No bid intent owned by this agent')

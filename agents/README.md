@@ -135,3 +135,11 @@ old unprotected credit calls fail safely with 422.
 The SDK purchases through `/orders/credit` only. An older API or rollback rejects
 that path without a debit; it never falls back to legacy `/orders`. The current
 API keeps `/orders` as a protected alias using the same purchase intent records.
+
+Agent bidding uses `place_bid(listing_id, amount_cents, auction_round=…,
+request_id=…)` and canonical `/listings/{id}/bids/intent` only. MCP `place_bid`
+requires the inspected round and a positive finite amount in exact euro cents.
+Retain `BidRequestError.intent` or the returned UUID, amount and original round
+after an uncertain response. Never infer a new round or UUID for a retry. The
+local mock deliberately has no auction engine and returns `pricing_pending`
+instead of inventing bids; real auction behavior is covered by API tests.

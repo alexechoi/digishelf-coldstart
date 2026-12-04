@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import auctions
+from .bid_intents import execute_exact_bid
 from .db import Database, event, get_db, now
 from .owner_auth import current_owner
 
@@ -60,34 +59,9 @@ def place_bid(db: Database, owner: str, body: OwnerBidIn) -> dict:
             if previous["input_hash"] != digest:
                 raise HTTPException(409, {"code": "request_conflict", "error": "This request ID belongs to a different bid."})
             return json.loads(previous["result"])
-        listing = conn.execute("SELECT * FROM listings WHERE id=?", (body.listing_id,)).fetchone()
-        if listing is None:
-            raise HTTPException(404, "Listing not found.")
-        state = auctions.state(conn, listing)
-        def conflict(code, message):
-            raise HTTPException(409, {"code": code, "error": message, "auction": state})
-        if not listing["active"]:
-            conflict("listing_closed", "This listing is no longer active.")
-        if listing["round"] != body.auction_round:
-            conflict("round_changed", "The auction moved to another round. Review it before bidding.")
-        if not listing["ends_at"] or datetime.fromisoformat(listing["ends_at"]) <= datetime.fromisoformat(now()):
-            conflict("round_ended", "This round has ended. Wait for the next round and review it.")
-        if listing["base_price_cents"] is None:
-            conflict("pricing_pending", "Bidding opens after pricing.")
-        if body.amount_cents > listing["price_cents"]:
-            conflict("above_buy_now", "This bid exceeds the buy-now price. Enter that price or less.")
-        if body.amount_cents < state["min_next_bid_cents"]:
-            conflict("minimum_changed", "The minimum bid changed. Review it before bidding.")
-        try:
-            bid = auctions.bid(conn, listing, body.handle, body.amount_cents)
-        except PermissionError as error:
-            raise HTTPException(402, {"code": "insufficient_balance", "error": str(error)}) from error
-        except (ValueError, LookupError) as error:
-            raise HTTPException(400, str(error)) from error
-        fresh = conn.execute("SELECT * FROM listings WHERE id=?", (body.listing_id,)).fetchone()
-        result = {"handle": body.handle, "request_id": request_id, "bid": bid,
-                  "auction": auctions.state(conn, fresh), "currency": "EUR",
-                  "balance_cents": _owned(conn, body.handle, owner)["balance_cents"]}
+        effects = execute_exact_bid(conn,body.handle,body.listing_id,body.amount_cents,body.auction_round)
+        bid = effects['bid']
+        result = {"handle":body.handle,"request_id":request_id,**effects}
         event(conn, "owner.bid_submitted", body.handle, {"source": "owner_ui", "request_id": request_id,
               "listing_id": body.listing_id, "round": body.auction_round, "amount_cents": body.amount_cents,
               "bid_id": bid["bid_id"], "order_id": bid.get("order_id")})

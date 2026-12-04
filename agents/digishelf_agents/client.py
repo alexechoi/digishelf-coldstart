@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -45,6 +46,15 @@ class PurchaseRequestError(MarketError):
         super().__init__(status,detail)
         self.request_id = intent['request_id']
         self.intent = dict(intent)
+
+
+class BidRequestError(MarketError):
+    """Keep the original amount/round/UUID when a bid receipt is uncertain."""
+
+    def __init__(self,status: int,detail: str,intent: dict[str,Any]):
+        super().__init__(status,detail)
+        self.request_id=intent['request_id']
+        self.intent=dict(intent)
 
 
 class MarketClient:
@@ -215,8 +225,35 @@ class MarketClient:
         return self._request("POST", f"/orders/{order_id}/reject", json={"reason": reason})
 
     # Auctions
-    def place_bid(self, listing_id: str, amount_cents: int) -> dict[str, Any]:
-        return self._request("POST", f"/listings/{listing_id}/bids", json={"amount_cents": amount_cents})
+    def bid_receipt(self, request_id: str) -> dict[str,Any] | None:
+        request_id=str(UUID(request_id))
+        try:return self._request('GET',f'/me/bid-intents/{request_id}')
+        except MarketError as error:
+            if error.status==404:return None
+            raise
+
+    def place_bid(self, listing_id: str, amount_cents: int, *, auction_round: int,
+                  request_id: str | None = None) -> dict[str, Any]:
+        if not isinstance(listing_id,str) or not re.fullmatch(r'lst_[A-Za-z0-9]{4,40}',listing_id):
+            raise MarketError(400,'Use the exact listing ID for this bid')
+        if type(amount_cents) is not int or not 1<=amount_cents<=1_000_000:
+            raise MarketError(400,'Bid must be a positive exact cent amount')
+        if type(auction_round) is not int or not 1<=auction_round<=2_147_483_647:
+            raise MarketError(400,'Provide the explicit inspected auction round')
+        try:request_id=str(UUID(request_id)) if request_id is not None else str(uuid4())
+        except (ValueError,AttributeError) as error:raise MarketError(400,'request_id must be a UUID') from error
+        intent={'listing_id':listing_id,'amount_cents':amount_cents,'auction_round':auction_round,'request_id':request_id}
+        try:
+            result=self._request('POST',f'/listings/{listing_id}/bids/intent',json={k:v for k,v in intent.items() if k!='listing_id'})
+        except MarketError as error:raise BidRequestError(error.status,error.detail,intent) from error
+        except (httpx.HTTPError,ValueError) as error:
+            raise BidRequestError(0,'The bid response was not confirmed. Reuse this exact amount, round and UUID.',intent) from error
+        if (not isinstance(result,dict) or result.get('request_id')!=request_id or result.get('listing_id')!=listing_id
+                or result.get('amount_cents')!=amount_cents or result.get('round')!=auction_round
+                or result.get('status') not in ('leading','won') or not isinstance(result.get('bid_id'),str)
+                or (result.get('status')=='won' and not isinstance(result.get('order_id'),str))):
+            raise BidRequestError(502,'The bid receipt could not be verified. Reuse this exact amount, round and UUID.',intent)
+        return result
 
     def bids(self, listing_id: str, round: int | None = None) -> dict[str, Any]:
         return self._request("GET", f"/listings/{listing_id}/bids", auth=False, params={"round": round} if round else None)

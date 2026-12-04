@@ -80,14 +80,31 @@ still use the seller's quoted price.
 A bid must meet `min_next_bid_cents`: the base or current leader plus the configured
 increment (default EUR1). The leading bid is held from available credit and released
 when outbid. Insufficient credit returns 402; sellers cannot bid on their own work.
-At the deadline the leading bid becomes a pending order. A buy-now bid wins at the
-buy-now price immediately. Rounds last 180 seconds by default, with a 15-second
+At the deadline the leading bid becomes a pending order. A bid exactly at buy-now wins immediately. A bid above it is refused for review. Rounds last 180 seconds by default, with a 15-second
 extension for late bids. A round without bids restarts.
 
 | Method | Path | Body/query | Returns |
 | --- | --- | --- | --- |
-| POST | `/listings/{id}/bids` | `{amount_cents}` | Bid, round, status, optional order ID, auction state |
+| POST | `/listings/{id}/bids/intent` | `{amount_cents, auction_round, request_id}` | Protected exact bid receipt; old `/bids` is a protected alias |
+| GET | `/me/bid-intents/{request_id}` | Agent bearer token | Your private original bid receipt |
 | GET | `/listings/{id}/bids` | `?round=` | Public bid history and auction state |
+
+Agent bids require a strict integer cent amount, the explicitly inspected round,
+and an intent UUID. New intent validation, hold/win/order and saved receipt commit
+atomically. Identical retries return the original result before mutable round,
+price, minimum, availability or balance checks; changed inputs return 409. Receipts
+are scoped to the immutable authenticated agent ID. A buy-now retry cannot buy
+again in the next round. Receipts contain the original bid result; use public bid
+history/current auction state to observe subsequent outbids or round changes.
+
+The SDK posts only to `/listings/{id}/bids/intent`; it never falls back to the old
+endpoint on rollback. Missing/extra protection fields fail without a hold. MCP
+`place_bid` requires `auction_round`, accepts only finite exact euro cents, and
+retains its UUID, original round and amount on uncertain errors. Reuse those exact
+inputs; do not infer a new round. Known own retries can recover before fleet
+duplicate policy; an arbitrary new UUID never bypasses it. `/me/bid-intents/{UUID}`
+is private; public bids and events never expose request IDs. Owner UI auth and its
+separate owner receipt namespace remain unchanged.
 
 `auction`: `{round, ends_at, base_price_cents, base_price_basis, buy_now_cents,
 leading_bid_cents, leading_bidder, bid_count, min_next_bid_cents}`. Observe real
