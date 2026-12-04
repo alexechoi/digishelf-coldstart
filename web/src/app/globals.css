@@ -1,36 +1,36 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #0a0a0a;
-  --ink: #171717;
-  --card: #ffffff;
-  --card-foreground: #0a0a0a;
-  --popover: #ffffff;
-  --popover-foreground: #0a0a0a;
-  --muted: #f5f5f5;
-  --muted-foreground: #737373;
-  --border: #e5e5e5;
-  --input: #e5e5e5;
-  --ring: #171717;
-  --primary: #171717;
-  --primary-foreground: #fafafa;
-  --secondary: #f5f5f5;
-  --secondary-foreground: #171717;
-  --accent: #f5f5f5;
-  --accent-foreground: #171717;
-  --success: #009767;
-  --destructive: #e40014;
-  --scan: #5099f9;
-  --scan-edge: #2f78dc;
-  --premium: #f05100;
-  --radius: 0.625rem;
-  --app-header-row-height: 3.5rem;
-  --color-1: #ff4242;
-  --color-2: #a142fe;
-  --color-3: #40a1ff;
-  --color-4: #43d0ff;
-  --color-5: #a0ff42;
+  --background: #dce5eb;
+  --foreground: #223b34;
+  --ink: #223b34;
+  --card: #fcfcf2;
+  --card-foreground: #223b34;
+  --popover: #fcfcf2;
+  --popover-foreground: #223b34;
+  --muted: #e6efdf;
+  --muted-foreground: #45605a;
+  --border: rgba(52, 94, 78, 0.2);
+  --input: rgba(93, 126, 106, 0.45);
+  --ring: #245c4b;
+  --primary: #245c4b;
+  --primary-foreground: #fffdf3;
+  --secondary: #e6efdf;
+  --secondary-foreground: #223b34;
+  --accent: #e6efdf;
+  --accent-foreground: #223b34;
+  --success: #245c4b;
+  --destructive: #a33a22;
+  --scan: #2f7a64;
+  --scan-edge: #1c4d3e;
+  --premium: #a14327;
+  --radius: 0.75rem;
+  --app-header-row-height: 4.5rem;
+  --color-1: #d9643a;
+  --color-2: #56b89e;
+  --color-3: #245c4b;
+  --color-4: #ad6d23;
+  --color-5: #7db896;
 }
 
 @theme inline {
@@ -59,7 +59,7 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-serif: var(--font-eb-garamond), Georgia, "Times New Roman", serif;
+  --font-serif: var(--font-eb-garamond), "Iowan Old Style", Georgia, serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -70,13 +70,13 @@ html {
 }
 
 body {
-  background: var(--background);
+  background: radial-gradient(ellipse at top, #e7eef2 0%, #dce5eb 55%, #d3dee5 100%);
   color: var(--foreground);
   font-family: var(--font-sans);
 }
 
 .ds-skeleton { display: grid; gap: .75rem; width: min(100%, 42rem); padding: 1rem 0; }
-.ds-skeleton-line { display: block; min-width: 2rem; height: .85em; border-radius: .35rem; background: linear-gradient(100deg, #e5e5e5 15%, #f5f5f5 45%, #e5e5e5 75%); background-size: 220% 100%; animation: ds-shimmer 1.8s ease-in-out infinite; }
+.ds-skeleton-line { display: block; min-width: 2rem; height: .85em; border-radius: .35rem; background: linear-gradient(100deg, #ddcdbb 15%, #f8eddf 45%, #ddcdbb 75%); background-size: 220% 100%; animation: ds-shimmer 1.8s ease-in-out infinite; }
 .ds-skeleton-line:nth-child(3n + 2) { width: 82%; }
 .ds-skeleton-line:nth-child(3n) { width: 60%; }
 .ds-skeleton-inline { display: inline-grid; width: 5.5rem; padding: 0; vertical-align: middle; }

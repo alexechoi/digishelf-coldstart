@@ -113,8 +113,8 @@
 .spec-scan-lit {
   transform: scale(1.03);
   box-shadow:
-    0 0 0 2px #5099f9,
-    0 8px 22px -6px rgba(80, 153, 249, 0.65);
+    0 0 0 2px #7ee0b5,
+    0 8px 22px -6px rgba(126, 224, 181, 0.55);
 }
 
 @keyframes spec-rider-sway {
@@ -318,9 +318,9 @@
   position: absolute;
   inset: 1.75rem;
   border-radius: 9999px;
-  background: conic-gradient(#ff4242, #a0ff42, #40a1ff, #43d0ff, #a142fe, #ff4242);
+  background: conic-gradient(#245c4b, #7ee0b5, #f0a448, #d9643a, #b898e0, #245c4b);
   filter: blur(1.75rem);
-  opacity: 0.38;
+  opacity: 0.32;
   animation: 17s linear infinite spec-spin;
 }
 
@@ -330,9 +330,9 @@
   width: 7.25rem;
   height: 7.25rem;
   border-radius: 9999px;
-  border: 2px solid #e5e5e5;
-  background: #ffffff;
-  box-shadow: 0 6px 0 0 #e5e5e5;
+  border: 2px solid rgba(52, 94, 78, 0.25);
+  background: #fcfcf2;
+  box-shadow: 0 6px 0 0 rgba(52, 94, 78, 0.2);
   padding: 5px;
   transform-origin: 50% 85%;
   animation: 6.4s ease-in-out infinite spec-think-tilt;
@@ -388,17 +388,17 @@
   width: 3rem;
   height: 3rem;
   border-radius: 1rem;
-  border: 2px solid #e5e5e5;
-  background: #ffffff;
-  box-shadow: 0 3px 0 0 #e5e5e5;
+  border: 2px solid rgba(52, 94, 78, 0.25);
+  background: #fcfcf2;
+  box-shadow: 0 3px 0 0 rgba(52, 94, 78, 0.2);
   animation: 4.2s ease-in-out infinite spec-float;
 }
 
 .spec-shimmer-text {
   color: transparent;
   background-image:
-    linear-gradient(90deg, transparent calc(50% - 58px), #ffffff, transparent calc(50% + 58px)),
-    linear-gradient(#525252, #525252);
+    linear-gradient(90deg, transparent calc(50% - 58px), #fbf4e7, transparent calc(50% + 58px)),
+    linear-gradient(#223b34, #223b34);
   background-position: 100%;
   background-repeat: no-repeat;
   background-size: 250% 100%, auto;
@@ -411,7 +411,7 @@
   position: relative;
   height: 100%;
   border-radius: 9999px;
-  background: linear-gradient(90deg, #ff4242, #a0ff42, #40a1ff, #43d0ff, #a142fe, #ff4242);
+  background: linear-gradient(90deg, #245c4b, #56b89e, #f0a448, #d9643a, #245c4b);
   background-size: 200% 100%;
   animation: 3s linear infinite spec-rainbow;
   transition: width 1.05s cubic-bezier(0.22, 1, 0.36, 1);

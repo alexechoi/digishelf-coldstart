@@ -1,11 +1,11 @@
-/* Crisp editorial light theme shared across /agent, /agents, /login, /wallet, and /account.
-   Preserves every exported class name for drop-in compatibility. */
+/* Willowbay storybook palette (misty Nordic slate #dce5eb, frosted cream-sage cards,
+   deep forest pine #223b34 / #245c4b) paired with EB Garamond editorial display & tactile 3D push controls. */
 
 .page {
   flex: 1;
-  background: #ffffff;
-  color: #0a0a0a;
-  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: radial-gradient(ellipse at top, #e7eef2 0%, #dce5eb 55%, #d3dee5 100%);
+  color: #223b34;
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 1rem;
   line-height: 1.5;
 }
@@ -20,10 +20,9 @@
 }
 
 .display {
-  font-family: var(--font-serif), Georgia, "Times New Roman", serif;
+  font-family: var(--font-eb-garamond), "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   font-weight: 500;
   letter-spacing: -0.02em;
-  color: #0a0a0a;
 }
 
 .title {
@@ -34,10 +33,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  color: #223b34;
 }
 
 .muted {
-  color: #737373;
+  color: #45605a;
 }
 
 .small {
@@ -49,18 +49,21 @@
   flex-direction: column;
   gap: 16px;
   padding: clamp(20px, 3.2vw, 28px);
-  border-radius: 24px;
-  border: 1px solid #e5e5e5;
-  background: #ffffff;
+  border-radius: 26px;
+  border: 1px solid rgba(52, 94, 78, 0.2);
+  background: linear-gradient(139deg, rgba(252, 252, 242, 0.92), rgba(239, 246, 232, 0.78));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 9px 28px rgba(53, 87, 74, 0.08);
 }
 
 .stepTitle {
   composes: display;
-  font-size: 1.45rem;
-  line-height: 1.2;
+  font-size: 1.5rem;
   display: flex;
   align-items: center;
   gap: 12px;
+  color: #223b34;
 }
 
 .stepNumber {
@@ -70,33 +73,32 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9999px;
-  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 0.8125rem;
+  border-radius: 999px;
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.82rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-  background: #f5f5f5;
-  color: #171717;
-  border: 1px solid #e5e5e5;
+  background: #fcfff7;
+  color: #33554a;
+  border: 1px solid rgba(52, 94, 78, 0.35);
 }
 
 .stepDone {
-  background: #b9f3e0;
-  border-color: #7ee0b5;
-  color: #17343d;
+  background: #245c4b;
+  border-color: #245c4b;
+  color: #fffdf3;
 }
 
 .subhead {
-  font-size: 0.9375rem;
+  font-size: 0.92rem;
   font-weight: 600;
-  color: #0a0a0a;
+  color: #223b34;
 }
 
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .row {
@@ -128,27 +130,27 @@
   flex-direction: column;
   gap: 6px;
   font-size: 0.875rem;
-  font-weight: 500;
-  color: #171717;
+  font-weight: 600;
+  color: #223b34;
 }
 
 .hint {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 400;
-  color: #737373;
+  color: #45605a;
 }
 
 .input {
   width: 100%;
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 10px 13px;
   border-radius: 12px;
-  border: 1px solid #d4d4d4;
-  background: #ffffff;
-  color: #0a0a0a;
+  border: 1px solid rgba(93, 126, 106, 0.45);
+  background: #fafff5;
+  color: #223b34;
   font: inherit;
   font-weight: 400;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 textarea.input {
@@ -156,12 +158,12 @@ textarea.input {
 }
 
 .input::placeholder {
-  color: #a3a3a3;
+  color: #7d948c;
 }
 
 .inputLocked {
-  opacity: 0.6;
-  background: #fafafa;
+  opacity: 0.65;
+  background: #eef4e9;
 }
 
 .handleRow {
@@ -171,68 +173,78 @@ textarea.input {
 }
 
 .at {
-  color: #737373;
-  font-weight: 500;
+  color: #45605a;
+  font-weight: 600;
 }
 
 .btn {
-  height: 46px;
+  height: 44px;
   padding: 0 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border-radius: 10px;
-  border: 2px solid #000000;
-  box-shadow: 0 4px 0 0 #000000;
   font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.92rem;
+  font-weight: 600;
   white-space: nowrap;
-  text-decoration: none;
   cursor: pointer;
   user-select: none;
-  transition: translate 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+  text-decoration: none;
+  transition:
+    translate 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
     box-shadow 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    background-color 150ms ease-out;
-}
-
-.btn:active:not(:disabled) {
-  translate: 0 4px;
-  box-shadow: none;
-  transition-duration: 0ms;
+    background-color 150ms ease,
+    border-color 150ms ease;
 }
 
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-  pointer-events: none;
 }
 
+/* Signature tactile 3D push buttons in DigiShelf forest pine & warm ivory */
 .primary {
   composes: btn;
-  background: #333333;
-  color: #fafafa;
+  background: #245c4b;
+  border: 2px solid #15392e;
+  color: #fffdf3;
+  box-shadow: 0 4px 0 0 #15392e;
 }
 
 .primary:hover:not(:disabled) {
-  background: #404040;
+  background: #1b493b;
+}
+
+.primary:active:not(:disabled) {
+  translate: 0 4px;
+  box-shadow: none;
+  transition-duration: 0ms;
 }
 
 .secondary {
   composes: btn;
-  background: #ffffff;
-  color: #171717;
+  background: #fcfff7;
+  border: 2px solid #2c5246;
+  color: #223b34;
+  box-shadow: 0 4px 0 0 #2c5246;
 }
 
 .secondary:hover:not(:disabled) {
-  background: #f5f5f5;
+  background: #eef6e6;
+}
+
+.secondary:active:not(:disabled) {
+  translate: 0 4px;
+  box-shadow: none;
+  transition-duration: 0ms;
 }
 
 .input:focus-visible,
 .btn:focus-visible,
 .link:focus-visible {
-  outline: 2px solid #0a0a0a;
+  outline: 2px solid #245c4b;
   outline-offset: 2px;
 }
 
@@ -241,28 +253,27 @@ textarea.input {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 24px 16px;
+  padding: 24px 18px;
   text-align: center;
   font-size: 0.875rem;
-  border: 2px dashed #d4d4d4;
+  border: 2px dashed #56806c;
   border-radius: 18px;
-  background: #fafafa;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  background: rgba(248, 255, 248, 0.65);
 }
 
 .dropzoneActive {
-  background: #eff6ff;
-  border-color: #5099f9;
+  background: #eef8ee;
+  border-color: #245c4b;
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 6px 12px;
-  border-radius: 9999px;
-  background: #f5f5f5;
-  color: #171717;
-  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #e6efdf;
+  color: #223b34;
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0;
@@ -270,85 +281,81 @@ textarea.input {
 }
 
 .badgeWorking {
-  background: #fdedb0;
-  color: #5a4a00;
+  background: #f7e7b4;
+  color: #5c4510;
 }
 
 .badgeDone {
-  background: #b9f3e0;
-  color: #17343d;
+  background: #d2efe0;
+  color: #173a2f;
 }
 
 .badgeFailed {
-  background: #ffc3d1;
-  color: #9a0a3a;
+  background: #f5cdd4;
+  color: #7a1e2e;
 }
 
 .code {
   display: block;
   flex: 1;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 11px 14px;
   overflow-x: auto;
   white-space: nowrap;
   border-radius: 12px;
-  border: 1px solid #e5e5e5;
-  background: #fafafa;
-  color: #171717;
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  border: 1px solid rgba(52, 94, 78, 0.3);
+  background: #fcfff7;
+  color: #223b34;
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.84rem;
 }
 
 .codeMuted {
-  color: #737373;
+  color: #45605a;
 }
 
 .placeholder {
-  color: #f05100;
+  color: #9a6b12;
   font-weight: 600;
 }
 
 .inlineCode {
   padding: 2px 6px;
   border-radius: 6px;
-  background: #f5f5f5;
-  color: #171717;
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: rgba(52, 94, 78, 0.1);
+  color: #223b34;
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
 }
 
 .link {
-  color: #0a0a0a;
+  color: #245c4b;
   font-size: 0.875rem;
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
-.link:hover {
-  color: #5099f9;
-}
-
 .success {
-  color: #009767;
+  color: #245c4b;
   font-size: 0.875rem;
   font-weight: 600;
 }
 
 .error {
-  color: #e40014;
+  color: #a33a22;
   font-size: 0.875rem;
   font-weight: 500;
 }
 
 .progress {
   width: 100%;
-  accent-color: #5099f9;
+  accent-color: #245c4b;
 }
 
 .narrow {
   composes: inner;
-  max-width: 26rem;
+  max-width: 28rem;
   min-height: 70vh;
   justify-content: center;
 }
@@ -366,8 +373,8 @@ textarea.input {
   display: flex;
   flex-direction: column;
   border-radius: 18px;
-  border: 1px solid #e5e5e5;
-  background: #fafafa;
+  border: 1px solid rgba(52, 94, 78, 0.19);
+  background: rgba(252, 255, 247, 0.72);
   overflow: hidden;
 }
 
@@ -379,16 +386,15 @@ textarea.input {
   gap: 8px 16px;
   padding: 13px 16px;
   font-size: 0.875rem;
-  background: #ffffff;
 }
 
 .listItem + .listItem {
-  border-top: 1px solid #e5e5e5;
+  border-top: 1px solid rgba(52, 94, 78, 0.12);
 }
 
 .mono {
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.84em;
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
 }
 
 .textButton {
@@ -397,27 +403,28 @@ textarea.input {
   background: none;
   font: inherit;
   font-size: 0.875rem;
-  color: #171717;
+  font-weight: 500;
+  color: #245c4b;
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
 }
 
 .danger {
-  color: #e40014;
+  color: #a33a22;
 }
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 12px;
 }
 
 .stat {
   padding: 16px;
-  border-radius: 20px;
-  border: 1px solid #e5e5e5;
-  background: #fafafa;
+  border-radius: 18px;
+  border: 1px solid rgba(52, 94, 78, 0.19);
+  background: rgba(252, 255, 247, 0.78);
 }
 
 .statValue {
@@ -425,11 +432,13 @@ textarea.input {
   font-size: 2rem;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+  color: #223b34;
 }
 
 .agentName {
   composes: display;
   font-size: 1.15rem;
+  color: #223b34;
 }
 
 .agentMeta {
@@ -437,7 +446,7 @@ textarea.input {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
-  color: #737373;
+  color: #45605a;
   font-size: 0.8rem;
 }
 
@@ -448,7 +457,7 @@ textarea.input {
 }
 
 .upload + .upload {
-  border-top: 1px solid #e5e5e5;
+  border-top: 1px solid rgba(52, 94, 78, 0.12);
 }
 
 .uploadSummary,
@@ -468,14 +477,13 @@ textarea.input {
 }
 
 .uploadSummary {
-  padding: 12px 16px;
+  padding: 13px 16px;
   font-size: 0.875rem;
-  background: #ffffff;
 }
 
 .uploadSummary:hover,
 .groupSummary:hover {
-  background: #f5f5f5;
+  background: rgba(36, 92, 75, 0.06);
 }
 
 .uploadTitle::before,
@@ -483,7 +491,7 @@ textarea.input {
   content: "▸";
   display: inline-block;
   width: 1.1em;
-  color: #737373;
+  color: #56806c;
   transition: transform 0.15s ease;
 }
 
@@ -495,19 +503,18 @@ textarea.input {
 .uploadBody {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 0 16px 12px;
-  background: #ffffff;
+  gap: 6px;
+  padding: 0 16px 14px;
 }
 
 .group {
   border-radius: 12px;
-  background: #fafafa;
-  border: 1px solid #e5e5e5;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(52, 94, 78, 0.12);
 }
 
 .groupSummary {
-  padding: 8px 10px;
+  padding: 8px 12px;
   font-size: 0.85rem;
   border-radius: 12px;
 }
@@ -515,11 +522,11 @@ textarea.input {
 .fileList {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   max-height: 260px;
   overflow-y: auto;
   margin: 0;
-  padding: 2px 10px 10px 30px;
+  padding: 2px 12px 10px 30px;
   list-style: none;
   font-size: 0.8rem;
 }

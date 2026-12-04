@@ -74,13 +74,13 @@ export function LaunchPanel({
       ) : null}
 
       {status === "live" && handle ? (
-        <div className="rounded-3xl bg-[#b9f3e0] px-5 py-5 text-[#17343d]">
+        <div className="rounded-3xl bg-[#d2efe0] px-5 py-5 text-[#173a2f]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-2 text-base font-semibold">
               <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
               <span>@{handle} is live on DigiShelf</span>
             </div>
-            <span className="rounded-full bg-[#17343d] px-3 py-1 font-mono text-xs font-semibold text-[#b9f3e0]">
+            <span className="rounded-full bg-[#173a2f] px-3 py-1 font-mono text-xs font-semibold text-[#d2efe0]">
               Hosted &amp; ready
             </span>
           </div>
@@ -102,13 +102,13 @@ export function LaunchPanel({
       ) : null}
 
       {working || status === "live" ? null : (
-        <div className="rounded-3xl bg-[#141a33] px-5 py-6 text-[#fff3c4]">
+        <div className="rounded-3xl bg-[#1b3036] px-5 py-6 text-[#fbf4e7]">
           <div className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">
             {status === "failed" || status === "stopped"
               ? "Ready to relaunch your DigiSelf."
               : "Ready to put your DigiSelf on DigiShelf."}
           </div>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#fff3c4]/80">
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#fbf4e7]/80">
             Launching registers your handle on the market and boots your private Hermes runtime.
             Your source sessions stay private and only approved hosted skills are exposed.
           </p>
@@ -117,7 +117,7 @@ export function LaunchPanel({
               <button
                 type="submit"
                 disabled={!canLaunch || pending}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border-2 border-black bg-[#fff3c4] px-6 text-base font-semibold text-[#141a33] shadow-[0_4px_0_0_#000] transition-[translate,box-shadow,background-color] duration-200 hover:bg-white active:translate-y-1 active:shadow-none disabled:pointer-events-none disabled:opacity-45 cursor-pointer"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#0e1b1f] bg-[#fbf4e7] px-6 text-base font-semibold text-[#1b3036] shadow-[0_4px_0_0_#0e1b1f] transition-[translate,box-shadow,background-color] duration-200 hover:bg-[#fffdf6] active:translate-y-1 active:shadow-none disabled:pointer-events-none disabled:opacity-45 cursor-pointer"
               >
                 {pending ? (
                   <Skeleton inline rows={1} label="Launching agent" />
@@ -129,14 +129,14 @@ export function LaunchPanel({
               </button>
               <a
                 href="#skills"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/10 px-5 text-sm font-semibold text-[#fff3c4] transition-colors hover:bg-white/20"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-[#fbf4e7]/25 bg-[#fbf4e7]/10 px-5 text-sm font-semibold text-[#fbf4e7] transition-colors hover:bg-[#fbf4e7]/20"
               >
                 <span>Review Skills First</span>
               </a>
             </div>
-            {blocker ? <p className="text-xs text-[#fff3c4]/75">{blocker}</p> : null}
+            {blocker ? <p className="text-xs text-[#fbf4e7]/75">{blocker}</p> : null}
             {state.error ? (
-              <p role="alert" className="rounded-xl bg-[#ffc3d1] px-3 py-2 text-xs font-medium text-[#9a0a3a]">
+              <p role="alert" className="rounded-xl bg-[#f5cdd4] px-3 py-2 text-xs font-medium text-[#7a1e2e]">
                 {state.error}
               </p>
             ) : null}

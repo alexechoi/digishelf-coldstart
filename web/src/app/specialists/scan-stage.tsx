@@ -134,23 +134,23 @@ export function ScanStage({
       aria-label={variant === "buyer" ? "Scanning draft and buyer evidence" : "Scanning and redacting local transcripts"}
       className={
         embedded
-          ? "flex min-h-[34rem] w-full flex-col overflow-hidden rounded-3xl bg-[#0a0a0a] text-[#fafafa]"
-          : "flex min-h-[calc(100dvh-3.5rem)] w-full flex-col overflow-x-clip bg-[#0a0a0a] text-[#fafafa]"
+          ? "flex min-h-[34rem] w-full flex-col overflow-hidden rounded-3xl bg-gradient-to-b from-[#16272e] to-[#1e343c] text-[#fbf4e7]"
+          : "flex min-h-[calc(100dvh-4.5rem)] w-full flex-col overflow-x-clip bg-gradient-to-b from-[#16272e] to-[#1e343c] text-[#fbf4e7]"
       }
     >
       <div className="mx-auto flex w-full max-w-md flex-col items-center px-6 pt-10">
-        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/80">
-          <ShieldCheck className="size-3.5 text-[#5099f9]" aria-hidden="true" />
+        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#fbf4e7]/15 bg-[#fbf4e7]/8 px-3 py-1 text-xs font-medium text-[#fbf4e7]/85">
+          <ShieldCheck className="size-3.5 text-[#7ee0b5]" aria-hidden="true" />
           <span>{subtitle}</span>
         </div>
 
         <div className="text-center">
-          <div className="text-[3.4rem]/none font-semibold tracking-tight tabular-nums text-white">
+          <div className="text-[3.4rem]/none font-semibold tracking-tight tabular-nums text-[#fbf4e7]">
             <span className={milestone === 2 ? "spec-counter-land" : undefined}>
               {count.toLocaleString("en-GB")}
             </span>
           </div>
-          <div className="mt-1.5 text-sm text-[#a3a3a3]">
+          <div className="mt-1.5 text-sm text-[#c7d6d2]">
             of {totalCount.toLocaleString("en-GB")} {unitLabel}
           </div>
         </div>
@@ -172,7 +172,7 @@ export function ScanStage({
               className="relative h-full overflow-hidden rounded-full"
               style={{
                 width: `${progress * 100}%`,
-                backgroundImage: "linear-gradient(90deg, #ff9a3c, #ff5e3a 55%, #ff2d78)",
+                backgroundImage: "linear-gradient(90deg, #f0a448, #d9643a 55%, #b8425c)",
               }}
             >
               <div className="absolute inset-x-2 top-1 h-1 rounded-full bg-white/30" />
@@ -278,13 +278,13 @@ export function ScanStage({
             </div>
           </div>
 
-          {/* Sweeping #5099f9 scanline + floating specialist rider */}
+          {/* Sweeping pine-teal scanline + floating specialist rider */}
           <div className="spec-scanline pointer-events-none absolute inset-x-0 z-20 h-0">
             <div
               className="absolute left-1/2 top-1/2 h-24 w-[116%] -translate-x-1/2 -translate-y-1/2"
               style={{
                 background:
-                  "radial-gradient(ellipse 50% 55% at center, rgba(80, 153, 249, 0.32), transparent 70%)",
+                  "radial-gradient(ellipse 50% 55% at center, rgba(126, 224, 181, 0.28), transparent 70%)",
                 mixBlendMode: "screen",
               }}
             />
@@ -292,8 +292,8 @@ export function ScanStage({
               className="absolute left-1/2 top-1/2 h-[2px] w-[106%] -translate-x-1/2 -translate-y-1/2 rounded-full"
               style={{
                 background:
-                  "linear-gradient(to right, transparent, #5099f9 22%, #5099f9 78%, transparent)",
-                boxShadow: "0 0 12px 1px rgba(80, 153, 249, 0.5)",
+                  "linear-gradient(to right, transparent, #7ee0b5 22%, #7ee0b5 78%, transparent)",
+                boxShadow: "0 0 12px 1px rgba(126, 224, 181, 0.5)",
               }}
             />
             <div className="absolute left-1/2 top-1/2 size-12 -translate-x-1/2 -translate-y-1/2">

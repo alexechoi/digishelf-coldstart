@@ -92,7 +92,7 @@ export function SellerFlow({
       items.push({
         id: "feedback",
         tag: "local · consultant_notes.md",
-        accent: "#d8c9ff",
+        accent: "#dfd6f5",
         body: feedback.trim().slice(0, 150) + (feedback.length > 150 ? "…" : ""),
         meta: "extracting WHEN/INSPECT",
         align: "right",
@@ -198,7 +198,7 @@ export function SellerFlow({
     const canPublish = !extraction.abstained && activeRules.length > 0;
 
     return (
-      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[#e5e5e5] bg-white" : "flex flex-1 flex-col bg-white"}>
+      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "flex flex-1 flex-col bg-[#dce5eb]"}>
         <FunnelHeader
           step={3}
           totalSteps={3}
@@ -214,17 +214,17 @@ export function SellerFlow({
         <BodyTag className={bodyClass}>
           <div className="spec-rise flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#f5f5f5] px-3 py-1 font-mono text-xs font-medium text-[#171717]">
+              <span className="rounded-full bg-[#e6efdf] px-3 py-1 font-mono text-xs font-medium text-[#223b34]">
                 OWNER APPROVAL DIFF
               </span>
-              <span className="rounded-full bg-[#fdedb0] px-3 py-1 text-xs font-semibold text-[#5a4a00]">
+              <span className="rounded-full bg-[#f7e7b4] px-3 py-1 text-xs font-semibold text-[#5a4a00]">
                 Local preview
               </span>
             </div>
-            <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-[#0a0a0a] sm:text-5xl">
+            <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-[#223b34] sm:text-5xl">
               {extraction.headline}
             </h1>
-            <p className="text-base leading-relaxed text-[#737373] text-pretty">
+            <p className="text-base leading-relaxed text-[#45605a] text-pretty">
               {extraction.subheadline}
             </p>
           </div>
@@ -233,7 +233,7 @@ export function SellerFlow({
             {/* Peach Local Redaction Receipt Card */}
             <section
               aria-label="Local redaction receipt"
-              className="rounded-3xl bg-[#ffcfb5] px-5 py-5 text-[#6b3000]"
+              className="rounded-3xl bg-[#f6d6c2] px-5 py-5 text-[#6b3000]"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-2 text-base font-semibold">
@@ -278,7 +278,7 @@ export function SellerFlow({
             {extraction.abstained ? (
               <section
                 data-abstention-card="true"
-                className="rounded-3xl bg-[#fdedb0] px-5 py-5 text-[#5a4a00]"
+                className="rounded-3xl bg-[#f7e7b4] px-5 py-5 text-[#5a4a00]"
               >
                 <div className="flex items-center gap-2 text-base font-semibold">
                   <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
@@ -295,13 +295,13 @@ export function SellerFlow({
             ) : (
               <>
                 {/* Mint Counterexample Gate Passed Card */}
-                <section className="rounded-3xl bg-[#b9f3e0] px-5 py-5 text-[#17343d]">
+                <section className="rounded-3xl bg-[#d2efe0] px-5 py-5 text-[#17343d]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-2 text-base font-semibold">
                       <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
                       <span>Counterexample Gate: Passed</span>
                     </div>
-                    <span className="rounded-full bg-[#17343d] px-2.5 py-1 font-mono text-xs font-semibold text-[#b9f3e0]">
+                    <span className="rounded-full bg-[#17343d] px-2.5 py-1 font-mono text-xs font-semibold text-[#d2efe0]">
                       0 false rewrites
                     </span>
                   </div>
@@ -319,8 +319,8 @@ export function SellerFlow({
                       key={rule.id}
                       className={`rounded-3xl px-5 py-5 transition-opacity ${
                         enabled
-                          ? "bg-[#d8c9ff] text-[#2e1065]"
-                          : "border border-[#e5e5e5] bg-[#f5f5f5] text-[#525252] opacity-70"
+                          ? "bg-[#dfd6f5] text-[#2e1065]"
+                          : "border border-[rgba(52,94,78,0.2)] bg-[#e6efdf] text-[#3a554e] opacity-70"
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -333,12 +333,12 @@ export function SellerFlow({
                           </span>
                         </div>
 
-                        <label className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-[#171717] cursor-pointer">
+                        <label className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-[#223b34] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={enabled}
                             onChange={() => toggleRule(rule.id)}
-                            className="size-4 accent-[#171717]"
+                            className="size-4 accent-[#245c4b]"
                           />
                           <span>{enabled ? "Approved" : "Excluded"}</span>
                         </label>
@@ -381,7 +381,7 @@ export function SellerFlow({
 
                       {/* Local-Only Source Quote Bubble (Parchment) */}
                       <blockquote className="mt-3.5 rounded-2xl bg-[#efe7dc] px-4 py-3 text-[#111b21]">
-                        <span className="block font-mono text-[11px] font-semibold text-[#525252]">
+                        <span className="block font-mono text-[11px] font-semibold text-[#3a554e]">
                           {rule.local_source_label}
                         </span>
                         <p className="mt-1 font-serif text-sm italic leading-relaxed">
@@ -418,14 +418,14 @@ export function SellerFlow({
             {publishedPreview && canPublish ? (
               <section
                 data-public-listing-preview="true"
-                className="spec-rise rounded-3xl border-2 border-[#2f78dc] bg-white p-5 sm:p-6"
+                className="spec-rise rounded-3xl border-2 border-[#245c4b] bg-[#fcfcf2] p-5 sm:p-6"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#b9f3e0] px-3 py-1 text-xs font-semibold text-[#17343d]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d2efe0] px-3 py-1 text-xs font-semibold text-[#17343d]">
                     <CheckCircle2 className="size-3.5" aria-hidden="true" />
                     Public Listing Preview (Zero Private Rules Exposed)
                   </span>
-                  <span className="font-mono text-xs text-[#737373]">
+                  <span className="font-mono text-xs text-[#45605a]">
                     {activeRules.length} private rules sealed server-side
                   </span>
                 </div>
@@ -433,11 +433,11 @@ export function SellerFlow({
                 <div className="mt-4 flex items-start gap-3.5">
                   <SpecialistBadge size="md" ring="blue" label={title} />
                   <div className="min-w-0 flex-1">
-                    <h2 className="font-serif text-2xl font-medium text-[#0a0a0a]">{title}</h2>
+                    <h2 className="font-serif text-2xl font-medium text-[#223b34]">{title}</h2>
                     {badge ? (
-                      <div className="mt-0.5 text-xs font-medium text-[#009767]">{badge}</div>
+                      <div className="mt-0.5 text-xs font-medium text-[#245c4b]">{badge}</div>
                     ) : null}
-                    <p className="mt-2 text-sm leading-relaxed text-[#525252]">
+                    <p className="mt-2 text-sm leading-relaxed text-[#3a554e]">
                       Reviews a draft against buyer evidence using {activeRules.length}{" "}
                       owner-approved procedures. Free grounded diagnostic; €{priceEur} unlocks 5
                       co-authoring runs.
@@ -445,7 +445,7 @@ export function SellerFlow({
                   </div>
                 </div>
 
-                <pre className="mt-4 overflow-x-auto rounded-2xl bg-[#0a0a0a] p-4 font-mono text-xs leading-relaxed text-[#e5e5e5]">
+                <pre className="mt-4 overflow-x-auto rounded-2xl bg-[#1b3036] p-4 font-mono text-xs leading-relaxed text-[#e5e5e5]">
                   <code>
                     {JSON.stringify(
                       {
@@ -495,7 +495,7 @@ export function SellerFlow({
 
   // STEP 1: Select Local Sources & Private Terms to Scrub
   return (
-    <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[#e5e5e5] bg-white" : "flex flex-1 flex-col bg-white"}>
+    <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "flex flex-1 flex-col bg-[#dce5eb]"}>
       <FunnelHeader
         step={1}
         totalSteps={3}
@@ -511,27 +511,27 @@ export function SellerFlow({
         <div className="spec-rise flex flex-col gap-2.5">
           {ownerHandle ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#141a33] px-3 py-1 font-mono text-xs font-semibold text-[#fff3c4]">
+              <span className="rounded-full bg-[#1b3036] px-3 py-1 font-mono text-xs font-semibold text-[#fbf4e7]">
                 @{ownerHandle}
               </span>
               {typeof sessionCount === "number" ? (
-                <span className="rounded-full bg-[#b9f3e0] px-3 py-1 font-mono text-xs font-semibold text-[#17343d] tabular-nums">
+                <span className="rounded-full bg-[#d2efe0] px-3 py-1 font-mono text-xs font-semibold text-[#17343d] tabular-nums">
                   {sessionCount} {sessionCount === 1 ? "session" : "sessions"} uploaded
                 </span>
               ) : null}
             </div>
           ) : null}
-          <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-[#0a0a0a] sm:text-5xl">
+          <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-[#223b34] sm:text-5xl">
             Extract a specialist locally from real corrections.
           </h1>
-          <p className="text-base leading-relaxed text-[#737373] text-pretty">
+          <p className="text-base leading-relaxed text-[#45605a] text-pretty">
             Compile reusable conditional rules from your own before/after reviews. Secrets, emails,
             and client names are scrubbed on your device before anything is approved.
           </p>
         </div>
 
         {/* Privacy Banner */}
-        <div className="rounded-3xl bg-[#ffcfb5] px-5 py-4 text-[#6b3000]">
+        <div className="rounded-3xl bg-[#f6d6c2] px-5 py-4 text-[#6b3000]">
           <div className="flex items-start gap-3">
             <ShieldCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
             <p className="text-sm font-medium leading-relaxed">
@@ -544,8 +544,8 @@ export function SellerFlow({
           {/* 1-click Presets */}
           <section className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#0a0a0a]">1. Load a Local Source Preset</h2>
-              <span className="text-xs text-[#737373]">Includes abstention test</span>
+              <h2 className="text-sm font-semibold text-[#223b34]">1. Load a Local Source Preset</h2>
+              <span className="text-xs text-[#45605a]">Includes abstention test</span>
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {SELLER_PRESETS.map((preset) => {
@@ -557,14 +557,14 @@ export function SellerFlow({
                     onClick={() => applyPreset(preset.id)}
                     className={`rounded-2xl border px-4 py-3 text-left transition-colors cursor-pointer ${
                       active
-                        ? "border-[#0a0a0a] bg-[#0a0a0a] text-white"
-                        : "border-[#e5e5e5] bg-[#fafafa] text-[#171717] hover:border-[#a3a3a3]"
+                        ? "border-[#245c4b] bg-[#1b3036] text-white"
+                        : "border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] text-[#223b34] hover:border-[#56806c]"
                     }`}
                   >
                     <div className="text-xs font-semibold">{preset.label}</div>
                     <div
                       className={`mt-1 text-xs leading-snug ${
-                        active ? "text-white/75" : "text-[#737373]"
+                        active ? "text-white/75" : "text-[#45605a]"
                       }`}
                     >
                       {preset.shortDesc}
@@ -576,10 +576,10 @@ export function SellerFlow({
           </section>
 
           {/* Local Source Inputs */}
-          <section className="rounded-3xl border border-[#e5e5e5] bg-white p-5 sm:p-6">
+          <section className="rounded-3xl border border-[rgba(52,94,78,0.2)] bg-[#fcfcf2] p-5 sm:p-6">
             <div className="flex flex-col gap-4">
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wide text-[#525252]">
+                <span className="text-xs font-semibold uppercase tracking-wide text-[#3a554e]">
                   Before Draft (or Session Excerpt)
                 </span>
                 <textarea
@@ -589,12 +589,12 @@ export function SellerFlow({
                     setBeforeDraft(e.target.value);
                     setActivePresetId("");
                   }}
-                  className="w-full rounded-2xl border border-[#d4d4d4] bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#0a0a0a] focus:border-[#0a0a0a] focus:outline-none"
+                  className="w-full rounded-2xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2.5 text-sm leading-relaxed text-[#223b34] focus:border-[#245c4b] focus:outline-none"
                 />
               </label>
 
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wide text-[#525252]">
+                <span className="text-xs font-semibold uppercase tracking-wide text-[#3a554e]">
                   Consultant Feedback / Objection
                 </span>
                 <textarea
@@ -604,12 +604,12 @@ export function SellerFlow({
                     setFeedback(e.target.value);
                     setActivePresetId("");
                   }}
-                  className="w-full rounded-2xl border border-[#d4d4d4] bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#0a0a0a] focus:border-[#0a0a0a] focus:outline-none"
+                  className="w-full rounded-2xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2.5 text-sm leading-relaxed text-[#223b34] focus:border-[#245c4b] focus:outline-none"
                 />
               </label>
 
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wide text-[#525252]">
+                <span className="text-xs font-semibold uppercase tracking-wide text-[#3a554e]">
                   After Draft (Revised Section)
                 </span>
                 <textarea
@@ -619,13 +619,13 @@ export function SellerFlow({
                     setAfterDraft(e.target.value);
                     setActivePresetId("");
                   }}
-                  className="w-full rounded-2xl border border-[#d4d4d4] bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#0a0a0a] focus:border-[#0a0a0a] focus:outline-none"
+                  className="w-full rounded-2xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2.5 text-sm leading-relaxed text-[#223b34] focus:border-[#245c4b] focus:outline-none"
                 />
               </label>
 
               <div className="grid gap-4 pt-1 sm:grid-cols-2">
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-[#525252]">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-[#3a554e]">
                     Private Entities to Scrub
                   </span>
                   <input
@@ -633,12 +633,12 @@ export function SellerFlow({
                     value={redactTerms}
                     onChange={(e) => setRedactTerms(e.target.value)}
                     placeholder="AquaFade, Pentaform"
-                    className="min-h-11 w-full rounded-xl border border-[#d4d4d4] bg-white px-3.5 py-2 text-sm text-[#0a0a0a] focus:border-[#0a0a0a] focus:outline-none"
+                    className="min-h-11 w-full rounded-xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2 text-sm text-[#223b34] focus:border-[#245c4b] focus:outline-none"
                   />
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-[#525252]">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-[#3a554e]">
                     Price (€ · 5 runs included)
                   </span>
                   <input
@@ -647,7 +647,7 @@ export function SellerFlow({
                     max={10000}
                     value={priceEur}
                     onChange={(e) => setPriceEur(Math.max(1, Number(e.target.value) || 15))}
-                    className="min-h-11 w-full rounded-xl border border-[#d4d4d4] bg-white px-3.5 py-2 font-mono text-sm text-[#0a0a0a] focus:border-[#0a0a0a] focus:outline-none"
+                    className="min-h-11 w-full rounded-xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2 font-mono text-sm text-[#223b34] focus:border-[#245c4b] focus:outline-none"
                   />
                 </label>
               </div>
@@ -655,20 +655,20 @@ export function SellerFlow({
           </section>
 
           {/* Exact Local CLI Command */}
-          <section className="rounded-3xl border border-[#e5e5e5] bg-[#fafafa] p-5">
+          <section className="rounded-3xl border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#0a0a0a]">
-                <Terminal className="size-4 text-[#5099f9]" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#223b34]">
+                <Terminal className="size-4 text-[#245c4b]" aria-hidden="true" />
                 <span>Run the same extractor from your terminal</span>
               </div>
               <button
                 type="button"
                 onClick={handleCopyCli}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-xs font-medium text-[#171717] hover:bg-[#f5f5f5] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3 py-1 text-xs font-medium text-[#223b34] hover:bg-[#e6efdf] cursor-pointer"
               >
                 {copiedCli ? (
                   <>
-                    <Check className="size-3.5 text-[#009767]" aria-hidden="true" />
+                    <Check className="size-3.5 text-[#245c4b]" aria-hidden="true" />
                     <span>Copied</span>
                   </>
                 ) : (
@@ -679,7 +679,7 @@ export function SellerFlow({
                 )}
               </button>
             </div>
-            <pre className="mt-3 overflow-x-auto rounded-2xl bg-[#0a0a0a] p-4 font-mono text-xs leading-relaxed text-[#e5e5e5]">
+            <pre className="mt-3 overflow-x-auto rounded-2xl bg-[#1b3036] p-4 font-mono text-xs leading-relaxed text-[#e5e5e5]">
               <code>{cliCommand}</code>
             </pre>
           </section>
@@ -695,7 +695,7 @@ export function SellerFlow({
               <span>Scan &amp; Extract Locally</span>
               <ArrowRight className="size-5" aria-hidden="true" />
             </button>
-            <p className="text-xs text-[#737373]">
+            <p className="text-xs text-[#45605a]">
               Preview 1-page owner diff before anything is published
             </p>
           </div>

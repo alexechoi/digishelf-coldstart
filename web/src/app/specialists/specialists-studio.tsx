@@ -30,7 +30,7 @@ export function SpecialistsStudio({
       <div
         role="tablist"
         aria-label="Specialists Studio mode"
-        className="grid w-full grid-cols-2 items-center gap-1 rounded-2xl border border-[#e5e5e5] bg-[#f5f5f5] p-1 sm:inline-flex sm:w-auto sm:rounded-full"
+        className="grid w-full grid-cols-2 items-center gap-1 rounded-2xl border border-[rgba(52,94,78,0.2)] bg-[#e6efdf]/85 p-1 sm:inline-flex sm:w-auto sm:rounded-full"
       >
         <button
           type="button"
@@ -39,8 +39,8 @@ export function SpecialistsStudio({
           onClick={() => handleModeChange("buyer")}
           className={`rounded-xl px-3 py-2 text-center text-xs font-semibold leading-tight transition-all sm:rounded-full sm:px-4 sm:text-sm cursor-pointer ${
             mode === "buyer"
-              ? "bg-[#171717] text-[#fafafa] shadow-xs"
-              : "text-[#525252] hover:text-[#0a0a0a]"
+              ? "bg-[#245c4b] text-[#fffdf3] shadow-xs"
+              : "text-[#33554a] hover:text-[#223b34]"
           }`}
         >
           Audit &amp; Upgrade Draft (Buyer)
@@ -52,8 +52,8 @@ export function SpecialistsStudio({
           onClick={() => handleModeChange("extract")}
           className={`rounded-xl px-3 py-2 text-center text-xs font-semibold leading-tight transition-all sm:rounded-full sm:px-4 sm:text-sm cursor-pointer ${
             mode === "extract"
-              ? "bg-[#171717] text-[#fafafa] shadow-xs"
-              : "text-[#525252] hover:text-[#0a0a0a]"
+              ? "bg-[#245c4b] text-[#fffdf3] shadow-xs"
+              : "text-[#33554a] hover:text-[#223b34]"
           }`}
         >
           Extract Specialist (Seller, Local-First)

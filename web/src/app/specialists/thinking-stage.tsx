@@ -77,8 +77,8 @@ export function ThinkingStage({
       aria-live="polite"
       className={
         embedded
-          ? "flex min-h-[24rem] w-full flex-col items-center justify-center rounded-3xl border border-[#e5e5e5] bg-white px-6 py-10 text-center"
-          : "flex min-h-[calc(100dvh-7rem)] w-full flex-col items-center justify-center bg-white px-6 py-12 text-center"
+          ? "flex min-h-[24rem] w-full flex-col items-center justify-center rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 px-6 py-10 text-center"
+          : "flex min-h-[calc(100dvh-8.5rem)] w-full flex-col items-center justify-center bg-[#dce5eb] px-6 py-12 text-center"
       }
     >
       <div className="flex w-full max-w-sm flex-col items-center">
@@ -103,7 +103,7 @@ export function ThinkingStage({
             <SpecialistBadge size="full" ring="blue" label="Specialist Compiling Revision" />
           </div>
           <div className="spec-thought-badge">
-            <Sparkles className="size-5 text-[#2f78dc]" />
+            <Sparkles className="size-5 text-[#245c4b]" />
           </div>
         </div>
 
@@ -115,13 +115,13 @@ export function ThinkingStage({
 
         <div
           aria-hidden="true"
-          className="mt-4 h-3.5 w-full max-w-[15rem] overflow-hidden rounded-full bg-[#f5f5f5]"
+          className="mt-4 h-3.5 w-full max-w-[15rem] overflow-hidden rounded-full bg-[#e3d7c6]"
         >
           <div className="spec-rainbow-fill" style={{ width: `${barWidth}%` }} />
         </div>
 
-        <p className="mt-8 inline-flex max-w-xs items-center justify-center gap-1.5 text-xs leading-relaxed text-[#737373]">
-          <ShieldCheck className="size-4 shrink-0 text-[#009767]" aria-hidden="true" />
+        <p className="mt-8 inline-flex max-w-xs items-center justify-center gap-1.5 text-xs leading-relaxed text-[#45605a]">
+          <ShieldCheck className="size-4 shrink-0 text-[#245c4b]" aria-hidden="true" />
           <span>{detail}</span>
         </p>
       </div>
