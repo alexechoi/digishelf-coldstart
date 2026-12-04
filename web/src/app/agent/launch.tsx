@@ -74,13 +74,13 @@ export function LaunchPanel({
       ) : null}
 
       {status === "live" && handle ? (
-        <div className="rounded-3xl bg-[#d2efe0] px-5 py-5 text-[#173a2f]">
+        <div className="rounded-3xl bg-success-tint px-5 py-5 text-success">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-2 text-base font-semibold">
               <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
               <span>@{handle} is live on DigiShelf</span>
             </div>
-            <span className="rounded-full bg-[#173a2f] px-3 py-1 font-mono text-xs font-semibold text-[#d2efe0]">
+            <span className="rounded-full bg-success px-3 py-1 font-mono text-xs font-semibold text-success-tint">
               Hosted &amp; ready
             </span>
           </div>
@@ -102,7 +102,7 @@ export function LaunchPanel({
       ) : null}
 
       {working || status === "live" ? null : (
-        <div className="rounded-3xl bg-[#1b3036] px-5 py-6 text-[#fbf4e7]">
+        <div className="rounded-3xl bg-foreground px-5 py-6 text-[#fbf4e7]">
           <div className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">
             {status === "failed" || status === "stopped"
               ? "Ready to relaunch your DigiSelf."
@@ -117,7 +117,7 @@ export function LaunchPanel({
               <button
                 type="submit"
                 disabled={!canLaunch || pending}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#0e1b1f] bg-[#fbf4e7] px-6 text-base font-semibold text-[#1b3036] shadow-[0_4px_0_0_#0e1b1f] transition-[translate,box-shadow,background-color] duration-200 hover:bg-[#fffdf6] active:translate-y-1 active:shadow-none disabled:pointer-events-none disabled:opacity-45 cursor-pointer"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-[#fbf4e7] px-6 text-base font-semibold text-foreground shadow-[0_4px_0_0_var(--ds-ink)] transition-[translate,box-shadow,background-color] duration-200 hover:bg-[#fffdf6] active:translate-y-1 active:shadow-none disabled:pointer-events-none disabled:opacity-45 cursor-pointer"
               >
                 {pending ? (
                   <Skeleton inline rows={1} label="Launching agent" />

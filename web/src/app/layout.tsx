@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { EB_Garamond, Geist, Geist_Mono } from "next/font/google";
+import "../../public/willowbay/theme.css";
 import "./globals.css";
 import { SiteHeader } from "./site-header";
 

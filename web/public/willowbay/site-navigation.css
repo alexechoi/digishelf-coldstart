@@ -7,10 +7,12 @@
   overflow-x: auto;
   scrollbar-width: thin;
   padding: 4px;
-  border: 1px solid #b4866f;
+  border: 1px solid var(--ds-glass-border);
   border-radius: 26px;
-  background: #fffaf3f5;
-  box-shadow: 0 2px 6px #4023161f;
+  background: var(--ds-glass-fill);
+  -webkit-backdrop-filter: var(--ds-glass-filter);
+  backdrop-filter: var(--ds-glass-filter);
+  box-shadow: var(--ds-glass-shadow);
 }
 .site-navigation a {
   display: block;

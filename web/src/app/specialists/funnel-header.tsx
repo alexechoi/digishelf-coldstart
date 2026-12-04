@@ -19,8 +19,8 @@ export function FunnelHeader({ step, totalSteps, canGoBack, onBack, label, embed
       data-funnel-header="true"
       className={
         embedded
-          ? "w-full border-b border-[rgba(52,94,78,0.16)] bg-[#fbf4e7]/85"
-          : "sticky top-[4.5rem] z-20 w-full border-b border-[#dfcbb5] bg-[#fbf4e7]/92 backdrop-blur supports-[backdrop-filter]:bg-[#fbf4e7]/88"
+          ? "w-full border-b border-border bg-card"
+          : "sticky top-[4.5rem] z-20 w-full border-b border-border spec-funnel-header"
       }
     >
       <div className="mx-auto flex h-14 w-full max-w-2xl items-center justify-between px-4 sm:px-6">
@@ -29,7 +29,7 @@ export function FunnelHeader({ step, totalSteps, canGoBack, onBack, label, embed
           aria-label="Back"
           disabled={!canGoBack}
           onClick={onBack}
-          className="inline-flex min-h-12 min-w-12 -ms-2 shrink-0 items-center justify-center rounded-lg text-[#45605a] transition-colors hover:bg-[#e6efdf] hover:text-[#223b34] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c4b] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+          className="inline-flex min-h-12 min-w-12 -ms-2 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
         >
           <ArrowLeft className="size-6" aria-hidden="true" />
         </button>
@@ -44,13 +44,13 @@ export function FunnelHeader({ step, totalSteps, canGoBack, onBack, label, embed
         >
           <div className="relative flex h-3 w-full items-center overflow-hidden rounded-full bg-[#e3d7c6]">
             <div
-              className="relative h-full rounded-full bg-[#245c4b] transition-[width] duration-700 ease-out motion-reduce:transition-none after:absolute after:inset-x-1.5 after:top-0.5 after:h-0.5 after:rounded-full after:bg-white/35"
+              className="relative h-full rounded-full bg-primary transition-[width] duration-700 ease-out motion-reduce:transition-none after:absolute after:inset-x-1.5 after:top-0.5 after:h-0.5 after:rounded-full after:bg-white/35"
               style={{ width: `${pct}%` }}
             />
           </div>
         </div>
 
-        <span className="shrink-0 text-sm font-medium tabular-nums text-[#45605a]">
+        <span className="shrink-0 text-sm font-medium tabular-nums text-muted-foreground">
           {step} of {totalSteps}
         </span>
       </div>

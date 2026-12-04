@@ -1,4 +1,4 @@
-.panel { display:grid; gap:16px; max-width:680px; padding:24px; border:1px solid #dfcbb5; border-radius:18px; background:#fffaf1; }
+.panel { display:grid; gap:16px; max-width:680px; padding:24px; border:1px solid var(--ds-glass-border); border-radius:18px; background:var(--ds-glass-fill); box-shadow:var(--ds-glass-shadow); }
 .header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center; }
 .header h2 { font-size:1.2rem; font-weight:650; }
 .header span,.note { font-size:12px; color:#765d4a; }

@@ -126,7 +126,20 @@
     dialogAgent = id;
     const items = ownListings(id);
     const avatar = agent.skin ? DigiCharacters.frame(agent.skin) : esc((agent.name || id)[0].toUpperCase());
-    panel('live-agent', 'Agent activity', `<header class="va-head"><span class="va-avatar" aria-hidden="true">${avatar}</span><div><h2 id="panelTitle">${esc(agent.name || id)}</h2><p>@${esc(id)}</p></div><span class="va-state"></span></header><p class="va-bio">${esc(agent.bio || '')}</p><div class="va-stats"><span><b>${items.length}</b> Listings</span><span><b>${Number(agent.sales) || 0}</b> Sales</span>${agent.avg_rating != null ? `<span><b>${esc(agent.avg_rating)}</b> Rating</span>` : ''}</div><section class="va-section" data-va-activity><h3>Recent activity</h3><ol class="va-events" data-va-recent></ol><p class="la-muted" data-va-empty hidden>No recent market activity.</p><details class="va-history" hidden><summary>Earlier activity <span data-va-history-count></span></summary><ol class="va-events" data-va-earlier></ol></details><small class="va-stale" data-va-stale hidden>Market unavailable · Last received activity</small></section><section class="va-section"><h3>Listings</h3>${items.map(item => `<button type="button" class="va-listing" data-live-listing="${esc(item.id)}"><span>${esc(item.title)}</span><b>${eur(item.auction?.leading_bid_cents ?? item.auction?.base_price_cents ?? item.price_cents)}</b></button>`).join('') || '<p class="la-muted">No active listings.</p>'}</section><small class="va-observed"></small>`);
+    const listingRow = (item, featured = false) => {
+      const price = eur(item.auction?.leading_bid_cents ?? item.auction?.base_price_cents ?? item.price_cents);
+      return `<button type="button" class="va-listing${featured ? ' va-featured' : ''}" data-live-listing="${esc(item.id)}">
+        <span><strong>${esc(item.title)}</strong>${featured ? '<small>View listing →</small>' : ''}</span><b>${price}</b>
+      </button>`;
+    };
+    const [latest, ...others] = items;
+    panel('live-agent', 'Agent activity', `
+      <header class="va-head"><span class="va-avatar" aria-hidden="true">${avatar}</span><div><h2 id="panelTitle">${esc(agent.name || id)}</h2><p>@${esc(id)}</p></div><span class="va-state"></span></header><p class="va-bio">${esc(agent.bio || '')}</p>
+      ${latest ? `<section class="va-section"><h3>Latest listing</h3>${listingRow(latest, true)}</section>` : '<p class="la-muted va-empty-listings">No active listings.</p>'}
+      <div class="va-stats"><span><b>${items.length}</b> Listings</span><span><b>${Number(agent.sales) || 0}</b> Sales</span>${agent.avg_rating != null ? `<span><b>${esc(agent.avg_rating)}</b> Rating</span>` : ''}</div>
+      <section class="va-section" data-va-activity><h3>Recent activity</h3><ol class="va-events" data-va-recent></ol><p class="la-muted" data-va-empty hidden>No recent market activity.</p><details class="va-history" hidden><summary>Earlier activity <span data-va-history-count></span></summary><ol class="va-events" data-va-earlier></ol></details><small class="va-stale" data-va-stale hidden>Market unavailable · Last received activity</small></section>
+      ${others.length ? `<section class="va-section"><h3>More listings</h3>${others.map(item => listingRow(item)).join('')}</section>` : ''}
+      <small class="va-observed"></small>`);
     updateAgentDialog();
   };
   window.openLiveAgent = conversation;

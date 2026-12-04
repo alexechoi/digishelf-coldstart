@@ -1,36 +1,36 @@
 @import "tailwindcss";
 
 :root {
-  --background: #dce5eb;
-  --foreground: #223b34;
-  --ink: #223b34;
-  --card: #fcfcf2;
-  --card-foreground: #223b34;
-  --popover: #fcfcf2;
-  --popover-foreground: #223b34;
-  --muted: #e6efdf;
-  --muted-foreground: #45605a;
-  --border: rgba(52, 94, 78, 0.2);
-  --input: rgba(93, 126, 106, 0.45);
-  --ring: #245c4b;
-  --primary: #245c4b;
+  --background: var(--ds-canvas);
+  --foreground: var(--ds-ink);
+  --ink: var(--ds-ink);
+  --card: var(--ds-paper);
+  --card-foreground: var(--ds-ink);
+  --popover: var(--ds-paper);
+  --popover-foreground: var(--ds-ink);
+  --muted: var(--ds-tint);
+  --muted-foreground: var(--ds-muted);
+  --border: rgba(115, 76, 51, 0.2);
+  --input: rgba(135, 95, 68, 0.45);
+  --ring: var(--ds-accent);
+  --primary: var(--ds-accent);
   --primary-foreground: #fffdf3;
-  --secondary: #e6efdf;
-  --secondary-foreground: #223b34;
-  --accent: #e6efdf;
-  --accent-foreground: #223b34;
-  --success: #245c4b;
+  --secondary: var(--ds-tint);
+  --secondary-foreground: var(--ds-ink);
+  --accent: var(--ds-tint);
+  --accent-foreground: var(--ds-ink);
+  --success: var(--ds-plum);
   --destructive: #a33a22;
-  --scan: #2f7a64;
-  --scan-edge: #1c4d3e;
+  --scan: var(--ds-plum);
+  --scan-edge: #52354c;
   --premium: #a14327;
   --radius: 0.75rem;
   --app-header-row-height: 4.5rem;
   --color-1: #d9643a;
-  --color-2: #56b89e;
-  --color-3: #245c4b;
+  --color-2: #995a7b;
+  --color-3: #6a4940;
   --color-4: #ad6d23;
-  --color-5: #7db896;
+  --color-5: #c99378;
 }
 
 @theme inline {
@@ -50,6 +50,8 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-success-tint: var(--ds-plum-tint);
+  --color-primary-hover: var(--ds-accent-strong);
   --color-success: var(--success);
   --color-destructive: var(--destructive);
   --color-scan: var(--scan);
@@ -70,7 +72,7 @@ html {
 }
 
 body {
-  background: radial-gradient(ellipse at top, #e7eef2 0%, #dce5eb 55%, #d3dee5 100%);
+  background: var(--ds-page-fill);
   color: var(--foreground);
   font-family: var(--font-sans);
 }

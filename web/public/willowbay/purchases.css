@@ -5,7 +5,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   color: #fffaf0;
-  background: #394e50;
+  background: #463639;
 }
 #purchased-view::before {
   content: "";
@@ -13,7 +13,7 @@
   inset: -18px;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(160deg, #203b50c9, #2d40319e 65%, #29371bc4),
+  background: linear-gradient(160deg, #31262dcd, #533c40ad 65%, #392930d1),
     var(--village-map-art, url(assets/christmas-market.webp)) center / cover;
   filter: blur(9px);
 }
@@ -38,12 +38,14 @@
 .purchased-card {
   min-width: 0;
   padding: clamp(.85rem, 1.6vw, 1.25rem);
-  border: 1px solid #fff9;
+  border: 1px solid var(--ds-glass-border);
   border-radius: 1.25rem;
-  background: linear-gradient(145deg, #fffdf6e3, #f8f6eadb 60%, #ebece1c4);
-  box-shadow: inset 0 1px 1px #fffd, 0 10px 24px #17262529;
-  color: #252b25;
+  color: var(--ds-ink);
   overflow-wrap: anywhere;
+  background: var(--ds-glass-fill);
+  -webkit-backdrop-filter: var(--ds-glass-filter);
+  backdrop-filter: var(--ds-glass-filter);
+  box-shadow: var(--ds-glass-shadow);
 }
 .purchased-order > summary {
   display: grid;
@@ -61,20 +63,20 @@
   grid-row: 1 / 3;
   width: .5rem;
   height: .5rem;
-  border: solid #51594f;
+  border: solid var(--ds-muted);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
 .purchased-order[open] > summary::after { transform: rotate(225deg); }
 .purchased-order h2 { grid-column: 1; grid-row: 1; margin: 0; font: 650 1.05rem/1.35 system-ui, sans-serif; }
-.purchased-seller { grid-column: 1; grid-row: 2; color: #51594f; font-size: .875rem; }
+.purchased-seller { grid-column: 1; grid-row: 2; color: var(--ds-muted); font-size: .875rem; }
 .purchased-name { font-weight: 600; }
 .purchased-handle { margin-left: .4rem; overflow-wrap: anywhere; }
 .purchased-portrait { grid-column: 2; grid-row: 1 / 3; width: 3.2rem; }
 .purchased-meta { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: .7rem; margin-top: .35rem; font-variant-numeric: tabular-nums; }
 .purchased-price { font-weight: 650; }
-.purchased-state { font-size: .875rem; color: #465543; text-transform: capitalize; }
-.purchased-body { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #44523c40; }
+.purchased-state { font-size: .875rem; color: var(--ds-muted); text-transform: capitalize; }
+.purchased-body { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #795d4a40; }
 .purchased-brief-label { margin: 0 0 .25rem; font: 650 .875rem/1.4 system-ui, sans-serif; }
 .purchased-brief { margin: 0 0 .75rem; line-height: 1.55; white-space: pre-wrap; }
 #purchased-view [hidden] { display: none !important; }
@@ -84,15 +86,15 @@
 .purchased-actions button {
   min-height: 44px;
   padding: .55rem 1rem;
-  border: 1px solid #67725b80;
+  border: 1px solid #89736280;
   border-radius: 2rem;
   background: #fff8;
-  color: #30402e;
+  color: var(--ds-ink);
   font: 600 .875rem/1.4 system-ui, sans-serif;
 }
-.purchased-actions button:first-child { background: #344a39; color: #fffdf4; }
+.purchased-actions button:first-child { background: var(--ds-accent); color: #fffdf4; }
 .purchased-actions button:hover { box-shadow: inset 0 0 0 1px currentColor; }
-.purchased-note, .purchased-receipt { display: block; margin-top: .65rem; color: #51594f; }
+.purchased-note, .purchased-receipt { display: block; margin-top: .65rem; color: var(--ds-muted); }
 .purchased-note { font-size: .9375rem; }
 .purchased-receipt { font-size: .8125rem; }
 .purchased-skeleton { display: grid; align-content: center; gap: 1.45rem; min-height: 7rem; }

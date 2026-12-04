@@ -142,7 +142,7 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
               </p>
             )}
             {sessions > 0 ? (
-              <div className="mt-2 rounded-3xl bg-[#1b3036] px-5 py-5 text-[#fbf4e7]">
+              <div className="mt-2 rounded-3xl bg-foreground px-5 py-5 text-[#fbf4e7]">
                 <div className="font-serif text-xl font-medium tracking-tight">
                   {sessions} {sessions === 1 ? "session" : "sessions"} ready to scan
                 </div>
@@ -153,7 +153,7 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <a
                     href="#skills"
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border-2 border-[#0e1b1f] bg-[#fbf4e7] px-5 text-sm font-semibold text-[#1b3036] shadow-[0_4px_0_0_#0e1b1f] transition-[translate,box-shadow,background-color] duration-200 hover:bg-[#fffdf6] active:translate-y-1 active:shadow-none"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-[#fbf4e7] px-5 text-sm font-semibold text-foreground shadow-[0_4px_0_0_var(--ds-ink)] transition-[translate,box-shadow,background-color] duration-200 hover:bg-[#fffdf6] active:translate-y-1 active:shadow-none"
                   >
                     Scan sessions &amp; review skills →
                   </a>

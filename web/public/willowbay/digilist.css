@@ -18,7 +18,7 @@
   border: 1px solid #fff9;
   border-radius: 13px;
   overflow: hidden;
-  box-shadow: 0 2px 6px #263b3233;
+  box-shadow: 0 2px 6px #432d2433;
 }
 .digilist-brand img { display: block; width: 100%; height: 100%; }
 #market-menu { top: calc(max(14px, env(safe-area-inset-top)) + 69px); }
@@ -33,9 +33,9 @@
   padding: 0;
   border: 1px solid #fff9;
   border-radius: 50%;
-  background: #1c342eeb;
+  background: #3e2d26eb;
   color: #fff9e9;
-  box-shadow: 0 2px 8px #18342b26;
+  box-shadow: 0 2px 8px #49302626;
   font: 400 24px/1 system-ui, sans-serif;
 }
 .willowbay-music[data-muted="true"]::after {
@@ -48,7 +48,7 @@
   rotate: -48deg;
   border-radius: 2px;
   background: currentColor;
-  box-shadow: 0 0 0 1px #1c342e;
+  box-shadow: 0 0 0 1px var(--ds-ink);
 }
 #market-tools h1,
 .catalog-head h1,
@@ -77,7 +77,7 @@
   border-radius: 12px;
   text-align: center;
 }
-.digilist-stats div:nth-child(2) { background: #e3ecde; color: #2b6049; }
+.digilist-stats div:nth-child(2) { background: var(--ds-tint); color: var(--ds-accent); }
 .digilist-stats div:nth-child(3) { background: #e5e9f2; color: #365582; }
 .digilist-stats div:nth-child(4) { background: #f5ebce; color: #70551e; }
 .digilist-stats dt { font-size: .82rem; }
@@ -130,9 +130,9 @@
 .digilist-chart {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(76px, 1fr);
-  background: #172826;
+  background: var(--ds-ink);
   color: #fbf3df;
-  border: 1px solid #2e4039;
+  border: 1px solid var(--ds-ink);
   border-radius: 15px;
   overflow: hidden;
 }
@@ -140,7 +140,7 @@
 .digilist-chart a { color: inherit; text-decoration: none; }
 .digilist-chart a:hover { text-decoration: underline; text-underline-offset: .18em; }
 .digilist-chart h3 { font: 400 clamp(1.04rem, 2vw, 1.45rem)/1.16 var(--digilist-display); }
-.digilist-chart .digilist-chart-seller { color: #c6d3c5; font-size: .78rem; margin-bottom: 4px; }
+.digilist-chart .digilist-chart-seller { color: var(--ds-line); font-size: .78rem; margin-bottom: 4px; }
 .digilist-chart-art { min-width: 0; height: 100%; width: 100%; min-height: 205px; object-fit: cover; }
 .digilist-chart-legend {
   display: flex; flex-wrap: wrap; gap: 3px 11px;
@@ -151,7 +151,7 @@
 .digilist-chart-legend strong { font-variant-numeric: tabular-nums; }
 .digilist-chart canvas { display: block; width: 100%; height: 108px; }
 .digilist-stalls > summary { font: 400 1.35rem var(--digilist-display); }
-.stall-watch { color: var(--green); font-weight: 650; text-underline-offset: 3px; justify-self: start; }
+.stall-watch { color: var(--ds-accent); font-weight: 650; text-underline-offset: 3px; justify-self: start; }
 
 @media (max-width: 1020px) {
   .digilist-chart { grid-template-columns: minmax(0, 2.2fr) minmax(60px, 1fr); }

@@ -248,7 +248,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
   // INTERSTITIAL BEFORE STEP 4: Revision in progress
   if (step === "thinking") {
     return (
-      <div className={embedded ? "overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85" : undefined}>
+      <div className={embedded ? "overflow-hidden rounded-3xl spec-flow-panel" : undefined}>
         <FunnelHeader
           step={4}
           totalSteps={4}
@@ -279,7 +279,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
     const inspectedEvidence = evidence.find((e) => e.id === inspectedEvidenceId) ?? null;
 
     return (
-      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "spec-report"}>
+      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl spec-flow-panel" : "spec-report"}>
         <FunnelHeader
           step={3}
           totalSteps={4}
@@ -291,7 +291,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
         <BodyTag className={embedded ? "mx-auto flex w-full max-w-2xl flex-1 flex-col gap-7 px-4 pb-10 pt-6 sm:px-6" : "mx-auto flex w-full max-w-2xl flex-1 flex-col gap-7 px-5 pb-16 pt-8 sm:px-6"}>
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6efdf] px-3 py-1 font-mono text-xs font-medium text-[#223b34]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 font-mono text-xs font-medium text-foreground">
                 FREE DIAGNOSTIC
               </span>
               {diagnostic.is_demo_simulation ? (
@@ -299,15 +299,15 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                   Demo simulation
                 </span>
               ) : null}
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(52,94,78,0.2)] bg-[#fcfcf2] px-3 py-1 font-mono text-xs text-[#45605a] tabular-nums">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 font-mono text-xs text-muted-foreground tabular-nums">
                 {diagnostic.word_count} / {diagnostic.word_limit} words
               </span>
             </div>
 
-            <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-[#223b34] sm:text-5xl">
+            <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-foreground sm:text-5xl">
               {diagnostic.headline}
             </h1>
-            <p className="text-base leading-relaxed text-[#45605a] text-pretty">
+            <p className="text-base leading-relaxed text-muted-foreground text-pretty">
               {diagnostic.subheadline}
             </p>
           </div>
@@ -316,7 +316,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
             {/* Midnight Navy Score Hero Card */}
             <section
               aria-label="Diagnostic score summary"
-              className="overflow-hidden rounded-3xl bg-[#294d41] px-5 py-6 text-[#fbf4e7] sm:px-6"
+              className="overflow-hidden rounded-3xl bg-primary px-5 py-6 text-[#fbf4e7] sm:px-6"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -353,7 +353,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                       className="h-full rounded-full"
                       style={{
                         width: `${diagnostic.score}%`,
-                        backgroundColor: isClean ? "#b8d5ae" : "#e4ae75",
+                        backgroundColor: isClean ? "var(--ds-tint)" : "#e4ae75",
                       }}
                     />
                   </div>
@@ -364,14 +364,14 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                     Projected with specialist
                   </div>
                   <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
-                    <span className="text-4xl font-semibold tracking-tight text-[#e4eddc] sm:text-5xl">
+                    <span className="text-4xl font-semibold tracking-tight text-secondary sm:text-5xl">
                       {diagnostic.projected_score}
                     </span>
                     <span className="text-base text-[#fbf4e7]/65">/ {diagnostic.max_score}</span>
                   </div>
                   <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/15">
                     <div
-                      className="h-full rounded-full bg-[#e4eddc]"
+                      className="h-full rounded-full bg-secondary"
                       style={{ width: `${diagnostic.projected_score}%` }}
                     />
                   </div>
@@ -383,20 +383,20 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
             {diagnostic.preserved_claims.map((claim, idx) => (
               <section
                 key={idx}
-                className="rounded-3xl bg-[#e4eddc] px-5 py-5 text-[#17343d]"
+                className="rounded-3xl bg-secondary px-5 py-5 text-foreground"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-2 text-base font-semibold">
                     <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
                     <span>Verified Claim Preserved</span>
                   </div>
-                  <span className="rounded-full bg-[#17343d]/10 px-2.5 py-1 font-mono text-xs font-semibold">
+                  <span className="rounded-full bg-foreground/10 px-2.5 py-1 font-mono text-xs font-semibold">
                     Counterexample Gate: 0 false rewrites
                   </span>
                 </div>
 
                 <blockquote className="mt-3.5 rounded-2xl bg-[#efe7dc] px-4 py-3 text-sm leading-relaxed text-[#111b21]">
-                  <span className="block font-mono text-[11px] uppercase tracking-wide text-[#3a554e]">
+                  <span className="block font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
                     Verbatim draft quote
                   </span>
                   <p className="mt-1 font-serif text-base italic">“{claim.draft_quote}”</p>
@@ -415,8 +415,8 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                       }
                       className={`rounded-full px-2.5 py-1 font-mono text-xs font-semibold transition-colors cursor-pointer ${
                         inspectedEvidenceId === evId
-                          ? "bg-[#17343d] text-white"
-                          : "bg-white/75 text-[#17343d] hover:bg-white"
+                          ? "bg-foreground text-white"
+                          : "bg-white/75 text-foreground hover:bg-white"
                       }`}
                     >
                       {evId}
@@ -448,7 +448,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
 
                 {/* Parchment Verbatim Draft Quote Bubble */}
                 <blockquote className="mt-3.5 rounded-2xl bg-[#efe7dc] px-4 py-3 text-[#111b21]">
-                  <span className="block font-mono text-[11px] uppercase tracking-wide text-[#3a554e]">
+                  <span className="block font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
                     Verbatim quote from your draft
                   </span>
                   <p className="mt-1 font-serif text-base italic leading-relaxed">
@@ -489,15 +489,15 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
 
             {/* Inline clicked evidence inspector */}
             {inspectedEvidence ? (
-              <div className="rounded-2xl border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-4 py-3.5 text-sm text-[#223b34]">
+              <div className="rounded-2xl border border-border bg-background px-4 py-3.5 text-sm text-foreground">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-[#245c4b]">
+                  <span className="font-mono text-xs font-semibold text-primary">
                     Inspected Buyer Evidence · {inspectedEvidence.id}
                   </span>
                   <button
                     type="button"
                     onClick={() => setInspectedEvidenceId(null)}
-                    className="text-xs text-[#45605a] underline cursor-pointer"
+                    className="text-xs text-muted-foreground underline cursor-pointer"
                   >
                     Close
                   </button>
@@ -507,14 +507,14 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
             ) : null}
 
             {/* Locked Co-Authoring & Privacy Guarantee Box */}
-            <section className="rounded-3xl border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-5 py-5">
+            <section className="rounded-3xl border border-border bg-background px-5 py-5">
               <div className="flex items-start gap-3.5">
-                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[#245c4b] text-white">
+                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary text-white">
                   <Lock className="size-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold text-[#223b34]">
+                    <h2 className="text-base font-semibold text-foreground">
                       Unlock full co-authoring &amp; follow-up revisions
                     </h2>
                     <span className="rounded-full bg-[#f7e7b4] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#5a4a00]">
@@ -522,7 +522,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                       {selectedSpecialist.max_runs_per_order} runs included
                     </span>
                   </div>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#3a554e]">
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
                     Seller&apos;s private rules stay server-side. Your draft &amp; notes are never
                     stored or shared with the seller. Every number in the rewrite is mechanically
                     verified against your supplied evidence.
@@ -563,7 +563,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
     const runsLeft = Math.max(0, revision.max_runs - revision.run_number);
 
     return (
-      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "spec-report"}>
+      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl spec-flow-panel" : "spec-report"}>
         <FunnelHeader
           step={4}
           totalSteps={4}
@@ -578,10 +578,10 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
             {/* Editorial Serif Headline + Bordered Specialist Identity Card */}
             <header className="flex flex-col items-start">
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#e4eddc] px-3 py-1 font-mono text-xs font-semibold text-[#17343d] tabular-nums">
+                <span className="rounded-full bg-secondary px-3 py-1 font-mono text-xs font-semibold text-foreground tabular-nums">
                   Run {revision.run_number} of {revision.max_runs} used
                 </span>
-                <span className="rounded-full border border-[rgba(52,94,78,0.2)] bg-[#fcfcf2] px-3 py-1 font-mono text-xs text-[#3a554e] tabular-nums">
+                <span className="rounded-full border border-border bg-card px-3 py-1 font-mono text-xs text-muted-foreground tabular-nums">
                   {revision.revised_word_count} / {revision.word_limit} words verified
                 </span>
                 {revision.is_demo_simulation ? (
@@ -591,28 +591,28 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                 ) : null}
               </div>
 
-              <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-[#223b34] sm:text-5xl">
+              <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-foreground sm:text-5xl">
                 {revision.preserved_count > 0
                   ? "Your measured pilot stood up — tightened for assessors."
                   : "Evidence-grounded revision ready for submission."}
               </h1>
 
               {/* Signature Bordered Specialist Identity Card */}
-              <div className="mt-7 flex w-full flex-col gap-3 rounded-2xl border-2 border-[#245c4b] bg-[#fcfcf2] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-7 flex w-full flex-col gap-3 rounded-2xl border-2 border-primary bg-card px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                   <SpecialistBadge size="sm" label={selectedSpecialist.title} />
                   <div className="min-w-0 text-sm leading-tight">
-                    <div className="font-semibold text-[#223b34]">{selectedSpecialist.title}</div>
-                    <div className="mt-0.5 text-xs text-[#45605a]">
+                    <div className="font-semibold text-foreground">{selectedSpecialist.title}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
                       {selectedSpecialist.verified_badge ?? `Hosted by @${selectedSpecialist.seller}`}
                     </div>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <span className="rounded-full bg-[#e6efdf] px-2.5 py-1 text-[11px] font-medium text-[#223b34]">
+                  <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-medium text-foreground">
                     IP-protected rules
                   </span>
-                  <span className="rounded-full bg-[#e4eddc]/60 px-2.5 py-1 text-[11px] font-medium text-[#17343d]">
+                  <span className="rounded-full bg-secondary/60 px-2.5 py-1 text-[11px] font-medium text-foreground">
                     Zero retention
                   </span>
                 </div>
@@ -621,10 +621,10 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
 
             <div className="flex flex-col gap-5">
               {/* Mint Score Jump Hero Card */}
-              <section className="rounded-3xl bg-[#e4eddc] px-5 py-6 text-[#17343d] sm:px-6">
+              <section className="rounded-3xl bg-secondary px-5 py-6 text-foreground sm:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold">Assessor Readiness Score</span>
-                  <span className="rounded-full bg-[#17343d] px-3 py-1 font-mono text-xs font-semibold text-[#e4eddc] tabular-nums">
+                  <span className="rounded-full bg-foreground px-3 py-1 font-mono text-xs font-semibold text-secondary tabular-nums">
                     {scoreDelta >= 0 ? `+${scoreDelta} pts` : `${scoreDelta} pts`}
                   </span>
                 </div>
@@ -657,14 +657,14 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
 
               {/* Before vs After Comparison */}
               <section className="flex flex-col gap-4">
-                <h2 className="font-serif text-2xl font-medium tracking-tight text-[#223b34]">
+                <h2 className="font-serif text-2xl font-medium tracking-tight text-foreground">
                   Before &amp; After
                 </h2>
 
                 {/* Original Draft (Parchment) */}
                 <div className="rounded-3xl bg-[#efe7dc] px-5 py-5 text-[#111b21]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold uppercase tracking-wide text-[#3a554e]">
+                    <span className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       Original Draft · {countWords(draft)} words
                     </span>
                     {revision.highlighted_before_quote ? (
@@ -672,7 +672,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                         Flagged span highlighted
                       </span>
                     ) : (
-                      <span className="rounded-full bg-[#e4eddc] px-2.5 py-0.5 text-[11px] font-semibold text-[#17343d]">
+                      <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
                         Claims verified
                       </span>
                     )}
@@ -694,9 +694,9 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                 </div>
 
                 {/* Revised Draft (Crisp White + Mint accent border) */}
-                <div className="rounded-3xl border-2 border-[#245c4b]/35 bg-[#fcfcf2] px-5 py-5 shadow-[0_8px_28px_-14px_rgba(0,151,103,0.22)]">
+                <div className="rounded-3xl border-2 border-primary/35 bg-card px-5 py-5 shadow-[0_8px_28px_-14px_rgba(116,69,46,0.22)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wide text-[#245c4b]">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wide text-primary">
                       <CheckCircle2 className="size-4" aria-hidden="true" />
                       Revised Application Answer · {revision.revised_word_count} /{" "}
                       {revision.word_limit} words
@@ -704,11 +704,11 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                     <button
                       type="button"
                       onClick={handleCopyAnswer}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-3 py-1 text-xs font-medium text-[#223b34] transition-colors hover:bg-[#e6efdf] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-secondary cursor-pointer"
                     >
                       {copiedAnswer ? (
                         <>
-                          <Check className="size-3.5 text-[#245c4b]" aria-hidden="true" />
+                          <Check className="size-3.5 text-primary" aria-hidden="true" />
                           <span>Copied</span>
                         </>
                       ) : (
@@ -721,7 +721,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                   </div>
                   <div
                     data-revised-draft="true"
-                    className="mt-3.5 whitespace-pre-line font-serif text-[1.125rem] leading-[1.68] text-[#223b34]"
+                    className="mt-3.5 whitespace-pre-line font-serif text-[1.125rem] leading-[1.68] text-foreground"
                   >
                     {revision.revised_draft}
                   </div>
@@ -729,12 +729,12 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
               </section>
 
               {/* Change Log */}
-              <section className="rounded-3xl border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-5 py-5">
-                <h3 className="text-sm font-semibold text-[#223b34]">Grounded Change Log</h3>
+              <section className="rounded-3xl border border-border bg-background px-5 py-5">
+                <h3 className="text-sm font-semibold text-foreground">Grounded Change Log</h3>
                 <ul className="mt-3 flex flex-col gap-2 text-sm leading-relaxed text-[#404040]">
                   {revision.changes_summary.map((item, idx) => (
                     <li key={idx} className="flex items-start gap-2.5">
-                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#245c4b]" />
+                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
                       <span>{item}</span>
                     </li>
                   ))}
@@ -754,18 +754,18 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
               ) : null}
 
               {/* Live Follow-Up Correction Box */}
-              <section className="rounded-3xl border-2 border-[#245c4b] bg-[#fcfcf2] px-5 py-5">
+              <section className="rounded-3xl border-2 border-primary bg-card px-5 py-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-serif text-2xl font-medium text-[#223b34]">
+                    <h3 className="font-serif text-2xl font-medium text-foreground">
                       Send a follow-up correction
                     </h3>
-                    <p className="mt-0.5 text-sm text-[#45605a]">
+                    <p className="mt-0.5 text-sm text-muted-foreground">
                       Clarify scope or facts — reuses your existing {revision.max_runs}-run
                       entitlement at €0 extra.
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#e6efdf] px-3 py-1 font-mono text-xs font-semibold text-[#223b34] tabular-nums">
+                  <span className="rounded-full bg-secondary px-3 py-1 font-mono text-xs font-semibold text-foreground tabular-nums">
                     {runsLeft} {runsLeft === 1 ? "run" : "runs"} remaining
                   </span>
                 </div>
@@ -774,9 +774,9 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                   <button
                     type="button"
                     onClick={() => setFollowUpText(FOLLOW_UP_CHIP)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-3 py-1.5 text-left text-xs font-medium text-[#223b34] transition-colors hover:border-[#245c4b] hover:bg-[#e6efdf] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-secondary cursor-pointer"
                   >
-                    <Sparkles className="size-3.5 shrink-0 text-[#245c4b]" aria-hidden="true" />
+                    <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                     <span>Fill sample: “{FOLLOW_UP_CHIP}”</span>
                   </button>
                 </div>
@@ -788,7 +788,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                     value={followUpText}
                     onChange={(e) => setFollowUpText(e.target.value)}
                     placeholder="e.g. Actually, that 14-minute baseline was measured at Site 1 only, not all three sites."
-                    className="w-full rounded-2xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2.5 text-sm text-[#223b34] placeholder:text-[#a3a3a3] focus:border-[#245c4b] focus:outline-none"
+                    className="w-full rounded-2xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground placeholder:text-[#a3a3a3] focus:border-primary focus:outline-none"
                   />
                 </label>
 
@@ -837,36 +837,36 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
               </div>
 
               {/* Collapsible MCP Snippet */}
-              <section className="rounded-3xl border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-5 py-4">
+              <section className="rounded-3xl border border-border bg-background px-5 py-4">
                 <button
                   type="button"
                   aria-expanded={mcpOpen}
                   onClick={() => setMcpOpen((v) => !v)}
-                  className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold text-[#223b34] cursor-pointer"
+                  className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold text-foreground cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <Code2 className="size-4 text-[#245c4b]" aria-hidden="true" />
+                    <Code2 className="size-4 text-primary" aria-hidden="true" />
                     <span>Invoke the same specialist from Claude Code or Codex (MCP)</span>
                   </span>
                   <ChevronDown
-                    className={`size-4 text-[#45605a] transition-transform ${mcpOpen ? "rotate-180" : ""}`}
+                    className={`size-4 text-muted-foreground transition-transform ${mcpOpen ? "rotate-180" : ""}`}
                     aria-hidden="true"
                   />
                 </button>
                 {mcpOpen ? (
                   <div className="mt-4 flex flex-col gap-3">
-                    <pre className="overflow-x-auto rounded-2xl bg-[#294d41] p-4 font-mono text-xs leading-relaxed text-[#e5e5e5]">
+                    <pre className="overflow-x-auto rounded-2xl bg-primary p-4 font-mono text-xs leading-relaxed text-[#e5e5e5]">
                       <code>{buildMcpSnippet(selectedSpecialist)}</code>
                     </pre>
                     <div>
                       <button
                         type="button"
                         onClick={handleCopyMcp}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-1.5 text-xs font-medium text-[#223b34] hover:bg-[#e6efdf] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-input bg-card px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
                       >
                         {copiedMcp ? (
                           <>
-                            <Check className="size-3.5 text-[#245c4b]" aria-hidden="true" />
+                            <Check className="size-3.5 text-primary" aria-hidden="true" />
                             <span>Copied MCP snippet</span>
                           </>
                         ) : (
@@ -955,7 +955,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                     type="text"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2 text-sm text-[#223b34] focus:border-[#245c4b] focus:outline-none"
+                    className="min-h-11 w-full rounded-xl border border-input bg-card px-3.5 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
                   />
                 </label>
 
@@ -968,10 +968,10 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                       Draft answer
                     </label>
                     <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
-                      <span className={overLimit ? "font-semibold text-[#a33a22]" : "text-[#45605a]"}>
+                      <span className={overLimit ? "font-semibold text-[#a33a22]" : "text-muted-foreground"}>
                         {draftWords} / {wordLimit} words
                       </span>
-                      <label className="inline-flex items-center gap-1 text-[#45605a]">
+                      <label className="inline-flex items-center gap-1 text-muted-foreground">
                         <span className="sr-only">Word limit</span>
                         <span>limit:</span>
                         <input
@@ -980,7 +980,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                           max={4000}
                           value={wordLimit}
                           onChange={(e) => setWordLimit(Math.max(50, Number(e.target.value) || 400))}
-                          className="w-16 rounded-lg border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-2 py-0.5 text-xs text-[#223b34]"
+                          className="w-16 rounded-lg border border-border bg-background px-2 py-0.5 text-xs text-foreground"
                         />
                       </label>
                     </div>
@@ -994,7 +994,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                       setActivePresetId("");
                     }}
                     placeholder="Paste your draft section here…"
-                    className="w-full rounded-2xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-4 py-3 text-sm leading-relaxed text-[#223b34] placeholder:text-[#a3a3a3] focus:border-[#245c4b] focus:outline-none"
+                    className="w-full rounded-2xl border border-input bg-card px-4 py-3 text-sm leading-relaxed text-foreground placeholder:text-[#a3a3a3] focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
@@ -1005,14 +1005,14 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold">Supporting evidence</h2>
-                  <p className="mt-0.5 text-xs text-[#3a554e]">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     Add the sources your specialist should check.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={addEvidenceItem}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#fcfcf2] px-3 py-1.5 text-xs font-semibold text-[#223b34] shadow-xs transition-colors hover:bg-[#e6efdf] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs transition-colors hover:bg-secondary cursor-pointer"
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                   <span>Add evidence</span>
@@ -1025,7 +1025,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                     key={ev.id}
                     className="flex flex-col gap-2 rounded-2xl bg-white/90 p-3 sm:flex-row sm:items-start"
                   >
-                    <span className="inline-flex h-7 shrink-0 items-center self-start rounded-full bg-[#245c4b] px-2.5 font-mono text-xs font-semibold text-white">
+                    <span className="inline-flex h-7 shrink-0 items-center self-start rounded-full bg-primary px-2.5 font-mono text-xs font-semibold text-white">
                       {ev.id}
                     </span>
                     <textarea
@@ -1037,14 +1037,14 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                         setActivePresetId("");
                       }}
                       placeholder="Paste factual notes, trial logs, or target definition…"
-                      className="min-w-0 flex-1 rounded-xl border border-[rgba(52,94,78,0.2)] bg-[#fcfcf2] px-3 py-2 text-sm leading-snug text-[#223b34] focus:border-[#245c4b] focus:outline-none"
+                      className="min-w-0 flex-1 rounded-xl border border-border bg-card px-3 py-2 text-sm leading-snug text-foreground focus:border-primary focus:outline-none"
                     />
                     {evidence.length > 1 ? (
                       <button
                         type="button"
                         aria-label={`Remove ${ev.id}`}
                         onClick={() => removeEvidenceItem(ev.id)}
-                        className="inline-flex size-8 shrink-0 items-center justify-center self-end rounded-lg text-[#45605a] hover:bg-[#e6efdf] hover:text-[#a33a22] sm:self-start cursor-pointer"
+                        className="inline-flex size-8 shrink-0 items-center justify-center self-end rounded-lg text-muted-foreground hover:bg-secondary hover:text-[#a33a22] sm:self-start cursor-pointer"
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
                       </button>
@@ -1064,7 +1064,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                 <span>Review my draft</span>
                 <ArrowRight className="size-5" aria-hidden="true" />
               </button>
-              <p className="text-xs text-[#45605a]">
+              <p className="text-xs text-muted-foreground">
                 Free diagnostic · Your draft is not stored
               </p>
             </div>

@@ -102,7 +102,7 @@
   cursor: pointer;
 }
 
-.playback:has(:focus-visible) { outline: 3px solid #245c4b; }
+.playback:has(:focus-visible) { outline: 3px solid var(--ds-accent); }
 .playback svg:last-child,
 .playback:has(:checked) svg:first-of-type { display: none; }
 .playback:has(:checked) svg:last-child { display: block; }
@@ -118,7 +118,6 @@
 
 .card {
   composes: card from "../willowbay.module.css";
-  background: #fcfaef;
 }
 
 @media (max-width: 56rem), (max-aspect-ratio: 1/1) {

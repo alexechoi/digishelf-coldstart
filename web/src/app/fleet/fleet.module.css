@@ -12,8 +12,8 @@
   --wash: #fefefe;
   --rule: #e0e0e0;
   --grey: #767676;
-  --ok: #1d6f48;
-  --ok-bg: #e8f3ed;
+  --ok: var(--ds-plum);
+  --ok-bg: var(--ds-plum-tint);
   --warn: #8a5300;
   --warn-bg: #fbf1de;
   --err: #b42318;

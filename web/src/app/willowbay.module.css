@@ -1,10 +1,7 @@
-/* Willowbay storybook palette (misty Nordic slate #dce5eb, frosted cream-sage cards,
-   deep forest pine #223b34 / #245c4b) paired with EB Garamond editorial display & tactile 3D push controls. */
-
 .page {
   flex: 1;
-  background: radial-gradient(ellipse at top, #e7eef2 0%, #dce5eb 55%, #d3dee5 100%);
-  color: #223b34;
+  background: var(--ds-page-fill);
+  color: var(--ds-ink);
   font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 1rem;
   line-height: 1.5;
@@ -33,11 +30,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  color: #223b34;
+  color: var(--ds-ink);
 }
 
 .muted {
-  color: #45605a;
+  color: var(--ds-muted);
 }
 
 .small {
@@ -50,11 +47,11 @@
   gap: 16px;
   padding: clamp(20px, 3.2vw, 28px);
   border-radius: 26px;
-  border: 1px solid rgba(52, 94, 78, 0.2);
-  background: linear-gradient(139deg, rgba(252, 252, 242, 0.92), rgba(239, 246, 232, 0.78));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 9px 28px rgba(53, 87, 74, 0.08);
+  border: 1px solid var(--ds-glass-border);
+  background: var(--ds-glass-fill);
+  -webkit-backdrop-filter: var(--ds-glass-filter);
+  backdrop-filter: var(--ds-glass-filter);
+  box-shadow: var(--ds-glass-shadow);
 }
 
 .stepTitle {
@@ -63,7 +60,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #223b34;
+  color: var(--ds-ink);
 }
 
 .stepNumber {
@@ -78,21 +75,21 @@
   font-size: 0.82rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  background: #fcfff7;
-  color: #33554a;
-  border: 1px solid rgba(52, 94, 78, 0.35);
+  background: var(--ds-paper);
+  color: var(--ds-muted);
+  border: 1px solid rgba(115, 76, 51, 0.35);
 }
 
 .stepDone {
-  background: #245c4b;
-  border-color: #245c4b;
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
   color: #fffdf3;
 }
 
 .subhead {
   font-size: 0.92rem;
   font-weight: 600;
-  color: #223b34;
+  color: var(--ds-ink);
 }
 
 .stack {
@@ -131,13 +128,13 @@
   gap: 6px;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #223b34;
+  color: var(--ds-ink);
 }
 
 .hint {
   font-size: 0.78rem;
   font-weight: 400;
-  color: #45605a;
+  color: var(--ds-muted);
 }
 
 .input {
@@ -145,9 +142,9 @@
   min-height: 44px;
   padding: 10px 13px;
   border-radius: 12px;
-  border: 1px solid rgba(93, 126, 106, 0.45);
-  background: #fafff5;
-  color: #223b34;
+  border: 1px solid rgba(135, 95, 68, 0.45);
+  background: var(--ds-paper);
+  color: var(--ds-ink);
   font: inherit;
   font-weight: 400;
   transition: border-color 140ms ease, box-shadow 140ms ease;
@@ -158,12 +155,12 @@ textarea.input {
 }
 
 .input::placeholder {
-  color: #7d948c;
+  color: var(--ds-muted);
 }
 
 .inputLocked {
   opacity: 0.65;
-  background: #eef4e9;
+  background: var(--ds-canvas);
 }
 
 .handleRow {
@@ -173,7 +170,7 @@ textarea.input {
 }
 
 .at {
-  color: #45605a;
+  color: var(--ds-muted);
   font-weight: 600;
 }
 
@@ -184,7 +181,7 @@ textarea.input {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 10px;
+  border-radius: 13px;
   font: inherit;
   font-size: 0.92rem;
   font-weight: 600;
@@ -204,39 +201,38 @@ textarea.input {
   cursor: not-allowed;
 }
 
-/* Signature tactile 3D push buttons in DigiShelf forest pine & warm ivory */
 .primary {
   composes: btn;
-  background: #245c4b;
-  border: 2px solid #15392e;
+  background: var(--ds-accent);
+  border: 1px solid var(--ds-accent-strong);
   color: #fffdf3;
-  box-shadow: 0 4px 0 0 #15392e;
+  box-shadow: inset 0 1px 0 #ffffff35, 0 2px 4px #542e2126;
 }
 
 .primary:hover:not(:disabled) {
-  background: #1b493b;
+  background: var(--ds-accent-strong);
 }
 
 .primary:active:not(:disabled) {
-  translate: 0 4px;
+  translate: 0 1px;
   box-shadow: none;
   transition-duration: 0ms;
 }
 
 .secondary {
   composes: btn;
-  background: #fcfff7;
-  border: 2px solid #2c5246;
-  color: #223b34;
-  box-shadow: 0 4px 0 0 #2c5246;
+  background: var(--ds-paper);
+  border: 1px solid var(--ds-line);
+  color: var(--ds-ink);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 4px #542e211c;
 }
 
 .secondary:hover:not(:disabled) {
-  background: #eef6e6;
+  background: var(--ds-canvas);
 }
 
 .secondary:active:not(:disabled) {
-  translate: 0 4px;
+  translate: 0 1px;
   box-shadow: none;
   transition-duration: 0ms;
 }
@@ -244,7 +240,7 @@ textarea.input {
 .input:focus-visible,
 .btn:focus-visible,
 .link:focus-visible {
-  outline: 2px solid #245c4b;
+  outline: 2px solid var(--ds-accent);
   outline-offset: 2px;
 }
 
@@ -256,14 +252,14 @@ textarea.input {
   padding: 24px 18px;
   text-align: center;
   font-size: 0.875rem;
-  border: 2px dashed #56806c;
+  border: 2px dashed var(--ds-accent);
   border-radius: 18px;
-  background: rgba(248, 255, 248, 0.65);
+  background: rgba(255, 249, 241, 0.65);
 }
 
 .dropzoneActive {
-  background: #eef8ee;
-  border-color: #245c4b;
+  background: var(--ds-canvas);
+  border-color: var(--ds-accent);
 }
 
 .badge {
@@ -271,8 +267,8 @@ textarea.input {
   align-items: center;
   padding: 5px 11px;
   border-radius: 999px;
-  background: #e6efdf;
-  color: #223b34;
+  background: var(--ds-tint);
+  color: var(--ds-ink);
   font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 0.75rem;
   font-weight: 600;
@@ -286,8 +282,8 @@ textarea.input {
 }
 
 .badgeDone {
-  background: #d2efe0;
-  color: #173a2f;
+  background: var(--ds-plum-tint);
+  color: var(--ds-plum);
 }
 
 .badgeFailed {
@@ -303,15 +299,15 @@ textarea.input {
   overflow-x: auto;
   white-space: nowrap;
   border-radius: 12px;
-  border: 1px solid rgba(52, 94, 78, 0.3);
-  background: #fcfff7;
-  color: #223b34;
+  border: 1px solid rgba(115, 76, 51, 0.3);
+  background: var(--ds-paper);
+  color: var(--ds-ink);
   font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.84rem;
 }
 
 .codeMuted {
-  color: #45605a;
+  color: var(--ds-muted);
 }
 
 .placeholder {
@@ -322,14 +318,14 @@ textarea.input {
 .inlineCode {
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(52, 94, 78, 0.1);
-  color: #223b34;
+  background: rgba(115, 76, 51, 0.1);
+  color: var(--ds-ink);
   font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
 }
 
 .link {
-  color: #245c4b;
+  color: var(--ds-accent);
   font-size: 0.875rem;
   font-weight: 500;
   text-decoration: underline;
@@ -337,7 +333,7 @@ textarea.input {
 }
 
 .success {
-  color: #245c4b;
+  color: var(--ds-plum);
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -350,7 +346,7 @@ textarea.input {
 
 .progress {
   width: 100%;
-  accent-color: #245c4b;
+  accent-color: var(--ds-accent);
 }
 
 .narrow {
@@ -373,8 +369,8 @@ textarea.input {
   display: flex;
   flex-direction: column;
   border-radius: 18px;
-  border: 1px solid rgba(52, 94, 78, 0.19);
-  background: rgba(252, 255, 247, 0.72);
+  border: 1px solid rgba(115, 76, 51, 0.19);
+  background: rgba(255, 249, 241, 0.72);
   overflow: hidden;
 }
 
@@ -389,7 +385,7 @@ textarea.input {
 }
 
 .listItem + .listItem {
-  border-top: 1px solid rgba(52, 94, 78, 0.12);
+  border-top: 1px solid rgba(115, 76, 51, 0.12);
 }
 
 .mono {
@@ -404,7 +400,7 @@ textarea.input {
   font: inherit;
   font-size: 0.875rem;
   font-weight: 500;
-  color: #245c4b;
+  color: var(--ds-accent);
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
@@ -423,8 +419,8 @@ textarea.input {
 .stat {
   padding: 16px;
   border-radius: 18px;
-  border: 1px solid rgba(52, 94, 78, 0.19);
-  background: rgba(252, 255, 247, 0.78);
+  border: 1px solid rgba(115, 76, 51, 0.19);
+  background: rgba(255, 249, 241, 0.78);
 }
 
 .statValue {
@@ -432,13 +428,13 @@ textarea.input {
   font-size: 2rem;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
-  color: #223b34;
+  color: var(--ds-ink);
 }
 
 .agentName {
   composes: display;
   font-size: 1.15rem;
-  color: #223b34;
+  color: var(--ds-ink);
 }
 
 .agentMeta {
@@ -446,7 +442,7 @@ textarea.input {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
-  color: #45605a;
+  color: var(--ds-muted);
   font-size: 0.8rem;
 }
 
@@ -457,7 +453,7 @@ textarea.input {
 }
 
 .upload + .upload {
-  border-top: 1px solid rgba(52, 94, 78, 0.12);
+  border-top: 1px solid rgba(115, 76, 51, 0.12);
 }
 
 .uploadSummary,
@@ -483,7 +479,7 @@ textarea.input {
 
 .uploadSummary:hover,
 .groupSummary:hover {
-  background: rgba(36, 92, 75, 0.06);
+  background: rgba(156, 66, 43, 0.06);
 }
 
 .uploadTitle::before,
@@ -491,7 +487,7 @@ textarea.input {
   content: "▸";
   display: inline-block;
   width: 1.1em;
-  color: #56806c;
+  color: var(--ds-accent);
   transition: transform 0.15s ease;
 }
 
@@ -510,7 +506,7 @@ textarea.input {
 .group {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(52, 94, 78, 0.12);
+  border: 1px solid rgba(115, 76, 51, 0.12);
 }
 
 .groupSummary {

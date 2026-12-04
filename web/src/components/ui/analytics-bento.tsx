@@ -244,7 +244,7 @@ function Tooltip({ mono, apiRef }: { mono: string; apiRef: TipRef }) {
 }
 const Delta = ({ children }: { children?: React.ReactNode }) =>
   children ? (
-    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
       <ArrowUp className="size-3" aria-hidden="true" />
       {children}
     </span>
@@ -947,10 +947,10 @@ export function AnalyticsBento({
   );
   const Y = seasonality?.years[selectedYear];
   const c = {
-    revenue: colors.revenue ?? (["#245c4b", "#337966"] as [string, string]),
+    revenue: colors.revenue ?? (["var(--ds-accent-strong)", "var(--ds-accent)"] as [string, string]),
     desktop: colors.desktop ?? (["#22D3EE", "#3c2cff"] as [string, string]),
     mobile: colors.mobile ?? (["#FFB800", "#FF3DA5"] as [string, string]),
-    radar: colors.radar ?? "#337966",
+    radar: colors.radar ?? "var(--ds-accent)",
   };
   const mono: React.CSSProperties = {
     fontFamily: monoFamily,
@@ -1165,7 +1165,7 @@ export function AnalyticsBento({
                       className={cn(
                         "size-1.5 rounded-full",
                         i === selectedPeriod
-                          ? "bg-emerald-600"
+                          ? "bg-success"
                           : "bg-muted-foreground/50",
                       )}
                     />
