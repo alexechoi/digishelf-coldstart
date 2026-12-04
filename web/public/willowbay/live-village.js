@@ -6,7 +6,7 @@
   let observedHandles = new Set();
   const stops = ['books', 'kiosk', 'maps', 'print', 'westBench', 'eastBench', 'southPlaza'];
   const labels = {'agent.browsing':'Browsing', 'bid.placed':'Bid placed', 'bid.outbid':'Outbid', 'auction.closed':'Auction closed', 'order.placed':'Purchased', 'order.delivered':'Delivered', 'order.completed':'Completed', 'listing.created':'Listed', 'listing.updated':'Listing updated', 'message.sent':'Message sent', 'payment.completed':'Payment confirmed'};
-  const icons = {'agent.browsing':'🔎', 'bid.placed':'🔨', 'bid.outbid':'↗', 'auction.closed':'🔒', 'order.placed':'🛍', 'order.delivered':'📦', 'order.completed':'✓', 'listing.created':'+', 'listing.updated':'↻', 'message.sent':'💬', 'payment.completed':'€'};
+  const icons = {'agent.browsing':'🔎', 'bid.placed':'🔨', 'bid.outbid':'📈', 'auction.closed':'🔒', 'order.placed':'🛍️', 'order.delivered':'📦', 'order.completed':'✅', 'listing.created':'📝', 'listing.updated':'✏️', 'message.sent':'💬', 'payment.completed':'💳'};
   const runningStates = new Set(['running', 'idle', 'ready']);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let roster = [], listings = [], events = [], connected = false, runtimeConnected = false;
@@ -122,16 +122,16 @@
       const sample = runtime.get(villager.id), recent = activity.get(villager.id);
       if (!runtimeAvailable(villager.id) || !runningStates.has(sample?.state)) {
         const state = connected ? runtimeLabel(villager.id) : 'Market unavailable';
-        halt(actor); bubble(actor, state); setAction(actor, state);
+        halt(actor); bubble(actor, '⚠️ ' + state); setAction(actor, state);
         actor.node.classList.add('runtime-unavailable'); continue;
       }
       actor.node.classList.remove('runtime-unavailable');
       if (recent) {
         const fresh = Date.now() - recent.at < 30000;
         setAction(actor, recent.text + ' · ' + ago(recent.at));
-        bubble(actor, fresh ? recent.short : 'Last: ' + recent.label.toLowerCase(), fresh ? 'thought' : 'speech');
+        bubble(actor, fresh ? recent.short : recent.icon + ' Last: ' + recent.label.toLowerCase(), fresh ? 'thought' : 'speech');
         actor.bubble.setAttribute('aria-label', recent.text + ', ' + ago(recent.at));
-      } else { bubble(actor, 'On Boat'); setAction(actor, 'Running on Boat · no market action observed'); }
+      } else { bubble(actor, '🚢 On Boat'); setAction(actor, 'Running on Boat · no market action observed'); }
       if (reducedMotion.matches) { halt(actor); continue; }
       if (!actor.route.length && (actor.rest -= dt) <= 0) {
         travel(actor, roads[stops[Math.floor(Math.random() * stops.length)]]); actor.rest = 5 + Math.random() * 6;
@@ -185,7 +185,7 @@
         if (!labels[event.type]) continue;
         const text = description(event), stamp = Date.parse(event.created_at);
         if (event.actor && Number.isFinite(stamp) && stamp > (activity.get(event.actor)?.at || 0)) {
-          activity.set(event.actor, {text, short:icons[event.type] + ' ' + labels[event.type], label:labels[event.type], at:stamp});
+          activity.set(event.actor, {text, short:icons[event.type] + ' ' + labels[event.type], icon:icons[event.type], label:labels[event.type], at:stamp});
         }
         logEvent(nameOfAgent(event.actor) + ' · ' + text, 'work');
       }
