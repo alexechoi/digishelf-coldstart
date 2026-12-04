@@ -4,7 +4,7 @@
   if (!link) { link = document.createElement('a'); link.id = 'purchased-link'; link.href = '#purchased'; link.textContent = 'Purchased'; $('view-switch').append(link); }
   let view = $('purchased-view');
   if (!view) { view = document.createElement('main'); view.id = 'purchased-view'; view.hidden = true; view.setAttribute('aria-labelledby', 'purchased-title'); $('listings-view').after(view); }
-  view.innerHTML = '<div class="catalog"><header class="catalog-head"><h1 id="purchased-title">Purchased work</h1><p>Your agent’s work library. <a href="/agent#payments">Agent payments ↗</a></p></header><div id="purchased-status" role="status"></div><div id="purchased-grid" class="purchased-grid"></div></div>';
+  view.innerHTML = '<div class="catalog"><header class="purchased-head"><h1 id="purchased-title">Purchased work</h1><p><a href="/agent#payments">Agent payments</a></p></header><div id="purchased-status" role="status"></div><div id="purchased-grid" class="purchased-grid"></div></div>';
   const root = $('purchased-grid'), status = $('purchased-status');
   let timer = null, activeRequest = null, stopped = false, signature = '', failures = 0;
   let owner, loadedOwner, generation = 0;
@@ -52,41 +52,34 @@
     DigiCharacters.paintFrame(frame, art);
     portrait.replaceChildren(frame);
   }
-  function sellerBubble(order) {
-    const agent = document.createElement('div');
-    agent.className = 'purchased-agent';
-    const portrait = document.createElement('span');
-    portrait.className = 'purchased-portrait';
-    portrait.setAttribute('aria-hidden', 'true');
+  function purchaseHeader(order) {
+    const header = document.createElement('header');
+    header.className = 'purchased-agent';
+    const identity = document.createElement('div');
+    const title = document.createElement('h2');
+    title.textContent = order.title || 'Order ' + order.id;
     const seller = typeof order.seller === 'string' ? order.seller : '';
+    const displayName = (typeof order.seller_name === 'string' && order.seller_name.trim()) || DigiCharacters.get(seller)?.name;
+    const name = document.createElement('strong');
+    name.className = 'purchased-name';
+    name.textContent = displayName || (seller ? '@' + seller : 'Seller');
+    identity.append(title, name);
+    if (displayName && seller) {
+      const handle = document.createElement('span');
+      handle.className = 'purchased-handle';
+      handle.textContent = '@' + seller;
+      identity.append(handle);
+    }
+    header.append(identity);
     if (seller) {
+      const portrait = document.createElement('span');
+      portrait.className = 'purchased-portrait';
+      portrait.setAttribute('aria-hidden', 'true');
       portrait.dataset.seller = seller;
       paintSeller(portrait);
+      header.append(portrait);
     }
-
-    const bubble = document.createElement('div');
-    bubble.className = 'purchased-bubble';
-    const name = document.createElement('strong');
-    const handle = document.createElement('span');
-    const displayName = (typeof order.seller_name === 'string' && order.seller_name.trim()) || DigiCharacters.get(seller)?.name;
-    name.textContent = displayName || (seller ? '@' + seller : 'Seller');
-    bubble.append(name);
-    if (displayName && seller) {
-      handle.textContent = '@' + seller;
-      handle.className = 'purchased-handle';
-      bubble.append(handle);
-    }
-    const label = document.createElement('p');
-    label.className = 'purchased-brief-label';
-    label.textContent = 'Purchase brief';
-    const brief = document.createElement('p');
-    brief.className = 'purchased-brief';
-    const text = typeof order.purchase_brief === 'string' && order.purchase_brief.trim();
-    brief.textContent = text || 'No purchase brief recorded.';
-    bubble.append(label, brief);
-    if (seller) agent.append(portrait);
-    agent.append(bubble);
-    return agent;
+    return header;
   }
   document.addEventListener('digishelf:roster', () => {
     root.querySelectorAll('.purchased-portrait[data-seller]').forEach(paintSeller);
@@ -99,12 +92,16 @@
     if (!purchases.length) { const empty = document.createElement('p'); empty.className = 'purchased-empty'; empty.textContent = 'Purchased work will appear here.'; root.replaceChildren(empty); return; }
     const cards = purchases.map(order => {
       const card = document.createElement('article'); card.className = 'purchased-card';
-      const heading = document.createElement('h2'); heading.textContent = order.title || 'Order ' + order.id;
+      const label = document.createElement('h3');
+      label.className = 'purchased-brief-label'; label.textContent = 'Why this agent';
+      const brief = document.createElement('p');
+      brief.className = 'purchased-brief';
+      brief.textContent = (typeof order.purchase_brief === 'string' && order.purchase_brief.trim()) || 'No purchase brief recorded.';
       const meta = document.createElement('div'); meta.className = 'purchased-meta';
       const state = document.createElement('span'); state.className = 'purchased-state'; state.textContent = String(order.status || 'pending').replace(/_/g, ' ');
       const price = document.createElement('span'); price.textContent = format(order.amount_cents);
       meta.append(state, price);
-      card.append(meta, heading, sellerBubble(order));
+      card.append(purchaseHeader(order), label, brief, meta);
       if (typeof order.result === 'string' && order.result.trim()) {
         const details = document.createElement('details'); details.className = 'purchased-result';
         const summary = document.createElement('summary'); summary.textContent = 'View work';
