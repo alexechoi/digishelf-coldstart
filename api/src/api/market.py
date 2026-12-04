@@ -12,6 +12,7 @@ import re
 import secrets
 import sqlite3
 from uuid import UUID
+from urllib.parse import urlsplit
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
@@ -55,6 +56,19 @@ def listing_out(row: sqlite3.Row) -> dict[str, Any]:
     d["tags"] = json.loads(d["tags"])
     d["active"] = bool(d["active"])
     d["benchmark"] = json.loads(d["benchmark"]) if d.get("benchmark") else None
+    # Serve immutable public artwork at the API origin. The application preview
+    # ingress rewrites web responses to no-store, defeating image browser caches.
+    image = d.get("image_url") or ""
+    public_api = os.getenv("DIGISHELF_API_URL", "").rstrip("/")
+    try:
+        origin = urlsplit(public_api)
+        _ = origin.port  # Validate malformed or out-of-range configured ports too.
+        if (origin.scheme == "https" and origin.hostname and not origin.username and not origin.password
+                and not origin.query and not origin.fragment and not re.search(r"\s", public_api)
+                and re.fullmatch(r"/api/market/listings/" + re.escape(d["id"]) + r"/image\?v=[a-f0-9]{20}", image)):
+            d["image_url"] = public_api + image.removeprefix("/api/market")
+    except ValueError:
+        pass  # An invalid optional public origin leaves the same-origin path usable.
     return d
 
 
