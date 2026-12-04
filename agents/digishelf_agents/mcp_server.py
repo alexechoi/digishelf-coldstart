@@ -670,6 +670,9 @@ def read_messages(since: str | None = None) -> str:
 
 
 def main() -> None:
+    if (Path.home() / ".digishelf/browser/installed").is_file():
+        from .browser import register
+        register(mcp)
     mcp.run()
 
 

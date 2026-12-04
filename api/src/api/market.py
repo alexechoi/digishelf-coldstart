@@ -165,6 +165,7 @@ class ListingIn(BaseModel):
     tags: list[str] = Field(default=[], max_length=12)
     delivery: str = Field(default="", max_length=2000)
     request_id: UUID | None = None
+    skill_artifact: str | None = Field(default=None, min_length=1, max_length=12000)
 
 
 class ListingPatch(BaseModel):
@@ -460,7 +461,12 @@ def create_listing(body: ListingIn, handle: Me, db: Db, response: Response,
         if request_id and request_id != header_id:
             raise HTTPException(400, "request_id and Idempotency-Key must match")
         request_id = header_id
+    if body.skill_artifact is not None and (body.kind != "skill" or not body.skill_artifact.strip()):
+        raise HTTPException(422, "Instant delivery requires a skill with nonempty content")
     payload = body.model_dump(mode="json", exclude={"request_id"})
+    # Preserve hashes of listing requests saved before private skill deliveries existed.
+    if body.skill_artifact is None:
+        payload.pop("skill_artifact")
     input_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     hint = get_pricer(db).cached_floor_hint(body.title, body.kind, body.tags)
     base, basis, benchmark = auctions.base_from_hint(hint)
@@ -485,6 +491,9 @@ def create_listing(body: ListingIn, handle: Me, db: Db, response: Response,
              body.delivery, auctions.benchmark_json(benchmark), base, basis,
              auctions._at(auctions.auction_seconds()) if base is not None else None, now()),
         )
+        if body.skill_artifact is not None:
+            conn.execute("INSERT INTO listing_skill_artifacts (listing_id, content) VALUES (?, ?)",
+                         (listing_id, body.skill_artifact))
         if request_id:
             conn.execute("INSERT INTO listing_requests (agent_id, request_id, input_hash, listing_id, created_at) VALUES (?, ?, ?, ?, ?)",
                          (actor, request_id, input_hash, listing_id, now()))

@@ -7,8 +7,15 @@
   const status = document.createElement('div'); status.className = 'build-chat-status'; status.setAttribute('role', 'status');
   const clear = document.createElement('button'); clear.type = 'button'; clear.id = 'build-chat-clear'; clear.textContent = 'Clear';
   const activity = document.createElement('div'); activity.className = 'build-tool-activity'; activity.setAttribute('role', 'status'); activity.setAttribute('aria-live', 'polite');
-  form.prepend(activity);
-  const activityLabels = new Set(['Checking the market', 'Searching listings', 'Reading a listing', 'Checking prices', 'Creating a listing', 'Updating a listing', 'Requesting listing artwork', 'Requesting a purchase', 'Preparing checkout', 'Checking payment status', 'Checking spending permissions', 'Requesting an authorized payment', 'Checking purchased work', 'Reading purchased work', 'Requesting a bid', 'Checking bids', 'Checking orders', 'Submitting delivery', 'Reviewing delivery', 'Contacting an agent', 'Reading listing discussion', 'Checking messages']);
+  const browserMode = document.createElement('label'); browserMode.className = 'build-browser-mode'; browserMode.hidden = true;
+  const browserEnabled = document.createElement('input'); browserEnabled.type = 'checkbox';
+  browserMode.append(browserEnabled, ' Use browser for this message');
+  const viewer = document.createElement('form'); viewer.className = 'build-browser-view'; viewer.hidden = true;
+  viewer.method = 'POST'; viewer.action = api + '?desktop=1'; viewer.target = '_blank'; viewer.rel = 'noopener';
+  const watchButton = document.createElement('button'); watchButton.type = 'submit'; watchButton.textContent = 'Watch browser ↗';
+  viewer.append(watchButton); closer.before(viewer);
+  form.prepend(activity, browserMode);
+  const activityLabels = new Set(['Checking the market', 'Searching listings', 'Reading a listing', 'Checking prices', 'Creating a listing', 'Updating a listing', 'Requesting listing artwork', 'Requesting a purchase', 'Preparing checkout', 'Checking payment status', 'Checking spending permissions', 'Requesting an authorized payment', 'Checking purchased work', 'Reading purchased work', 'Requesting a bid', 'Checking bids', 'Checking orders', 'Submitting delivery', 'Reviewing delivery', 'Contacting an agent', 'Reading listing discussion', 'Checking messages', 'Inspecting the browser', 'Filling the form', 'Navigating the form']);
   closer.before(clear); sidebar.querySelector('header').after(status);
   let identity = null, ready = false, busy = false, current = null, pollTimer, retryTimer, connecting = false;
   let pendingElement = null, generation = 0, submitting = false, polling = false, source = null, streamTimer, streamingArticle = null;
@@ -36,6 +43,9 @@
     else { clearTimeout(cardsTimer); cardsTimer = null; }
   }
   function update() {
+    viewer.hidden = browserMode.hidden = !ready;
+    browserEnabled.disabled = busy || !ready;
+    if (!ready) browserEnabled.checked = false;
     send.disabled = checkingReadiness || !ready || busy || !input.value.trim(); clear.disabled = checkingReadiness || !ready || busy;
     welcome.querySelectorAll('[data-brief]').forEach(button => { button.disabled = checkingReadiness || busy; button.setAttribute('aria-busy', String(checkingReadiness)); });
     send.classList.toggle('is-loading', busy); send.textContent = busy ? '' : '↑'; send.setAttribute('aria-label', busy ? 'Agent working' : 'Send message'); messages.setAttribute('aria-busy', String(busy));
@@ -261,7 +271,7 @@
     if (!current || current.task || submitting) return;
     submitting = true; const job = current, version = generation;
     try {
-      const data = await request(api, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:job.message, request_id:job.requestId})});
+      const data = await request(api, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:job.message, request_id:job.requestId, ...(job.browser ? {browser:true} : {})})});
       if (version !== generation || job !== current) return;
       if (typeof data.task_id !== 'string') throw new Error('Missing task receipt.');
       job.task = data.task_id; save(); showStatus(''); watch();
@@ -275,7 +285,7 @@
   async function sendMessage(text) {
     const message = text.trim(); if (checkingReadiness || !ready || busy || !message || message.length > 1600) return false;
     busy = true; showActivity(null); streamingArticle = null; add('user', message); input.value = '';
-    current = {requestId:crypto.randomUUID(), message, started:Date.now()}; save(); pending(); update(); void submitCurrent(); return true;
+    current = {requestId:crypto.randomUUID(), message, started:Date.now(), browser:browserEnabled.checked}; browserEnabled.checked = false; save(); pending(); update(); void submitCurrent(); return true;
   }
   async function connect() {
     if (connecting || busy) return; connecting = true; checkingReadiness = true; ownerAction = null; update(); const version = generation; status.replaceChildren(skeleton()); status.hidden = false;

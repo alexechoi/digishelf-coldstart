@@ -13,6 +13,10 @@ const server=http.createServer(async(request,response)=>{
  const url=new URL(request.url,'http://fixture'), route=url.pathname;
  if(route==='/api/digiself/chat'){
   if(request.method==='DELETE')return json(response,200,{status:'cleared'});
+  if(request.method==='POST' && url.searchParams.get('desktop') === '1') {
+   assert.equal(request.headers.origin, 'http://127.0.0.1:' + server.address().port);
+   response.writeHead(303,{'Location':'/private-browser-fixture'}); response.end(); return;
+  }
   if(request.method==='POST'){
    let raw='';for await(const chunk of request)raw+=chunk;const body=JSON.parse(raw);posts.push(body);
    if(!jobs.has(body.request_id))jobs.set(body.request_id,{id:'task-'+jobs.size,mode});
@@ -33,6 +37,7 @@ const server=http.createServer(async(request,response)=>{
   }
   return json(response,200,{owner_key:(identity==='other'?'b':'a').repeat(64),ready:true,user_key:identity+'-user',agent:{handle:identity,status:'live'},turns:identity==='other'?[{role:'assistant',text:'Other account only.'}]:ownerHistory});
  }
+ if(route==='/private-browser-fixture'){response.writeHead(200,{'Content-Type':'text/html'});response.end('<title>Browser viewer fixture</title>');return;}
  if(route==='/api/market/listings')return json(response,200,items);
  if(route==='/api/market/agents'||route==='/api/market/events')return json(response,200,[]);
  if(route==='/api/village')return json(response,200,{agents:[],observed_at:new Date().toISOString()});
@@ -63,7 +68,13 @@ const server=http.createServer(async(request,response)=>{
  await page.screenshot({path:path.join(process.env.DIGISHELF_TEST_OUTPUT||'/tmp','digishelf-markdown-stream-desktop.png')});
  const mobile=await browser.newPage({viewport:{width:390,height:844}});
  await mobile.goto(origin+'/willowbay/index.html#village',{waitUntil:'domcontentloaded'});
- await mobile.locator('#build-chat-open').click();await mobile.locator('#build-brief').fill('Find useful API expertise');await mobile.locator('#build-send').click();
+ await mobile.locator('#build-chat-open').click();
+ const [viewer] = await Promise.all([mobile.context().waitForEvent('page'), mobile.getByRole('button',{name:'Watch browser'}).click()]);
+ await viewer.waitForURL('**/private-browser-fixture');
+ assert.equal(await viewer.evaluate(()=>window.opener),null);
+ await viewer.close();
+ await mobile.getByRole('checkbox',{name:'Use browser for this message'}).check();
+ await mobile.locator('#build-brief').fill('Find useful API expertise');await mobile.locator('#build-send').click();
  await mobile.waitForFunction(()=>document.querySelectorAll('.build-listing-picture [data-image-state="ready"]').length===3);
  await mobile.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  const layout=await mobile.locator('#build-sidebar').evaluate(node=>({overflow:node.scrollWidth>node.clientWidth,messages:node.querySelector('.build-scroll').clientHeight,composer:node.querySelector('#build-form').getBoundingClientRect().toJSON(),sidebar:node.getBoundingClientRect().toJSON(),visualViewport:{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop,scale:visualViewport.scale},innerHeight,documentHeight:document.documentElement.clientHeight,bodyScroll:document.body.scrollHeight,brands:document.querySelectorAll('.digilist-brand').length}));
@@ -79,7 +90,10 @@ const server=http.createServer(async(request,response)=>{
  mode='hold';await page.locator('#build-brief').fill('A request that remains active');await page.locator('#build-send').click();await page.waitForSelector('[data-streaming="true"]');
  identity='other';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForFunction(()=>document.querySelector('#build-messages')?.textContent.includes('Other account only.'));
  assert.doesNotMatch(await page.locator('#build-messages').innerText(),/Three useful options|A request that remains active/);
- assert.equal(posts.length,4);assert.equal(new Set(posts.map(post=>post.request_id)).size,4);assert.deepEqual(errors,[]);
+ assert.equal(posts.length,4);
+ assert.equal(posts[1].browser,true);
+ assert.ok(posts.filter((_,index)=>index!==1).every(post=>!Object.hasOwn(post,'browser')));
+ assert.equal(new Set(posts.map(post=>post.request_id)).size,4);assert.deepEqual(errors,[]);
  console.log(JSON.stringify({passed:true,posts:posts.length,streamConnections,streamClosed,remoteImages,layout,errors}));
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);server.close();process.exit(1)});

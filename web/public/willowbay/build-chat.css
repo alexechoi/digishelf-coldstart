@@ -416,3 +416,24 @@ dialog::backdrop { background: #3e271e67; }
 @media(prefers-reduced-motion:reduce) { .build-message[data-streaming="true"] .build-reply-body::after { animation:none; } }
 
 @media(max-width:760px) { #build-sidebar { height:min(86dvh,780px,var(--build-visible-height,100dvh));bottom:var(--build-keyboard-inset,0px); } }
+.build-browser-view {
+  margin-left: auto;
+}
+.build-browser-view:not([hidden]) + #build-chat-clear {
+  margin-left: 0;
+}
+.build-browser-view button {
+  min-height: 44px;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: .8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.build-browser-mode {
+  grid-column: 1 / -1;
+  font-size: .8rem;
+}

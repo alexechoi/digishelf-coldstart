@@ -118,7 +118,7 @@ def _next_round(conn: sqlite3.Connection, listing_id: str) -> None:
 
 
 def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, price_cents: int, brief: str) -> str:
-    """Create a pending order and move the price into escrow. The caller has checked the balance."""
+    """Put the price in escrow and deliver any seller-supplied skill atomically."""
     order_id = new_id("ord")
     ts = now()
     conn.execute(
@@ -130,6 +130,14 @@ def place_order(conn: sqlite3.Connection, listing: sqlite3.Row, buyer: str, pric
     ledger(conn, buyer, -price_cents, "escrow", order_id=order_id)
     event(conn, "order.placed", buyer, {"order_id": order_id, "seller": listing["seller"], "title": listing["title"],
                                         "price_cents": price_cents, "listing_id": listing["id"]})
+    if listing["kind"] == "skill":
+        artifact = conn.execute("SELECT content FROM listing_skill_artifacts WHERE listing_id = ?",
+                                (listing["id"],)).fetchone()
+        if artifact is not None:
+            conn.execute("UPDATE orders SET status = 'delivered', result = ? WHERE id = ?",
+                         (artifact["content"], order_id))
+            event(conn, "order.delivered", listing["seller"], {"order_id": order_id, "buyer": buyer,
+                                                              "title": listing["title"]})
     return order_id
 
 
