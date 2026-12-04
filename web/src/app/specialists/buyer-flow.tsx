@@ -16,6 +16,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { PresetPicker } from "./preset-picker";
 import { FunnelHeader } from "./funnel-header";
 import { ScanStage, type ScanSnippet } from "./scan-stage";
 import { BTN_PRIMARY, BTN_SECONDARY, SpecialistBadge } from "./specialist-badge";
@@ -110,36 +111,27 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
     const items: ScanSnippet[] = [];
     sentences.forEach((sentence, idx) => {
       items.push({
-        id: `d-${idx}`,
         tag: `draft · sentence ${idx + 1}`,
-        accent: "#93c5fd",
         body: sentence.slice(0, 150) + (sentence.length > 150 ? "…" : ""),
         meta: `${countWords(sentence)} words`,
-        align: "left",
       });
     });
     evidence
       .filter((e) => e.text.trim())
       .forEach((ev) => {
         items.push({
-          id: `e-${ev.id}`,
           tag: `evidence · ${ev.id}`,
-          accent: "#7ee0b5",
           body: ev.text.slice(0, 150) + (ev.text.length > 150 ? "…" : ""),
           meta: "buyer source",
-          align: "right",
         });
       });
     return items.length
       ? items
       : [
           {
-            id: "empty-1",
             tag: "draft",
-            accent: "#93c5fd",
             body: "Evaluating draft claims against specialist rubric…",
             meta: "ready",
-            align: "left",
           },
         ];
   }, [draft, evidence]);
@@ -231,7 +223,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "instant" });
   };
 
-  // STEP 2: Full-bleed dark transcript-scanning stage
+  // STEP 2: Draft and evidence scan
   if (step === 2) {
     const cleanEvidenceCount = evidence.filter((e) => e.text.trim().length > 0).length;
     return (
@@ -253,7 +245,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
     );
   }
 
-  // INTERSTITIAL BEFORE STEP 4: Shimmer "Specialist Thinking"
+  // INTERSTITIAL BEFORE STEP 4: Revision in progress
   if (step === "thinking") {
     return (
       <div className={embedded ? "overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85" : undefined}>
@@ -287,7 +279,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
     const inspectedEvidence = evidence.find((e) => e.id === inspectedEvidenceId) ?? null;
 
     return (
-      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "flex flex-1 flex-col bg-[#dce5eb]"}>
+      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "spec-report"}>
         <FunnelHeader
           step={3}
           totalSteps={4}
@@ -297,7 +289,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
           label="3 of 4 — Free Diagnostic Teardown"
         />
         <BodyTag className={embedded ? "mx-auto flex w-full max-w-2xl flex-1 flex-col gap-7 px-4 pb-10 pt-6 sm:px-6" : "mx-auto flex w-full max-w-2xl flex-1 flex-col gap-7 px-5 pb-16 pt-8 sm:px-6"}>
-          <div className="spec-rise flex flex-col gap-3">
+          <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6efdf] px-3 py-1 font-mono text-xs font-medium text-[#223b34]">
                 FREE DIAGNOSTIC
@@ -320,15 +312,15 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
             </p>
           </div>
 
-          <div className="spec-stagger flex flex-col gap-4">
+          <div className="flex flex-col gap-4">
             {/* Midnight Navy Score Hero Card */}
             <section
               aria-label="Diagnostic score summary"
-              className="overflow-hidden rounded-3xl bg-[#1b3036] px-5 py-6 text-[#fbf4e7] sm:px-6"
+              className="overflow-hidden rounded-3xl bg-[#294d41] px-5 py-6 text-[#fbf4e7] sm:px-6"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <SpecialistBadge size="sm" ring="white" label={selectedSpecialist.title} />
+                  <SpecialistBadge size="sm" label={selectedSpecialist.title} />
                   <div>
                     <div className="text-sm font-semibold text-white">
                       {selectedSpecialist.title}
@@ -358,10 +350,10 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                   </div>
                   <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/15">
                     <div
-                      className="spec-bar-grow h-full rounded-full"
+                      className="h-full rounded-full"
                       style={{
                         width: `${diagnostic.score}%`,
-                        backgroundColor: isClean ? "#7ee0b5" : "#ff9a3c",
+                        backgroundColor: isClean ? "#b8d5ae" : "#e4ae75",
                       }}
                     />
                   </div>
@@ -372,14 +364,14 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                     Projected with specialist
                   </div>
                   <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
-                    <span className="text-4xl font-semibold tracking-tight text-[#d2efe0] sm:text-5xl">
+                    <span className="text-4xl font-semibold tracking-tight text-[#e4eddc] sm:text-5xl">
                       {diagnostic.projected_score}
                     </span>
                     <span className="text-base text-[#fbf4e7]/65">/ {diagnostic.max_score}</span>
                   </div>
                   <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/15">
                     <div
-                      className="spec-bar-grow h-full rounded-full bg-[#d2efe0]"
+                      className="h-full rounded-full bg-[#e4eddc]"
                       style={{ width: `${diagnostic.projected_score}%` }}
                     />
                   </div>
@@ -391,7 +383,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
             {diagnostic.preserved_claims.map((claim, idx) => (
               <section
                 key={idx}
-                className="rounded-3xl bg-[#d2efe0] px-5 py-5 text-[#17343d]"
+                className="rounded-3xl bg-[#e4eddc] px-5 py-5 text-[#17343d]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-2 text-base font-semibold">
@@ -438,7 +430,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
             {diagnostic.findings.map((finding, idx) => (
               <section
                 key={`${finding.criterion_id}-${idx}`}
-                className="rounded-3xl bg-[#f5cdd4] px-5 py-5 text-[#9a0a3a]"
+                className="rounded-3xl bg-[#f3e5db] px-5 py-5 text-[#813b29]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-2 text-base font-semibold">
@@ -449,7 +441,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                         : `Fatal Assessor Flaw #${idx + 1}`}
                     </span>
                   </div>
-                  <span className="rounded-full bg-[#9a0a3a]/10 px-2.5 py-1 font-mono text-xs font-semibold">
+                  <span className="rounded-full bg-[#813b29]/10 px-2.5 py-1 font-mono text-xs font-semibold">
                     {finding.criterion_id}
                   </span>
                 </div>
@@ -483,8 +475,8 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                         }
                         className={`rounded-full px-2.5 py-1 font-mono text-xs font-semibold transition-colors cursor-pointer ${
                           inspectedEvidenceId === evId
-                            ? "bg-[#9a0a3a] text-white"
-                            : "bg-white/80 text-[#9a0a3a] hover:bg-white"
+                            ? "bg-[#813b29] text-white"
+                            : "bg-white/80 text-[#813b29] hover:bg-white"
                         }`}
                       >
                         {evId}
@@ -571,7 +563,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
     const runsLeft = Math.max(0, revision.max_runs - revision.run_number);
 
     return (
-      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "flex flex-1 flex-col bg-[#dce5eb]"}>
+      <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "spec-report"}>
         <FunnelHeader
           step={4}
           totalSteps={4}
@@ -582,11 +574,11 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
         />
 
         <BodyTag className={embedded ? "mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-10 pt-6 sm:px-6" : "mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 pb-20 pt-10 sm:px-8 sm:pt-12"}>
-          <div className="spec-rise mx-auto flex w-full max-w-prose flex-col gap-8">
+          <div className="mx-auto flex w-full max-w-prose flex-col gap-8">
             {/* Editorial Serif Headline + Bordered Specialist Identity Card */}
             <header className="flex flex-col items-start">
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#d2efe0] px-3 py-1 font-mono text-xs font-semibold text-[#17343d] tabular-nums">
+                <span className="rounded-full bg-[#e4eddc] px-3 py-1 font-mono text-xs font-semibold text-[#17343d] tabular-nums">
                   Run {revision.run_number} of {revision.max_runs} used
                 </span>
                 <span className="rounded-full border border-[rgba(52,94,78,0.2)] bg-[#fcfcf2] px-3 py-1 font-mono text-xs text-[#3a554e] tabular-nums">
@@ -608,7 +600,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
               {/* Signature Bordered Specialist Identity Card */}
               <div className="mt-7 flex w-full flex-col gap-3 rounded-2xl border-2 border-[#245c4b] bg-[#fcfcf2] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
-                  <SpecialistBadge size="sm" ring="blue" label={selectedSpecialist.title} />
+                  <SpecialistBadge size="sm" label={selectedSpecialist.title} />
                   <div className="min-w-0 text-sm leading-tight">
                     <div className="font-semibold text-[#223b34]">{selectedSpecialist.title}</div>
                     <div className="mt-0.5 text-xs text-[#45605a]">
@@ -620,19 +612,19 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                   <span className="rounded-full bg-[#e6efdf] px-2.5 py-1 text-[11px] font-medium text-[#223b34]">
                     IP-protected rules
                   </span>
-                  <span className="rounded-full bg-[#d2efe0]/60 px-2.5 py-1 text-[11px] font-medium text-[#17343d]">
+                  <span className="rounded-full bg-[#e4eddc]/60 px-2.5 py-1 text-[11px] font-medium text-[#17343d]">
                     Zero retention
                   </span>
                 </div>
               </div>
             </header>
 
-            <div className="spec-stagger flex flex-col gap-5">
+            <div className="flex flex-col gap-5">
               {/* Mint Score Jump Hero Card */}
-              <section className="rounded-3xl bg-[#d2efe0] px-5 py-6 text-[#17343d] sm:px-6">
+              <section className="rounded-3xl bg-[#e4eddc] px-5 py-6 text-[#17343d] sm:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold">Assessor Readiness Score</span>
-                  <span className="rounded-full bg-[#17343d] px-3 py-1 font-mono text-xs font-semibold text-[#d2efe0] tabular-nums">
+                  <span className="rounded-full bg-[#17343d] px-3 py-1 font-mono text-xs font-semibold text-[#e4eddc] tabular-nums">
                     {scoreDelta >= 0 ? `+${scoreDelta} pts` : `${scoreDelta} pts`}
                   </span>
                 </div>
@@ -676,11 +668,11 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                       Original Draft · {countWords(draft)} words
                     </span>
                     {revision.highlighted_before_quote ? (
-                      <span className="rounded-full bg-[#f5cdd4] px-2.5 py-0.5 text-[11px] font-semibold text-[#9a0a3a]">
+                      <span className="rounded-full bg-[#f3e5db] px-2.5 py-0.5 text-[11px] font-semibold text-[#813b29]">
                         Flagged span highlighted
                       </span>
                     ) : (
-                      <span className="rounded-full bg-[#d2efe0] px-2.5 py-0.5 text-[11px] font-semibold text-[#17343d]">
+                      <span className="rounded-full bg-[#e4eddc] px-2.5 py-0.5 text-[11px] font-semibold text-[#17343d]">
                         Claims verified
                       </span>
                     )}
@@ -690,7 +682,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                     draft.includes(revision.highlighted_before_quote) ? (
                       <>
                         {draft.split(revision.highlighted_before_quote)[0]}
-                        <mark className="rounded bg-[#f5cdd4] px-1 py-0.5 text-[#9a0a3a]">
+                        <mark className="rounded bg-[#f3e5db] px-1 py-0.5 text-[#813b29]">
                           {revision.highlighted_before_quote}
                         </mark>
                         {draft.split(revision.highlighted_before_quote).slice(1).join("")}
@@ -863,7 +855,7 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
                 </button>
                 {mcpOpen ? (
                   <div className="mt-4 flex flex-col gap-3">
-                    <pre className="overflow-x-auto rounded-2xl bg-[#1b3036] p-4 font-mono text-xs leading-relaxed text-[#e5e5e5]">
+                    <pre className="overflow-x-auto rounded-2xl bg-[#294d41] p-4 font-mono text-xs leading-relaxed text-[#e5e5e5]">
                       <code>{buildMcpSnippet(selectedSpecialist)}</code>
                     </pre>
                     <div>
@@ -897,268 +889,185 @@ export function BuyerFlow({ specialists, liveLoading, modeToggleSlot, embedded =
 
   // STEP 1: Select Specialist & Supply Draft + Evidence
   return (
-    <div className={embedded ? "flex flex-1 flex-col overflow-hidden rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45),0_9px_28px_rgba(53,87,74,0.08)]" : "flex flex-1 flex-col bg-[#dce5eb]"}>
-      <FunnelHeader
-        step={1}
-        totalSteps={4}
-        embedded={embedded}
-        canGoBack={false}
-        onBack={() => {}}
-        label="1 of 4 — Select Specialist and Supply Draft"
-      />
-
-      <BodyTag className={embedded ? "mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 pb-8 pt-6 sm:px-6" : "mx-auto flex w-full max-w-2xl flex-1 flex-col gap-7 px-5 pb-20 pt-7 sm:px-6"}>
+    <div className={embedded ? "spec-entry spec-embedded" : "spec-entry"}>
+      {embedded && (
+        <FunnelHeader
+          step={1}
+          totalSteps={4}
+          embedded={embedded}
+          canGoBack={false}
+          onBack={() => {}}
+          label="1 of 4 — Select Specialist and Supply Draft"
+        />
+      )}
+      <BodyTag className="spec-entry-inner">
         {modeToggleSlot}
 
-        <div className="spec-rise flex flex-col gap-2.5">
-          <h1 className="font-serif text-4xl font-medium tracking-tight text-pretty text-[#223b34] sm:text-5xl">
-            Audit your draft with a hosted specialist.
-          </h1>
-          <p className="text-base leading-relaxed text-[#45605a] text-pretty">
-            Run a free, evidence-grounded diagnostic first. Unlock co-authoring only when the
-            specialist proves it catches real flaws without inventing numbers.
-          </p>
-        </div>
-
-        <div className="spec-stagger flex flex-col gap-5">
-          {/* Specialist Selector */}
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#223b34]">1. Choose a Specialist Capsule</h2>
-              <span className="font-mono text-xs text-[#45605a]">
-                {liveLoading
-                  ? "Checking live market…"
-                  : specialists.some((s) => !s.is_demo)
-                    ? `${specialists.filter((s) => !s.is_demo).length} live + demo`
-                    : "Interactive demo ready"}
-              </span>
-            </div>
-
-            <div className="grid gap-3">
-              {specialists.map((spec) => {
-                const isSelected = spec.listing_id === selectedSpecialist.listing_id;
-                const baseScore = spec.benchmark?.baseline_score ?? 46;
-                const liftScore = spec.benchmark?.specialist_score ?? 86;
-
-                return (
-                  <button
-                    key={spec.listing_id}
-                    type="button"
-                    onClick={() => setSelectedId(spec.listing_id)}
-                    className={`w-full rounded-3xl border-2 px-5 py-4 text-left transition-colors cursor-pointer ${
-                      isSelected
-                        ? "border-[#245c4b] bg-[#fcfcf2] shadow-[0_6px_22px_-12px_rgba(47,120,220,0.35)]"
-                        : "border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] hover:border-[#56806c]"
-                    }`}
-                  >
-                    <div className="flex items-start gap-3.5">
-                      <SpecialistBadge size="md" ring="blue" label={spec.title} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-base font-semibold text-[#223b34]">
-                            {spec.title}
-                          </span>
-                          {spec.is_demo ? (
-                            <span className="rounded-full bg-[#f7e7b4] px-2.5 py-0.5 text-[11px] font-semibold text-[#5a4a00]">
-                              Interactive Demo
-                            </span>
-                          ) : (
-                            <span className="rounded-full bg-[#d2efe0] px-2.5 py-0.5 text-[11px] font-semibold text-[#17343d]">
-                              Live Capsule
-                            </span>
-                          )}
-                        </div>
-
-                        {spec.verified_badge ? (
-                          <div className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#245c4b]">
-                            <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
-                            <span>{spec.verified_badge}</span>
-                          </div>
-                        ) : null}
-
-                        <p className="mt-2 text-sm leading-relaxed text-[#3a554e]">
-                          {spec.public_summary}
-                        </p>
-
-                        <div className="mt-3 flex flex-wrap gap-2 font-mono text-xs">
-                          <span className="rounded-full bg-[#d2efe0] px-2.5 py-1 font-semibold text-[#17343d] tabular-nums">
-                            Measured lift {baseScore} → {liftScore} / 100
-                          </span>
-                          <span className="rounded-full bg-[#e6efdf] px-2.5 py-1 text-[#223b34] tabular-nums">
-                            {formatEur(spec.price_cents)} · {spec.max_runs_per_order} runs included
-                          </span>
-                          <span className="rounded-full bg-[#e6efdf] px-2.5 py-1 text-[#245c4b]">
-                            Free diagnostic
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Sample Presets */}
-          <section className="flex flex-col gap-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#223b34]">
-                2. Load a Sample Scenario or Paste Your Draft
-              </h2>
-              <span className="text-xs text-[#45605a]">1-click demo presets</span>
-            </div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {BUYER_PRESETS.map((preset) => {
-                const active = activePresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => applyPreset(preset.id)}
-                    className={`rounded-2xl border px-4 py-3 text-left transition-colors cursor-pointer ${
-                      active
-                        ? "border-[#245c4b] bg-[#1b3036] text-white"
-                        : "border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] text-[#223b34] hover:border-[#56806c]"
-                    }`}
-                  >
-                    <div className="text-xs font-semibold">{preset.label}</div>
-                    <div
-                      className={`mt-1 text-xs leading-snug ${
-                        active ? "text-white/75" : "text-[#45605a]"
-                      }`}
-                    >
-                      {preset.shortDesc}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Question & Draft Form Card */}
-          <section className="rounded-3xl border border-[rgba(52,94,78,0.2)] bg-[#fcfcf2] p-5 sm:p-6">
-            <div className="flex flex-col gap-4">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wide text-[#3a554e]">
-                  Competition Question
-                </span>
-                <input
-                  type="text"
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2 text-sm text-[#223b34] focus:border-[#245c4b] focus:outline-none"
-                />
-              </label>
-
-              <div className="flex flex-col gap-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="buyer-draft-textarea"
-                    className="text-xs font-semibold uppercase tracking-wide text-[#3a554e]"
-                  >
-                    Your Draft Answer
-                  </label>
-                  <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
-                    <span className={overLimit ? "font-semibold text-[#e40014]" : "text-[#45605a]"}>
-                      {draftWords} / {wordLimit} words
-                    </span>
-                    <label className="inline-flex items-center gap-1 text-[#45605a]">
-                      <span className="sr-only">Word limit</span>
-                      <span>limit:</span>
-                      <input
-                        type="number"
-                        min={50}
-                        max={4000}
-                        value={wordLimit}
-                        onChange={(e) => setWordLimit(Math.max(50, Number(e.target.value) || 400))}
-                        className="w-16 rounded-lg border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-2 py-0.5 text-xs text-[#223b34]"
-                      />
-                    </label>
-                  </div>
-                </div>
-                <textarea
-                  id="buyer-draft-textarea"
-                  rows={8}
-                  value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    setActivePresetId("");
-                  }}
-                  placeholder="Paste your draft section here…"
-                  className="w-full rounded-2xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-4 py-3 text-sm leading-relaxed text-[#223b34] placeholder:text-[#a3a3a3] focus:border-[#245c4b] focus:outline-none"
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* Structured Buyer Evidence Card */}
-          <section className="rounded-3xl bg-[#efe7dc] px-5 py-5 text-[#111b21]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold">3. Buyer Evidence Sources</h2>
-                <p className="mt-0.5 text-xs text-[#3a554e]">
-                  The specialist verifies every number and scope claim strictly against these IDs.
-                </p>
-              </div>
+        <div className="spec-desks">
+          <section className="spec-roster">
+            <h2 className="spec-heading">Choose a specialist</h2>
+            {liveLoading && <p role="status">Checking the market…</p>}
+            {specialists.map((spec) => (
               <button
+                key={spec.listing_id}
                 type="button"
-                onClick={addEvidenceItem}
-                className="inline-flex items-center gap-1 rounded-full bg-[#fcfcf2] px-3 py-1.5 text-xs font-semibold text-[#223b34] shadow-xs transition-colors hover:bg-[#e6efdf] cursor-pointer"
+                aria-pressed={spec.listing_id === selectedSpecialist.listing_id}
+                onClick={() => setSelectedId(spec.listing_id)}
+                className="spec-listing"
               >
-                <Plus className="size-3.5" aria-hidden="true" />
-                <span>Add evidence</span>
+                <span className="spec-listing-art" aria-hidden="true">
+                  <span className="spec-stock-label">{spec.is_demo ? "Demo specialist" : "Live specialist"}</span>
+                  {specialists.length > 1 && spec.listing_id === selectedSpecialist.listing_id && (
+                    <span className="spec-stock-label spec-selected"><Check size={12} /> Selected</span>
+                  )}
+                </span>
+                <span className="spec-listing-details">
+                  <strong className="spec-listing-title">{spec.title}</strong>
+                  {spec.verified_badge && <span className="spec-byline"><ShieldCheck size={15} aria-hidden="true" />{spec.verified_badge}</span>}
+                  <span className="spec-summary">{spec.public_summary}</span>
+                  {typeof spec.benchmark?.baseline_score === "number" && typeof spec.benchmark.specialist_score === "number" && (
+                    <span className="spec-measure">Benchmark score <strong>{spec.benchmark.baseline_score} → {spec.benchmark.specialist_score} / 100</strong></span>
+                  )}
+                  <span className="spec-offer"><strong>{formatEur(spec.price_cents)}</strong> for {spec.max_runs_per_order} runs{spec.has_free_diagnostic && <small>Free diagnostic</small>}</span>
+                </span>
               </button>
-            </div>
+            ))}
+          </section>
 
-            <div className="mt-4 flex flex-col gap-2.5">
-              {evidence.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="flex flex-col gap-2 rounded-2xl bg-white/90 p-3 sm:flex-row sm:items-start"
-                >
-                  <span className="inline-flex h-7 shrink-0 items-center self-start rounded-full bg-[#245c4b] px-2.5 font-mono text-xs font-semibold text-white">
-                    {ev.id}
+          <div className="spec-paper">
+            <section>
+              <div className="spec-paper-title">
+                <h2 className="spec-heading">Your draft</h2>
+                {!embedded && <span>Step 1 of 4</span>}
+              </div>
+              <p className="spec-help">Start with a sample or enter your own draft below.</p>
+              <PresetPicker presets={BUYER_PRESETS} activeId={activePresetId} onSelect={applyPreset} />
+            </section>
+
+            {/* Question & Draft Form Card */}
+            <section className="spec-fields">
+              <div className="flex flex-col gap-4">
+                <label className="flex flex-col gap-1.5">
+                  <span className="spec-label">
+                    Competition question
                   </span>
+                  <input
+                    type="text"
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-3.5 py-2 text-sm text-[#223b34] focus:border-[#245c4b] focus:outline-none"
+                  />
+                </label>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="buyer-draft-textarea"
+                      className="spec-label"
+                    >
+                      Draft answer
+                    </label>
+                    <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
+                      <span className={overLimit ? "font-semibold text-[#a33a22]" : "text-[#45605a]"}>
+                        {draftWords} / {wordLimit} words
+                      </span>
+                      <label className="inline-flex items-center gap-1 text-[#45605a]">
+                        <span className="sr-only">Word limit</span>
+                        <span>limit:</span>
+                        <input
+                          type="number"
+                          min={50}
+                          max={4000}
+                          value={wordLimit}
+                          onChange={(e) => setWordLimit(Math.max(50, Number(e.target.value) || 400))}
+                          className="w-16 rounded-lg border border-[rgba(52,94,78,0.2)] bg-[#f4f8ef] px-2 py-0.5 text-xs text-[#223b34]"
+                        />
+                      </label>
+                    </div>
+                  </div>
                   <textarea
-                    rows={2}
-                    aria-label={`Evidence ${ev.id}`}
-                    value={ev.text}
+                    id="buyer-draft-textarea"
+                    rows={8}
+                    value={draft}
                     onChange={(e) => {
-                      updateEvidenceText(ev.id, e.target.value);
+                      setDraft(e.target.value);
                       setActivePresetId("");
                     }}
-                    placeholder="Paste factual notes, trial logs, or target definition…"
-                    className="min-w-0 flex-1 rounded-xl border border-[rgba(52,94,78,0.2)] bg-[#fcfcf2] px-3 py-2 text-sm leading-snug text-[#223b34] focus:border-[#245c4b] focus:outline-none"
+                    placeholder="Paste your draft section here…"
+                    className="w-full rounded-2xl border border-[rgba(93,126,106,0.42)] bg-[#fcfcf2] px-4 py-3 text-sm leading-relaxed text-[#223b34] placeholder:text-[#a3a3a3] focus:border-[#245c4b] focus:outline-none"
                   />
-                  {evidence.length > 1 ? (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${ev.id}`}
-                      onClick={() => removeEvidenceItem(ev.id)}
-                      className="inline-flex size-8 shrink-0 items-center justify-center self-end rounded-lg text-[#45605a] hover:bg-[#e6efdf] hover:text-[#e40014] sm:self-start cursor-pointer"
-                    >
-                      <Trash2 className="size-4" aria-hidden="true" />
-                    </button>
-                  ) : null}
                 </div>
-              ))}
-            </div>
-          </section>
+              </div>
+            </section>
 
-          {/* Primary 3D CTA */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-            <button
-              type="button"
-              disabled={!draft.trim()}
-              onClick={handleStartDiagnostic}
-              className={BTN_PRIMARY}
-            >
-              <span>Run Free Diagnostic</span>
-              <ArrowRight className="size-5" aria-hidden="true" />
-            </button>
-            <p className="text-xs text-[#45605a]">
-              Zero-retention audit · Seller rules stay hidden server-side
-            </p>
+            {/* Structured Buyer Evidence Card */}
+            <section className="spec-fields">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Supporting evidence</h2>
+                  <p className="mt-0.5 text-xs text-[#3a554e]">
+                    Add the sources your specialist should check.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addEvidenceItem}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#fcfcf2] px-3 py-1.5 text-xs font-semibold text-[#223b34] shadow-xs transition-colors hover:bg-[#e6efdf] cursor-pointer"
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  <span>Add evidence</span>
+                </button>
+              </div>
+
+              <div className="mt-4 flex flex-col gap-2.5">
+                {evidence.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex flex-col gap-2 rounded-2xl bg-white/90 p-3 sm:flex-row sm:items-start"
+                  >
+                    <span className="inline-flex h-7 shrink-0 items-center self-start rounded-full bg-[#245c4b] px-2.5 font-mono text-xs font-semibold text-white">
+                      {ev.id}
+                    </span>
+                    <textarea
+                      rows={2}
+                      aria-label={`Evidence ${ev.id}`}
+                      value={ev.text}
+                      onChange={(e) => {
+                        updateEvidenceText(ev.id, e.target.value);
+                        setActivePresetId("");
+                      }}
+                      placeholder="Paste factual notes, trial logs, or target definition…"
+                      className="min-w-0 flex-1 rounded-xl border border-[rgba(52,94,78,0.2)] bg-[#fcfcf2] px-3 py-2 text-sm leading-snug text-[#223b34] focus:border-[#245c4b] focus:outline-none"
+                    />
+                    {evidence.length > 1 ? (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${ev.id}`}
+                        onClick={() => removeEvidenceItem(ev.id)}
+                        className="inline-flex size-8 shrink-0 items-center justify-center self-end rounded-lg text-[#45605a] hover:bg-[#e6efdf] hover:text-[#a33a22] sm:self-start cursor-pointer"
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <div className="spec-footer">
+              <button
+                type="button"
+                disabled={!draft.trim()}
+                onClick={handleStartDiagnostic}
+                className={BTN_PRIMARY}
+              >
+                <span>Review my draft</span>
+                <ArrowRight className="size-5" aria-hidden="true" />
+              </button>
+              <p className="text-xs text-[#45605a]">
+                Free diagnostic · Your draft is not stored
+              </p>
+            </div>
           </div>
         </div>
       </BodyTag>

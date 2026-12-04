@@ -6,9 +6,9 @@ import { parseLiveSpecialists, type SpecialistCapsuleMeta } from "./specialists-
 import { SpecialistsStudio } from "./specialists-studio";
 
 export const metadata: Metadata = {
-  title: "Hosted Specialists · DigiShelf",
+  title: "Specialists · DigiShelf",
   description:
-    "Audit drafts against verified black-box specialist capsules or extract local-first conditional rules from your own review transcripts.",
+    "Review a draft with a DigiShelf specialist or turn your own review notes into a specialist.",
 };
 
 async function fetchLiveSpecialists(): Promise<SpecialistCapsuleMeta[]> {

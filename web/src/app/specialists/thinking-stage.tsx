@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Sparkles } from "lucide-react";
-import { SpecialistBadge } from "./specialist-badge";
+import { ShieldCheck } from "lucide-react";
 
 interface ThinkingStageProps {
   messages?: string[];
@@ -12,14 +11,6 @@ interface ThinkingStageProps {
   live?: boolean;
   onComplete?: () => void;
 }
-
-const ORBITS = [
-  { cls: "spec-orbit-0", fill: "#ff90e8", edge: "#e070c8", size: "0.95rem", top: "0.4rem" },
-  { cls: "spec-orbit-1", fill: "#ffc900", edge: "#dba800", size: "0.7rem", top: "1.35rem" },
-  { cls: "spec-orbit-2", fill: "#7ee0b5", edge: "#55c493", size: "0.85rem", top: "0.85rem" },
-  { cls: "spec-orbit-3", fill: "#c4b5fd", edge: "#a593ef", size: "0.62rem", top: "0.2rem" },
-  { cls: "spec-orbit-4", fill: "#ffb38a", edge: "#ec9266", size: "0.75rem", top: "1.8rem" },
-];
 
 export function ThinkingStage({
   messages = [
@@ -73,57 +64,12 @@ export function ThinkingStage({
   }, [durationMs, live, messages.length, onComplete]);
 
   return (
-    <section
-      aria-live="polite"
-      className={
-        embedded
-          ? "flex min-h-[24rem] w-full flex-col items-center justify-center rounded-3xl border border-[rgba(52,94,78,0.2)] bg-gradient-to-br from-[#fcfcf2]/95 to-[#eff6e8]/85 px-6 py-10 text-center"
-          : "flex min-h-[calc(100dvh-8.5rem)] w-full flex-col items-center justify-center bg-[#dce5eb] px-6 py-12 text-center"
-      }
-    >
-      <div className="flex w-full max-w-sm flex-col items-center">
-        <div className="spec-orbit-stage" aria-hidden="true">
-          <div className="spec-orbit-glow" />
-          {ORBITS.map((orb) => (
-            <div key={orb.cls} className={`spec-orbit-ring ${orb.cls}`}>
-              <span
-                className="spec-orbit-dot"
-                style={
-                  {
-                    "--fill": orb.fill,
-                    "--edge": orb.edge,
-                    "--size": orb.size,
-                    "--top": orb.top,
-                  } as React.CSSProperties
-                }
-              />
-            </div>
-          ))}
-          <div className="spec-orbit-head">
-            <SpecialistBadge size="full" ring="blue" label="Specialist Compiling Revision" />
-          </div>
-          <div className="spec-thought-badge">
-            <Sparkles className="size-5 text-[#245c4b]" />
-          </div>
-        </div>
-
-        <div className="mt-7 min-h-12 text-lg font-semibold tracking-tight sm:text-xl">
-          <span className="spec-shimmer-text inline-block">
-            {messages[msgIndex] ?? messages[0]}
-          </span>
-        </div>
-
-        <div
-          aria-hidden="true"
-          className="mt-4 h-3.5 w-full max-w-[15rem] overflow-hidden rounded-full bg-[#e3d7c6]"
-        >
-          <div className="spec-rainbow-fill" style={{ width: `${barWidth}%` }} />
-        </div>
-
-        <p className="mt-8 inline-flex max-w-xs items-center justify-center gap-1.5 text-xs leading-relaxed text-[#45605a]">
-          <ShieldCheck className="size-4 shrink-0 text-[#245c4b]" aria-hidden="true" />
-          <span>{detail}</span>
-        </p>
+    <section className={embedded ? "spec-wait spec-wait-embedded" : "spec-wait"}>
+      <div className="spec-wait-paper" role="status">
+        <div className="spec-wait-art spec-scribe-art" aria-hidden="true" />
+        <h2 className="spec-heading">{messages[msgIndex] ?? messages[0]}</h2>
+        <progress aria-hidden="true" value={live ? undefined : barWidth} max={100} />
+        <p className="spec-help"><ShieldCheck size={16} aria-hidden="true" /> {detail}</p>
       </div>
     </section>
   );

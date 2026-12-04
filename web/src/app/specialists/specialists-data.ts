@@ -111,7 +111,7 @@ export const DEMO_SPECIALIST: SpecialistCapsuleMeta = {
   version: 1,
   title: "Innovate UK Need & Challenge Reviewer",
   public_summary:
-    "Audits Smart Grant Q1 (Need or Challenge) drafts against buyer-supplied operational evidence, catching ungrounded pilot claims, scope inflation, and assessor rubric gaps without inventing numbers.",
+    "Checks your Smart Grant Q1 draft against your evidence and flags unsupported pilot results, scope claims, and gaps in the assessor’s criteria.",
   verified_badge: "Verified £600K Innovate UK Recipient (UKRI)",
   required_inputs: ["question", "draft", "buyer_evidence", "word_limit"],
   benchmark: {
@@ -138,8 +138,8 @@ export interface BuyerPreset {
 export const BUYER_PRESETS: BuyerPreset[] = [
   {
     id: "target-as-pilot",
-    label: "Sample 1: Target disguised as pilot result",
-    shortDesc: "14-min Site 1 baseline; 50% is only an R&D target — draft overclaims.",
+    label: "A target dressed up as a result",
+    shortDesc: "The draft describes a 50% target as a measured result.",
     question:
       "Q1 — Need or Challenge: What is the business need, technological challenge or market opportunity behind your innovation? (Max 400 words)",
     wordLimit: 400,
@@ -158,8 +158,8 @@ export const BUYER_PRESETS: BuyerPreset[] = [
   },
   {
     id: "counterexample-measured",
-    label: "Sample 2: Counterexample — 50% actually measured",
-    shortDesc: "6-week 3-site pilot proved 14 min → 7 min; 0 false rewrites.",
+    label: "A measured pilot result",
+    shortDesc: "Three sites recorded a drop from 14 to 7 minutes.",
     question:
       "Q1 — Need or Challenge: What is the business need, technological challenge or market opportunity behind your innovation? (Max 400 words)",
     wordLimit: 400,
@@ -198,8 +198,8 @@ export interface SellerPreset {
 export const SELLER_PRESETS: SellerPreset[] = [
   {
     id: "grant-correction",
-    label: "Load Grant Correction Exchange",
-    shortDesc: "Before draft + consultant objection + clean revision with private entities & token.",
+    label: "Grant review notes",
+    shortDesc: "An original draft, reviewer feedback and a revision.",
     slug: "innovate-uk-need-reviewer",
     title: "Innovate UK Need & Challenge Reviewer",
     badge: "Verified £600K Innovate UK Recipient (UKRI)",
@@ -214,8 +214,8 @@ export const SELLER_PRESETS: SellerPreset[] = [
   },
   {
     id: "outcome-only",
-    label: "Load Outcome-Only Meeting Transcript (Abstention Test)",
-    shortDesc: "Mentions £600K grant win with zero draft correction — must abstain.",
+    label: "Meeting notes without edits",
+    shortDesc: "Test what happens when there is no correction to learn from.",
     slug: "grant-win-celebration",
     title: "Grant Win Meeting Notes",
     badge: "Verified £600K Innovate UK Recipient (UKRI)",
