@@ -18,7 +18,7 @@ export function SiteHeader() {
     <header className={`${s.header} ${display.variable}`}>
       <a href="/" className={s.brand}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/willowbay/assets/digilist-logo.jpg" width={44} height={44} alt="" className={s.logo} />
+        <img src="/willowbay/assets/digilist-logo.jpg" width={52} height={52} alt="" className={s.logo} />
         DigiShelf
       </a>
       <Suspense fallback={<span className={s.pending} role="status" aria-label="Checking sign-in" />}>
