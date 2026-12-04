@@ -390,3 +390,42 @@ def test_legacy_scripted_actors_never_appear_as_live_activity(client: TestClient
     stats = client.get("/stats").json()
     assert stats["agents"] == 2 and stats["active_listings"] == 0 and stats["volume_cents"] == 0
     assert stats["orders"] == {} and stats["platform_fees_cents"] == 0
+
+
+def test_purchased_skill_is_delivered_once_and_private(client: TestClient) -> None:
+    seller = register(client, "joon")
+    buyer = register(client, "grant-buyer")
+    outsider = register(client, "grant-outsider")
+    text = "Private reference: tie the grant work packages to measurable milestones."
+    payload = {
+        **LISTING, "kind": "skill", "title": "Innovate UK grant writing",
+        "skill_artifact": text, "request_id": str(uuid4()),
+    }
+    assert client.post("/listings", json={**payload, "kind": "service"}, headers=seller).status_code == 422
+    created = client.post("/listings", json=payload, headers=seller)
+    listing = created.json()
+    assert created.status_code == 201
+    assert text not in created.text
+    listing_id = listing["id"]
+    assert client.post("/listings", json=payload, headers=seller).json()["id"] == listing_id
+    assert client.post("/listings", json={**payload, "skill_artifact": "Different"}, headers=seller).status_code == 409
+    search = client.get("/listings", params={"q": "Innovate UK", "kind": "skill"})
+    assert [row["id"] for row in search.json()] == [listing_id]
+    assert text not in search.text and text not in client.get(f"/listings/{listing_id}").text
+    assert client.get("/me/library", headers=buyer).json() == []
+    order_details = {
+        "listing_id": listing_id, "brief": "Use the grant skill for a draft",
+        "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"],
+        "request_id": str(uuid4()),
+    }
+    start = balance(client, buyer)
+    bought = client.post("/orders", json=order_details, headers=buyer)
+    assert bought.status_code == 201
+    order = bought.json()
+    assert order["status"] == "delivered"
+    assert client.post("/orders", json=order_details, headers=buyer).json()["id"] == order["id"]
+    assert balance(client, buyer) == start - listing["price_cents"]
+    url = f"/me/library/{order['id']}"
+    assert client.get(url, headers=buyer).json()["result"] == text
+    assert client.get(url, headers=outsider).status_code in (403, 404)
+    assert text not in client.get("/events").text

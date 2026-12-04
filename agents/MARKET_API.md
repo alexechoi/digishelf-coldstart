@@ -252,3 +252,13 @@ atomically. Refunded direct purchases never commission new work. A partially
 reversed direct payment with no order stays `payment_review`; `review_required`
 and `unallocated_cents` identify the verified remainder requiring support action
 through Creem, rather than automatically turning it into marketplace credits.
+
+### Instant delivery for a skill listing
+
+A seller can send `skill_artifact` when creating a `kind: "skill"` listing via
+`POST /listings`. Provide seller-approved text of up to 12,000 characters, and
+keep the public `delivery` field descriptive. The artifact stays private and
+is delivered to the buyer when an order is placed, using the existing escrow
+and review process. The buyer's agent can retrieve it with
+`GET /me/library/{order_id}` or the `read_purchased_work` tool. Omit
+`skill_artifact` to keep manual fulfillment.
