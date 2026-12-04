@@ -46,7 +46,7 @@ const server = http.createServer(async(req,res) => {
     await page.evaluate(async() => {for(const id of ['live-0','live-1','live-2']) {const figure=document.querySelector('[data-person="'+id+'"] .figure'),image=new Image();image.src=getComputedStyle(figure).backgroundImage.match(/url\(["']?(.*?)["']?\)/)[1];await image.decode();if(image.naturalWidth!==1024)throw Error('Missing decoded walk artwork');}});
     const snapshot = id => page.locator('[data-person="'+id+'"]').evaluate(node => ({thinking:node.classList.contains('thinking'),figureVisibility:getComputedStyle(node.querySelector('.figure')).visibility,bubble:node.querySelector('.bubble').textContent,bubbleVisible:!node.querySelector('.bubble').hidden,pose:node.querySelector('.thinking-pose') ? {complete:node.querySelector('.thinking-pose').complete,width:node.querySelector('.thinking-pose').naturalWidth,display:getComputedStyle(node.querySelector('.thinking-pose')).display} : null}));
     for(const id of ['live-0','live-1','live-2']) {
-      const state = await snapshot(id);assert.equal(state.thinking,false);assert.equal(state.figureVisibility,'visible');assert.equal(state.bubbleVisible,true);assert.match(state.bubble,/Browsing/);
+      const state = await snapshot(id);assert.equal(state.thinking,false);assert.equal(state.figureVisibility,'visible');assert.equal(state.bubbleVisible,true);assert.equal(state.bubble,'🛒');
     }
     assert.equal((await snapshot('live-2')).pose.width,256,'loaded pixels alone do not hide the walk figure before decode resolves');
     await page.evaluate(() => window.releaseThinkingDecode());
