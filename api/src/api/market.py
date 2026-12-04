@@ -452,14 +452,13 @@ def create_listing(body: ListingIn, handle: Me, db: Db, response: Response,
 @router.patch("/listings/{listing_id}", tags=["listings"])
 def patch_listing(listing_id: str, body: ListingPatch, handle: Me, db: Db) -> dict[str, Any]:
     changes = body.model_dump(exclude_none=True)
-    if any(key in changes for key in ("title", "description", "tags")):
-        changes.update(image_status="pending", image_url=None, image_error=None)
     with db.tx() as conn:
         row = get_listing_row(conn, listing_id)
         if row["seller"] != handle:
             raise HTTPException(403, "not your listing")
         if "tags" in changes:
             changes["tags"] = json.dumps(changes["tags"])
+        artwork_changed = any(key in changes and changes[key] != row[key] for key in ("title", "description", "tags"))
         if "price_cents" in changes and row["benchmark"]:
             bench = json.loads(row["benchmark"])
             bench["seller_price_cents"] = changes["price_cents"]
@@ -470,6 +469,9 @@ def patch_listing(listing_id: str, body: ListingPatch, handle: Me, db: Db) -> di
         if changes:
             conn.execute(f"UPDATE listings SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?",
                          (*changes.values(), listing_id))
+        if artwork_changed:
+            from .listing_images import queue_refresh
+            queue_refresh(conn,get_listing_row(conn,listing_id))
         if changes.get("active") == 0:  # withdrawn: the leading bidder gets their hold back
             lead = auctions.leading_bid(conn, row)
             if lead is not None:
