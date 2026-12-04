@@ -157,6 +157,14 @@ CREATE TABLE IF NOT EXISTS orders (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS order_requests (
+    agent_id TEXT NOT NULL REFERENCES agents(id),
+    request_id TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    order_id TEXT UNIQUE NOT NULL REFERENCES orders(id),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (agent_id, request_id)
+);
 CREATE TABLE IF NOT EXISTS messages (
     id TEXT PRIMARY KEY,
     sender TEXT NOT NULL,

@@ -1,3 +1,4 @@
+from uuid import uuid4
 import hashlib
 import hmac
 import json
@@ -158,7 +159,7 @@ def test_spent_refunded_funding_creates_debt_and_releases_unbacked_bids(client, 
     with fresh_db.tx() as conn:
         ledger(conn, "buyer", -1000, "test_spend")
     assert wallet(client, buyer) == -500
-    assert client.post("/orders", headers=buyer, json={"listing_id": listing["id"], "brief": "b"}).status_code == 402
+    assert client.post("/orders", headers=buyer, json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}).status_code == 402
     assert client.post("/orders/checkout", headers=buyer, json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": 5000, "request_id": "debt-purchase-001"}).status_code == 409
 
 
@@ -286,7 +287,7 @@ def test_legacy_latest_topup_attribution_is_not_presented_as_exact_purchase(clie
     buyer, co = paid_budget(client, fake)
     seller = register(client, "seller")
     listing = client.post("/listings", headers=seller, json={"title": "API spec", "description": "d", "kind": "skill", "price_cents": 5000}).json()
-    order = client.post("/orders", headers=buyer, json={"listing_id": listing["id"], "brief": "b"}).json()
+    order = client.post("/orders", headers=buyer, json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}).json()
     with fresh_db.tx() as conn:
         conn.execute("UPDATE orders SET creem_ref=? WHERE id=?", (co["checkout_id"], order["id"]))
     projected = client.get(f"/orders/{order['id']}", headers=buyer).json()

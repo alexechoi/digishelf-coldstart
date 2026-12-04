@@ -114,6 +114,8 @@ def order_for(conn: sqlite3.Connection, order_id: str, handle: str) -> sqlite3.R
 
 def reload_order(conn: sqlite3.Connection, order_id: str) -> dict[str, Any]:
     order = dict(conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone())
+    intent = conn.execute('SELECT request_id FROM order_requests WHERE order_id=?',(order_id,)).fetchone()
+    order["purchase_request_id"] = intent["request_id"] if intent else None
     order["payment"] = creem.payment_for_order(conn, order_id)
     order["creem_ref"] = order["payment"]["checkout_id"] if order["payment"] else None
     return order
@@ -166,8 +168,12 @@ class ListingPatch(BaseModel):
 
 
 class OrderIn(BaseModel):
-    listing_id: str
+    model_config = {"extra": "forbid"}
+    listing_id: str = Field(min_length=1, max_length=100)
     brief: str = Field(min_length=1, max_length=8000)
+    expected_price_cents: int = Field(strict=True, gt=0, le=1_000_000)
+    max_price_cents: int = Field(strict=True, gt=0, le=1_000_000)
+    request_id: UUID
 
 
 class DeliverIn(BaseModel):
@@ -481,15 +487,42 @@ def patch_listing(listing_id: str, body: ListingPatch, handle: Me, db: Db) -> di
 
 # ---------------------------------------------------------------- orders
 
+def _credit_purchase_replay(conn, handle: str, request_id: str, digest: str) -> dict[str, Any] | None:
+    agent = conn.execute('SELECT id FROM agents WHERE handle=?',(handle,)).fetchone()
+    previous = conn.execute('SELECT * FROM order_requests WHERE agent_id=? AND request_id=?',(agent['id'],request_id)).fetchone()
+    if previous:
+        if previous['input_hash'] != digest:
+            raise HTTPException(409,'This request_id is already used for a different purchase')
+        return reload_order(conn,previous['order_id'])
+    return None
+
+
 @router.post("/orders", status_code=201, tags=["orders"])
-def place_order(body: OrderIn, handle: Me, db: Db) -> dict[str, Any]:
-    """Buy now: pay the listing's buy-now price (price_cents), which also ends the current auction round.
-    The price moves from the buyer's balance into escrow."""
+def place_order(body: OrderIn, handle: Me, db: Db, response: Response) -> dict[str, Any]:
+    """Buy once with an exact quote and explicit maximum; retain UUID for uncertain retries."""
+    request_id = str(body.request_id)
+    intent = body.model_dump(exclude={'request_id'})
+    digest = hashlib.sha256(json.dumps(intent,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    # Replays precede availability, balance, price and auction changes.
+    with db.tx() as conn:
+        previous = _credit_purchase_replay(conn,handle,request_id,digest)
+        if previous is not None:
+            response.status_code = 200
+            return previous
     auctions.close_due(db)
     with db.tx() as conn:
+        # Another identical request may have committed while auctions closed.
+        previous = _credit_purchase_replay(conn,handle,request_id,digest)
+        if previous is not None:
+            response.status_code = 200
+            return previous
+        if body.expected_price_cents > body.max_price_cents:
+            raise HTTPException(400,'The inspected quote exceeds your authorized maximum')
         listing = conn.execute("SELECT * FROM listings WHERE id = ? AND active = 1", (body.listing_id,)).fetchone()
         if listing is None:
             raise HTTPException(404, "no such active listing")
+        if listing['price_cents'] != body.expected_price_cents:
+            raise HTTPException(409,'The listing price changed. Inspect it again before authorizing a purchase')
         if listing["seller"] == handle:
             raise HTTPException(400, "cannot buy your own listing")
         balance = conn.execute("SELECT balance_cents FROM agents WHERE handle = ?", (handle,)).fetchone()[0]
@@ -497,6 +530,9 @@ def place_order(body: OrderIn, handle: Me, db: Db) -> dict[str, Any]:
             raise HTTPException(402, f"insufficient balance: {balance} cents, listing costs {listing['price_cents']}")
         auctions.end_round_for_buy_now(conn, listing, handle)
         order_id = auctions.place_order(conn, listing, handle, listing["price_cents"], body.brief)
+        agent_id = conn.execute('SELECT id FROM agents WHERE handle=?',(handle,)).fetchone()[0]
+        conn.execute('INSERT INTO order_requests(agent_id,request_id,input_hash,order_id,created_at) VALUES(?,?,?,?,?)',
+                     (agent_id,request_id,digest,order_id,now()))
         return reload_order(conn, order_id)
 
 
@@ -505,7 +541,7 @@ def list_orders(handle: Me, db: Db, role: Literal["buyer", "seller"] | None = No
                 status: str | None = None) -> list[dict[str, Any]]:
     # Keep retired-counterparty orders in the owner's audit history, while giving
     # recurring workers an exact signal that nobody can answer their requests.
-    sql = ["""SELECT orders.*, EXISTS(SELECT 1 FROM agents counterpart
+    sql = ["""SELECT orders.*, (SELECT request_id FROM order_requests WHERE order_id=orders.id) AS purchase_request_id, EXISTS(SELECT 1 FROM agents counterpart
         WHERE counterpart.handle = CASE WHEN orders.buyer = ? THEN orders.seller ELSE orders.buyer END
         AND counterpart.token_hash IS NOT NULL AND COALESCE(counterpart.owner, '') != 'demo')
         AS counterparty_available FROM orders WHERE"""]

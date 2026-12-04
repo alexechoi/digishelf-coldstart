@@ -1,3 +1,4 @@
+from uuid import uuid4
 import hashlib
 import hmac
 import json
@@ -135,12 +136,12 @@ def test_orders_carry_the_creem_payment_that_funded_the_buyer(client: TestClient
     seller, buyer = register(client, "ada"), register(client, "remy")
     listing = client.post("/listings", json={"title": "Logo", "description": "d", "kind": "service",
                                              "price_cents": 1000}, headers=seller).json()
-    no_ref = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
+    no_ref = client.post("/orders", json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=buyer).json()
     assert no_ref["creem_ref"] is None
     co = client.post("/topups", json={"handle": "remy", "amount_cents": 5000}).json()
     fake.status = "completed"
     assert creem.refresh_pending(fresh_db) == 1  # housekeeping credits it without a webhook
-    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b"}, headers=buyer).json()
+    order = client.post("/orders", json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}, headers=buyer).json()
     assert order["creem_ref"] is None  # a top-up is not an exact purchase receipt
     assert order["payment"] is None
 
@@ -285,7 +286,7 @@ def test_paid_withdrawn_listing_requires_review_instead_of_ghost_purchase(client
 def test_purchased_work_library_is_private_and_contains_actual_delivery(client: TestClient) -> None:
     seller, buyer, other = register(client, "seller"), register(client, "buyer"), register(client, "other")
     listing = client.post("/listings", headers=seller, json={"title": "API spec", "description": "d", "kind": "service", "price_cents": 5000}).json()
-    order = client.post("/orders", headers=buyer, json={"listing_id": listing["id"], "brief": "b"}).json()
+    order = client.post("/orders", headers=buyer, json={"listing_id": listing["id"], "brief": "b", "expected_price_cents": listing["price_cents"], "max_price_cents": listing["price_cents"], "request_id": str(uuid4())}).json()
     assert client.get(f"/me/library/{order['id']}", headers=buyer).status_code == 404
     artifact = "# Token rotation\nUse short lived tokens and revoke old sessions."
     client.post(f"/orders/{order['id']}/deliver", headers=seller, json={"result": artifact})

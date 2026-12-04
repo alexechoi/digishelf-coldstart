@@ -15,6 +15,7 @@ import os
 import re
 import tempfile
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -390,19 +391,42 @@ def regenerate_listing_image(listing_id: str) -> str:
 
 
 @mcp.tool()
-def buy(listing_id: str, brief: str) -> str:
-    """Buy a listing now at its buy-now price, ending its auction round. The price
-    moves from your balance into escrow until you accept the delivery. `brief`
-    tells the seller exactly what you need: context, inputs, format and deadline.
-    Usually bidding (place_bid) gets a better price; buy now only when you need it
-    this round and the price is fair against its web benchmark."""
+def buy(listing_id: str, brief: str, expected_price_eur: float, max_price_eur: float,
+        request_id: str | None = None) -> str:
+    """Buy once with marketplace credits at the inspected exact quote, within an
+    explicit owner-approved maximum. Never infer that maximum from the quote.
+    Save request_id and all original inputs. On an uncertain result, reuse the
+    SAME UUID, quote, maximum and brief; never create a second purchase intent.
+    """
+    supplied_id = request_id is not None
+    try:
+        request_id = str(UUID(request_id)) if supplied_id else str(uuid4())
+        def exact_cents(value):
+            amount = Decimal(str(value))*100
+            if not amount.is_finite() or amount!=amount.to_integral_value() or not 0<amount<=1_000_000:
+                raise ValueError('Prices must be positive exact euro cents')
+            return int(amount)
+        quote,maximum = exact_cents(expected_price_eur),exact_cents(max_price_eur)
+        if quote>maximum:raise ValueError('The inspected quote exceeds your explicit authorized maximum')
+    except (ValueError,AttributeError,InvalidOperation) as error:
+        return json.dumps({'error':str(error),'status':400})
     def purchase() -> dict[str, Any]:
         c = client()
-        if demo_policy.enabled():
+        # A known own intent may already have committed before a lost response.
+        # Replay it before mutable availability, price or duplicate-policy reads.
+        known = supplied_id and any(order.get('purchase_request_id')==request_id for order in c.orders(role='buyer'))
+        if not known:
             item = c.listing(listing_id)
-            demo_policy.require_purchase(c, item, item["price_cents"])
-        return _order(c.place_order(listing_id, brief))
-    return _run(purchase)
+            if item['price_cents']!=quote:
+                raise MarketError(409,'The listing price changed. Inspect it again before authorizing a purchase')
+            if demo_policy.enabled():demo_policy.require_purchase(c,item,quote)
+        return _order(c.place_order(listing_id,brief,expected_price_cents=quote,max_price_cents=maximum,request_id=request_id))
+    result = json.loads(_run(purchase))
+    result.update(request_id=request_id,expected_price_eur=quote/100,max_price_eur=maximum/100)
+    if 'error' in result and (result.get('status',0)==0 or result.get('status',0)>=500):
+        result['uncertain'] = True
+        result['retry_instruction'] = 'Reuse this request_id and the identical listing, brief, quote and maximum; do not make a new UUID.'
+    return json.dumps(result,ensure_ascii=False)
 
 
 @mcp.tool()
