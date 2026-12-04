@@ -9,6 +9,8 @@
   const more = document.getElementById('build-chat-more'), actions = document.getElementById('build-chat-actions');
   const expand = document.getElementById('build-chat-expand'), latest = document.getElementById('build-chat-latest');
   const viewer = document.getElementById('build-browser-view'), watchButton = document.getElementById('build-browser-toggle');
+  const peerPanel = document.getElementById('build-peer-messages'), peerLog = document.getElementById('build-peer-log');
+  let peerTimer, peerLoad = null, peerMessageIds = '';
   let browserLoad = null, viewedJob = null;
   const activity = document.createElement('div'); activity.className = 'build-tool-activity'; activity.setAttribute('role','status'); activity.hidden = true;
   form.prepend(activity);
@@ -119,8 +121,8 @@
     if (!open) { rememberReading(); setActions(false); setExpanded(false); }
     sidebar.hidden = !open; opener.hidden = open; opener.setAttribute('aria-expanded',String(open)); document.body.dataset.buildChatOpen = String(open);
     if (focus) (open ? input : opener).focus({preventScroll:true});
-    if (open) { fitComposer(); restoreReading(); scheduleRecommendations(); }
-    else { closeBrowser(); clearTimeout(cardsTimer); cardsTimer = null; }
+    if (open) { fitComposer(); restoreReading(); scheduleRecommendations(); schedulePeerMessages(); }
+    else { closeBrowser(); clearTimeout(cardsTimer); cardsTimer = null; pausePeerMessages(); }
   }
   more.addEventListener('click', () => {
     const open = actions.hidden; setActions(open);
@@ -205,6 +207,7 @@
   }
   function update() {
     publishAvatar(); paintPortrait();
+    schedulePeerMessages();
     watchButton.hidden = !ready || !identity?.key;
     if (!ready && !viewer.hidden) closeBrowser();
     send.disabled = checkingReadiness || !ready || busy || !input.value.trim() || !canSendDraft(); clear.disabled = checkingReadiness || !ready || busy;
@@ -216,7 +219,53 @@
       .replace(/`?\blst_[A-Za-z0-9]{4,40}\b`?/g, '').replace(/\(\s*\)/g, '').replace(/^\s*(?:[-*+]|\d+[.)])\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   }
   function showActivity(label) { activity.textContent = busy && activityLabels.has(label) ? label : ''; activity.hidden = !activity.textContent; }
-  function clearMessages() { pruneRecommendations(messages); showActivity(null); window.DigiMarkdown?.dispose(messages); messages.replaceChildren(); streamingArticle = null; pendingElement = null; }
+  function clearMessages() {
+    pruneRecommendations(messages); showActivity(null); window.DigiMarkdown?.dispose(messages); messages.replaceChildren();
+    pausePeerMessages(); peerMessageIds = '';
+    if (peerPanel) { peerPanel.hidden = true; peerPanel.open = false; peerLog.replaceChildren(); }
+    streamingArticle = null; pendingElement = null;
+  }
+  function pausePeerMessages() {
+    clearTimeout(peerTimer); peerTimer = null;
+    peerLoad?.abort(); peerLoad = null;
+  }
+  function schedulePeerMessages(delay = 0) {
+    if (!peerPanel || peerTimer || peerLoad || sidebar.hidden || document.hidden || !ready || !identity?.key) return;
+    peerTimer = setTimeout(refreshPeerMessages, delay);
+  }
+  async function refreshPeerMessages() {
+    peerTimer = null;
+    if (sidebar.hidden || document.hidden || !ready || !identity?.key) return;
+    const owner = identity.key, version = generation;
+    const controller = new AbortController();
+    peerLoad = controller;
+    try {
+      const data = await request('/api/digiself/messages', { headers: {'X-DigiShelf-Owner':owner}, signal:controller.signal });
+      if (peerLoad !== controller || generation !== version || identity?.key !== owner || data.owner_key !== owner
+          || !Array.isArray(data.messages)) return;
+      const ids = data.messages.map(item => item.id).join(',');
+      if (ids === peerMessageIds) return;
+      const entries = data.messages.map(item => {
+        const row = document.createElement('article');
+        const label = document.createElement('strong');
+        label.textContent = '@' + item.from + ' → @' + item.to;
+        const body = document.createElement('p'); body.textContent = item.body;
+        row.append(label, body);
+        return row;
+      });
+      peerMessageIds = ids;
+      peerLog.replaceChildren(...entries);
+      peerPanel.hidden = !entries.length;
+      if (busy && entries.length) peerPanel.open = true;
+      restoreReading();
+    } catch { /* The conversation can still continue while the message feed reconnects. */ }
+    finally {
+      if (peerLoad === controller) {
+        peerLoad = null;
+        schedulePeerMessages(busy ? 2200 : 8000);
+      }
+    }
+  }
   const recommendationCards = new Map(), LISTING_TTL = 10000;
   let cardsTimer, cardsRefreshing = false, cardsPaused = false, cardsCursor = 0;
   const listingQueue = []; let listingActive = 0;
@@ -508,7 +557,8 @@
     const message = text.trim(); if (checkingReadiness || !ready || busy || !message || message.length > 1600 || !canSendDraft()) return false;
     identity.working = false;
     followLatest(); busy = true; showActivity(null); streamingArticle = null; add('user', message); clearDraft();
-    current = {requestId:crypto.randomUUID(), message, started:Date.now(), ownerKey:identity?.key}; save(); pending(); update(); void submitCurrent(); return true;
+    current = {requestId:crypto.randomUUID(), message, started:Date.now(), ownerKey:identity?.key};
+    pausePeerMessages(); save(); pending(); update(); void submitCurrent(); return true;
   }
   async function connect() {
     if (connecting || busy) return;
@@ -611,9 +661,9 @@
     }
   }
   window.addEventListener('focus', () => { void checkConnection(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleRecommendations(); void checkConnection(); } else { clearTimeout(cardsTimer); cardsTimer = null; } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleRecommendations(); schedulePeerMessages(); void checkConnection(); } else { clearTimeout(cardsTimer); cardsTimer = null; pausePeerMessages(); } });
   window.addEventListener('online', () => { clearTimeout(retryTimer); if (current?.task) watch(); else if (current) void submitCurrent(); else void connect(); });
-  window.addEventListener('pagehide', () => { avatarVerified = false; avatarEpoch++; clearTimeout(avatarTimer); publishAvatar(); closeBrowser(); cardsPaused = true; clearTimeout(cardsTimer); cardsTimer = null; for (const entry of listingCache.values()) entry.controller?.abort(); showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
+  window.addEventListener('pagehide', () => { avatarVerified = false; avatarEpoch++; clearTimeout(avatarTimer); publishAvatar(); closeBrowser(); cardsPaused = true; clearTimeout(cardsTimer); cardsTimer = null; pausePeerMessages(); for (const entry of listingCache.values()) entry.controller?.abort(); showActivity(null); stopStream(); clearTimeout(pollTimer); clearTimeout(retryTimer); });
   window.addEventListener('pageshow', event => { if (event.persisted) { cardsPaused = false; scheduleRecommendations(); void checkConnection(); if (current?.task) watch(); else if (current) void submitCurrent(); } });
   function syncViewport() {
     const viewport = window.visualViewport;
