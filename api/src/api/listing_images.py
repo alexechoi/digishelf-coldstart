@@ -178,8 +178,8 @@ def thumbnail(data: bytes) -> bytes:
 
 
 def client():
-    import fal_client
-    return fal_client.SyncClient(key=os.environ['FAL_KEY'], default_timeout=20)
+    from .fal_queue import QueueClient
+    return QueueClient(key=os.environ['FAL_KEY'], default_timeout=20)
 
 def download(url: str) -> bytes:
     parsed = urlparse(url)

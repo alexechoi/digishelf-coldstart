@@ -38,7 +38,7 @@ cd ../agents && uv run --frozen pytest
 cd .. && python3 -m unittest discover -s deploy -p 'test_*.py'
 ```
 
-CI runs these checks before deployment. Optional browser regression scripts in `web/tests/` cover mobile layouts, Markdown, streaming and bid handoff.
+CI also requires `npm run test:browser` before deployment. These isolated Chromium flows cover mobile layouts, Markdown, streaming, account boundaries and live bids; they never contact production or payment providers.
 
 ## Payments and operations
 

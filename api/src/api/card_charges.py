@@ -200,6 +200,7 @@ def reconcile(db: Database, handle: str, charge_id: str) -> dict[str, Any]:
         return charge_out(db, row)
     grant = db.one("SELECT * FROM card_authorizations WHERE id = ?", (row["authorization_id"],))
     data = json.loads(row["data"])
+    submitting_debit = False
     try:
         if row["provider_charge_id"]:
             charge = creem.client().get_charge(row["provider_charge_id"])
@@ -214,7 +215,9 @@ def reconcile(db: Database, handle: str, charge_id: str) -> dict[str, Any]:
                 raise creem.PaymentConflict("This charge needs reconciliation after its authorization ended. No new charge was submitted")
             # This exact persisted key is safe to repeat after an unknown outcome;
             # Creem explicitly guarantees it returns the same charge, never a second debit.
+            submitting_debit = True
             charge = creem.client().charge_customer(grant["customer_id"], grant["product_id"], row["amount_cents"], row["id"])
+            submitting_debit = False
         if charge.get("state") in ("declined", "expired"):
             _decline(db, row, str(charge.get("decline_category") or "Card charge declined"))
         else:
@@ -241,7 +244,9 @@ def reconcile(db: Database, handle: str, charge_id: str) -> dict[str, Any]:
                         conn.execute("UPDATE card_authorizations SET reserved_cents=MAX(0,reserved_cents-?),spent_cents=spent_cents+? WHERE id=?",
                                      (row["amount_cents"], row["amount_cents"], grant["id"]))
     except creem.CreemRequestError as error:
-        if error.status in (400, 403, 404, 422):
+        # Only an explicit refusal of the debit POST is a terminal decline.
+        # A failed receipt/charge GET says nothing about whether money was taken.
+        if submitting_debit and error.status in (400, 403, 404, 422):
             _decline(db, row, error.code or str(error))
         else:
             with db.tx() as conn:

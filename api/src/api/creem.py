@@ -369,7 +369,10 @@ def _verify_paid(row: sqlite3.Row, checkout: dict[str, Any], *, allow_reversed: 
 def _settle(conn: sqlite3.Connection, row: sqlite3.Row, receipt: dict[str, Any]) -> None:
     from . import auctions
     current = conn.execute("SELECT * FROM checkouts WHERE id = ?", (row["id"],)).fetchone()
-    if current["status"] in ("credited", "paid", "payment_review"):
+    # A verifier may resume after another worker settled and then reversed this
+    # payment. Receipt/audit states are terminal for minting credit and orders.
+    if current["verified_at"] is not None or current["status"] in (
+            "credited", "paid", "payment_review", "partially_refunded", "refunded", "chargeback"):
         return
     verified = now()
     conn.execute("UPDATE checkouts SET verified_at = ?, provider_order_id = ?, transaction_id = ?, customer_id = ?,"
