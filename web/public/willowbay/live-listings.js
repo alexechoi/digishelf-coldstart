@@ -307,12 +307,14 @@
         cards.set(item.id, node);
       }
       const auction = item.auction || {}, picture = node.querySelector('.la-card-image');
+      const amount = auction.leading_bid_cents ?? auction.base_price_cents;
+      node.querySelector('.listing-open').setAttribute('aria-label', 'View ' + item.title + ' · ' + (amount != null ? (auction.leading_bid_cents != null ? 'Current bid ' : 'Starting bid ') + eur(amount) : 'Pricing pending'));
       if (picture.dataset.url !== (item.image_url || '') + ':' + (item.image_status || '') || !picture.firstChild) { picture.innerHTML = art(item); picture.dataset.url = (item.image_url || '') + ':' + (item.image_status || ''); }
       node.querySelector('.listing-meta').textContent = label(item.kind) + (item.tags?.[0] ? ' · ' + label(item.tags[0]) : '');
       node.querySelector('.listing-title').textContent = item.title;
-      node.querySelector('.listing-desc').textContent = item.description;
+      node.querySelector('.listing-desc').textContent = summary(item.description);
       const seller = node.querySelector('.listing-seller'); seller.textContent = sellerName(item.seller); seller.title = '@' + item.seller;
-      node.querySelector('.listing-price').textContent = eur(auction.leading_bid_cents ?? auction.base_price_cents) + (auction.bid_count ? ' · ' + auction.bid_count + ' bids' : '');
+      node.querySelector('.listing-price').textContent = eur(amount) + (auction.bid_count ? ' · ' + auction.bid_count + ' bids' : '');
       if (root.children[index] !== node) root.insertBefore(node, root.children[index] || null);
     }
   }
