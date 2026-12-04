@@ -26,8 +26,8 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   const { data, error } = await supabase.auth.signInWithPassword({ email: creds.email, password: creds.password });
   if (error) return { email: creds.email, error: error.message };
   if (data.user) {
-    const profile = await supabase.from("digiselves").select("id").eq("user_id", data.user.id).maybeSingle();
-    if (!profile.error && !profile.data) redirect("/wallet");
+    const profile = await supabase.from("digiselves").select("status").eq("user_id", data.user.id).maybeSingle();
+    if (!profile.error && (!profile.data || profile.data.status === "draft")) redirect("/wallet");
   }
   redirect(safeNext(formData.get("next")));
 }

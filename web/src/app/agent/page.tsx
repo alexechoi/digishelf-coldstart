@@ -33,7 +33,7 @@ export default function AgentPage({ searchParams }: PageProps<"/agent">) {
 }
 
 async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">) {
-  const { character } = await searchParams;
+  const { character, setup } = await searchParams;
   const selected = Object.entries(characters).find(([handle]) => handle === character);
   const supabase = await createClient();
   const {
@@ -48,6 +48,7 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
       .maybeSingle(),
     supabase.from("session_uploads").select("file_count, format").eq("status", "uploaded"),
   ]);
+  if (!digiself || (digiself.status === "draft" && setup !== "1")) redirect("/wallet");
 
   const origin = publicOrigin(await headers());
   const sessions = (uploads ?? []).reduce((sum, u) => sum + u.file_count, 0);
@@ -65,6 +66,7 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
   const stats = status === "live" && marketHandle ? await agentStats(marketHandle, session?.access_token) : null;
 
   const live = status === "live";
+  const settingUp = status === "draft" && setup === "1";
   const steps = { profile: Boolean(digiself), sessions: sessions > 0, launch: live };
   const funded = (stats?.creem_funded_cents ?? 0) > 0;
   const next = (id: string, label: string) => (
@@ -156,7 +158,8 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
       tabs.push({ id: "payments", n: 5, label: "Payments", done: true, content: <PaymentControls key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} /> });
     }
   }
-  const initial = selected ? "profile" : live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
+  const initial = settingUp ? "sessions" : selected ? "profile" : live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
+  const orderedTabs = settingUp ? [...tabs.slice(1), tabs[0]].map((tab, index) => ({ ...tab, n: index + 1 })) : tabs;
 
   return (
     <>
@@ -170,7 +173,7 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
         </div>
       </header>
 
-      <StepTabs tabs={tabs} initial={initial} terminalUploaded={terminalUploaded} watchForTerminal={steps.profile && !steps.sessions} />
+      <StepTabs tabs={orderedTabs} initial={initial} terminalUploaded={terminalUploaded} watchForTerminal={steps.profile && !steps.sessions} />
     </>
   );
 }
