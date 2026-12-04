@@ -20,7 +20,7 @@ export function SiteHeader() {
         <img src="/willowbay/assets/digilist-logo.jpg" width={44} height={44} alt="" className={s.logo} />
         DigiShelf
       </a>
-      <Suspense fallback={<span className={s.pending}>…</span>}>
+      <Suspense fallback={<span className={s.pending} role="status" aria-label="Checking sign-in" />}>
         <AuthLink />
       </Suspense>
     </header>
@@ -34,7 +34,9 @@ async function AuthLink() {
       <a href="/willowbay/index.html#village" className={s.link}>
         Village
       </a>
-      <NavLink href="/market">Market</NavLink>
+      <a href="/willowbay/index.html#listings" className={s.link}>
+        DigiListings
+      </a>
     </>
   );
   return user ? (
