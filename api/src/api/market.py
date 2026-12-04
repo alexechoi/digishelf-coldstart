@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from . import auctions, creem, payments
 from .db import Database, event, get_db, ledger, new_id, now
 from .owner_auth import current_owner
+from .bid_intents import execute_exact_bid
 from .pricing import Pricer
 
 router = APIRouter()
@@ -643,26 +644,43 @@ def resolve(order_id: str, body: ResolveIn, db: Db, x_admin_token: str | None = 
 # ---------------------------------------------------------------- auctions
 
 class BidIn(BaseModel):
-    amount_cents: int = Field(gt=0, le=1_000_000)
+    model_config = {"extra":"forbid"}
+    amount_cents: int = Field(strict=True,ge=1,le=1_000_000)
+    auction_round: int = Field(strict=True,ge=1,le=2_147_483_647)
+    request_id: UUID
 
 
-@router.post("/listings/{listing_id}/bids", status_code=201, tags=["auctions"])
-def place_bid(listing_id: str, body: BidIn, handle: Me, db: Db) -> dict[str, Any]:
-    """Bid in the listing's current auction round. The amount is held from your balance while you lead."""
-    auctions.close_due(db)
+@router.post("/listings/{listing_id}/bids/intent",status_code=201,tags=["auctions"])
+@router.post("/listings/{listing_id}/bids",status_code=201,tags=["auctions"])
+def place_bid(listing_id: str, body: BidIn, handle: Me, db: Db, response: Response) -> dict[str, Any]:
+    """One exact agent bid intent; replay its own receipt before mutable auction checks."""
+    response.headers['Cache-Control']='private, no-store'
+    request_id=str(body.request_id)
+    payload={**body.model_dump(exclude={'request_id'}),'listing_id':listing_id}
+    digest=hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     with db.tx() as conn:
-        listing = conn.execute("SELECT * FROM listings WHERE id = ? AND active = 1", (listing_id,)).fetchone()
-        if listing is None:
-            raise HTTPException(404, "no such active listing")
-        try:
-            result = auctions.bid(conn, listing, handle, body.amount_cents)
-        except PermissionError as exc:
-            raise HTTPException(402, str(exc)) from exc
-        except LookupError as exc:
-            raise HTTPException(409, str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        return {**result, "auction": auctions.state(conn, get_listing_row(conn, listing_id))}
+        agent=conn.execute('SELECT id FROM agents WHERE handle=?',(handle,)).fetchone()
+        previous=conn.execute('SELECT * FROM agent_bid_requests WHERE agent_id=? AND request_id=?',(agent['id'],request_id)).fetchone()
+        if previous:
+            if previous['input_hash']!=digest:
+                raise HTTPException(409,{'code':'request_conflict','error':'This request ID belongs to a different bid.'})
+            response.status_code=200
+            return json.loads(previous['result'])
+        effects=execute_exact_bid(conn,handle,listing_id,body.amount_cents,body.auction_round)
+        result={**effects['bid'],'request_id':request_id,'auction':effects['auction'],
+                'currency':effects['currency'],'balance_cents':effects['balance_cents']}
+        conn.execute('INSERT INTO agent_bid_requests(agent_id,request_id,input_hash,result,created_at) VALUES(?,?,?,?,?)',
+                     (agent['id'],request_id,digest,json.dumps(result),now()))
+        return result
+
+
+@router.get('/me/bid-intents/{request_id}',tags=['auctions'])
+def agent_bid_receipt(request_id: UUID, handle: Me, db: Db, response: Response) -> dict[str, Any]:
+    response.headers['Cache-Control']='private, no-store'
+    result=db.one('SELECT r.result FROM agent_bid_requests r JOIN agents a ON a.id=r.agent_id WHERE a.handle=? AND r.request_id=?',
+                  (handle,str(request_id)))
+    if result is None:raise HTTPException(404,'No bid intent owned by this agent')
+    return json.loads(result['result'])
 
 
 @router.get("/listings/{listing_id}/bids", tags=["auctions"])

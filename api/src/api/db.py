@@ -68,6 +68,14 @@ CREATE TABLE IF NOT EXISTS bids (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS bids_listing ON bids(listing_id, round);
+CREATE TABLE IF NOT EXISTS agent_bid_requests (
+    agent_id TEXT NOT NULL REFERENCES agents(id),
+    request_id TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (agent_id, request_id)
+);
 CREATE TABLE IF NOT EXISTS checkouts (
     id TEXT PRIMARY KEY,             -- Creem checkout id (ch_...)
     request_id TEXT NOT NULL,

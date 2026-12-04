@@ -22,7 +22,7 @@ class Market:
     def orders(self, **kwargs):
         return self.previous_orders
 
-    def place_bid(self, *args):
+    def place_bid(self, *args, **kwargs):
         self.writes.append(args)
         return {"status": "leading", "amount_cents": args[1]}
 
@@ -72,7 +72,7 @@ def test_out_of_scope_bid_and_overbudget_buy_never_reach_market(monkeypatch):
     c = Market(title="Physical item")
     c.item["kind"] = "physical"
     monkeypatch.setattr(mcp_server, "client", lambda: c)
-    assert "error" in json.loads(mcp_server.place_bid("listing", 12))
+    assert "error" in json.loads(mcp_server.place_bid("listing", 12, 1))
     c.item["title"], c.item["price_cents"], c.item["kind"] = "UI component", 2500, "service"
     assert "error" in json.loads(mcp_server.buy("listing", "A precise brief", 25, 25))
     assert c.writes == []
@@ -81,7 +81,7 @@ def test_out_of_scope_bid_and_overbudget_buy_never_reach_market(monkeypatch):
 def test_eligible_bid_reaches_market(monkeypatch):
     c = Market()
     monkeypatch.setattr(mcp_server, "client", lambda: c)
-    assert json.loads(mcp_server.place_bid("listing", 12))["status"] == "leading"
+    assert json.loads(mcp_server.place_bid("listing", 12, 1))["status"] == "leading"
     assert c.writes == [("listing", 1200)]
 
 

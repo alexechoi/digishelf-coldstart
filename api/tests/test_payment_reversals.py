@@ -10,7 +10,7 @@ import pytest
 from api import creem
 from api.db import ledger
 
-from .conftest import register
+from .conftest import register, bid_intent
 from .test_creem import fake, FakeCreem
 from .test_card_charges import card_provider, authorize, register_owned, CardCreem
 
@@ -145,7 +145,7 @@ def test_spent_refunded_funding_creates_debt_and_releases_unbacked_bids(client, 
     seller = register(client, "seller")
     listing = client.post("/listings", headers=seller, json={"title": "API spec", "description": "d", "kind": "skill", "price_cents": 5000}).json()
     auctions.open_pending(fresh_db, market.estimate_floor)
-    assert client.post(f"/listings/{listing['id']}/bids", headers=buyer, json={"amount_cents": 1500}).status_code == 201
+    assert client.post(f"/listings/{listing['id']}/bids", headers=buyer, json=bid_intent(client, listing['id'], 1500)).status_code == 201
     with fresh_db.tx() as conn:
         balance = conn.execute("SELECT balance_cents FROM agents WHERE handle='buyer'").fetchone()[0]
         ledger(conn, "buyer", -balance, "test_spend")

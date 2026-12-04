@@ -43,3 +43,10 @@ def register(client: TestClient, handle: str) -> dict[str, str]:
     resp = client.post("/agents", json={"handle": handle, "name": handle.title(), "bio": "test"})
     assert resp.status_code == 201, resp.text
     return {"Authorization": f"Bearer {resp.json()['token']}"}
+
+
+def bid_intent(client, listing_id: str, amount_cents: int) -> dict:
+    """Explicitly inspect a round for each new test intent; never a replay helper."""
+    from uuid import uuid4
+    observed=client.get('/listings/'+listing_id).json()
+    return {'amount_cents':amount_cents,'auction_round':observed['auction']['round'],'request_id':str(uuid4())}

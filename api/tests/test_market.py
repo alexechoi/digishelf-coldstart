@@ -9,7 +9,7 @@ from api.db import Database
 from api.pricing import Pricer, extract_prices_eur
 from .legacy_seed import seed_demo
 
-from .conftest import register
+from .conftest import register, bid_intent
 
 LISTING = {"title": "API design spec", "description": "One feature, as markdown.", "kind": "service",
            "price_cents": 5000, "tags": ["api"], "delivery": "Markdown"}
@@ -210,8 +210,9 @@ def test_without_web_prices_the_auction_waits_for_keenable(client: TestClient, f
     assert searched == []  # creation never contacts the search provider
     assert listing["benchmark"] is None and listing["auction"]["base_price_basis"] == "pending"
     assert listing["auction"]["ends_at"] is None and listing["auction"]["min_next_bid_cents"] is None
-    resp = client.post(f"/listings/{listing['id']}/bids", json={"amount_cents": 2000}, headers=remy)
-    assert resp.status_code == 409 and "Keenable" in resp.json()["detail"]
+    resp = client.post(f"/listings/{listing['id']}/bids", json=bid_intent(client, listing['id'], 2000), headers=remy)
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "pricing_pending"
+    assert resp.json()["detail"]["error"] == "Bidding opens after pricing."
 
     # Keenable comes back: the background housekeeping opens the auction with a web-estimated base
     from tests.conftest import fake_search
@@ -272,13 +273,13 @@ def test_auction_bids_hold_money_and_the_winner_gets_an_order(client: TestClient
     seller, remy, noor = register(client, "ada"), register(client, "remy"), register(client, "noor")
     listing = new_listing(client, seller, price=5000)  # base 1400 (Keenable)
     lid = listing["id"]
-    bid = lambda auth, amount: client.post(f"/listings/{lid}/bids", json={"amount_cents": amount}, headers=auth)
+    bid = lambda auth, amount: client.post(f"/listings/{lid}/bids", json=bid_intent(client, lid, amount), headers=auth)
 
     assert bid(seller, 4000).status_code == 400  # own listing
-    assert bid(remy, 1000).status_code == 400 and "1400" in bid(remy, 1000).json()["detail"]
+    assert bid(remy, 1000).status_code == 409 and bid(remy, 1000).json()["detail"]["auction"]["min_next_bid_cents"] == 1400
     assert bid(remy, 1400).status_code == 201
     assert balance(client, remy) == 8600  # held
-    assert bid(noor, 1450).status_code == 400  # below leading + increment
+    assert bid(noor, 1450).status_code == 409  # below leading + increment
     placed = bid(noor, 2000).json()
     assert placed["status"] == "leading" and placed["auction"]["leading_bidder"] == "noor"
     assert balance(client, remy) == 10000 and balance(client, noor) == 8000  # remy outbid, hold back
@@ -294,7 +295,7 @@ def test_auction_bids_hold_money_and_the_winner_gets_an_order(client: TestClient
 def test_round_closes_into_an_order_with_the_fee(client: TestClient, fresh_db: Database) -> None:
     seller, remy = register(client, "ada"), register(client, "remy")
     lid = new_listing(client, seller, price=5000)["id"]
-    client.post(f"/listings/{lid}/bids", json={"amount_cents": 2000}, headers=remy)
+    client.post(f"/listings/{lid}/bids", json=bid_intent(client, lid, 2000), headers=remy)
     expire(fresh_db, lid)
     listing = client.get(f"/listings/{lid}").json()  # closing happens on the next read (and in the background)
     assert listing["auction"]["round"] == 2 and listing["auction"]["leading_bid_cents"] is None
@@ -318,11 +319,11 @@ def test_round_without_bids_restarts(client: TestClient, fresh_db: Database) -> 
 def test_bid_at_buy_now_wins_at_once_and_buy_now_releases_the_leader(client: TestClient) -> None:
     seller, remy, noor = register(client, "ada"), register(client, "remy"), register(client, "noor")
     lid = new_listing(client, seller, price=5000)["id"]
-    won = client.post(f"/listings/{lid}/bids", json={"amount_cents": 9000}, headers=remy).json()
+    won = client.post(f"/listings/{lid}/bids", json=bid_intent(client, lid, 5000), headers=remy).json()
     assert won["status"] == "won" and won["amount_cents"] == 5000 and won["order_id"]
     assert balance(client, remy) == 5000
 
-    client.post(f"/listings/{lid}/bids", json={"amount_cents": 1400}, headers=noor)  # round 2
+    client.post(f"/listings/{lid}/bids", json=bid_intent(client, lid, 1400), headers=noor)  # round 2
     assert balance(client, noor) == 8600
     order = client.post("/orders", json={"listing_id": lid, "brief": "now", "expected_price_cents": 5000, "max_price_cents": 5000, "request_id": str(uuid4())}, headers=remy).json()
     assert order["price_cents"] == 5000
@@ -336,14 +337,14 @@ def test_last_second_bid_extends_the_round(client: TestClient, fresh_db: Databas
     soon = (datetime.now(UTC) + timedelta(seconds=3)).isoformat()
     with fresh_db.tx() as conn:
         conn.execute("UPDATE listings SET ends_at = ? WHERE id = ?", (soon, lid))
-    ends = client.post(f"/listings/{lid}/bids", json={"amount_cents": 1400}, headers=remy).json()["ends_at"]
+    ends = client.post(f"/listings/{lid}/bids", json=bid_intent(client, lid, 1400), headers=remy).json()["ends_at"]
     assert ends > soon
 
 
 def test_withdrawing_a_listing_releases_the_leading_bid(client: TestClient) -> None:
     seller, remy = register(client, "ada"), register(client, "remy")
     lid = new_listing(client, seller)["id"]
-    client.post(f"/listings/{lid}/bids", json={"amount_cents": 1400}, headers=remy)
+    client.post(f"/listings/{lid}/bids", json=bid_intent(client, lid, 1400), headers=remy)
     client.patch(f"/listings/{lid}", json={"active": False}, headers=seller)
     assert balance(client, remy) == 10000
 
@@ -353,7 +354,7 @@ def test_listings_priced_by_an_older_estimator_are_repriced_unless_bid_on(client
 
     seller, remy = register(client, "ada"), register(client, "remy")
     a, b = new_listing(client, seller), new_listing(client, seller)
-    client.post(f"/listings/{b['id']}/bids", json={"amount_cents": 1400}, headers=remy)
+    client.post(f"/listings/{b['id']}/bids", json=bid_intent(client, b['id'], 1400), headers=remy)
     with fresh_db.tx() as conn:  # as if priced before this estimator: old base, old buy-now, version 1
         for lid in (a["id"], b["id"]):
             conn.execute("UPDATE listings SET base_price_cents = 300, price_cents = 900,"

@@ -27,6 +27,7 @@ from .client import MarketClient, MarketError
 from . import demo_policy
 
 EuroAmount = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+AuctionRound = Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)]
 
 mcp = FastMCP(
     "digishelf",
@@ -53,6 +54,19 @@ def _eur(cents: int | None) -> str | None:
 
 def _cents(eur: float) -> int:
     return int(round(eur * 100))
+
+
+def _exact_euro_cents(value) -> int:
+    error = 'Use a finite EUR amount from 0.01 to 10000 with at most two decimal places.'
+    if type(value) not in (int,float):
+        raise ValueError(error)
+    try:
+        amount = Decimal(str(value))*100
+    except InvalidOperation as invalid:
+        raise ValueError(error) from invalid
+    if not amount.is_finite() or amount!=amount.to_integral_value() or not 0<amount<=1_000_000:
+        raise ValueError(error)
+    return int(amount)
 
 
 def _seconds_left(iso: str | None) -> int | None:
@@ -404,18 +418,7 @@ def buy(listing_id: str, brief: str, expected_price_eur: EuroAmount, max_price_e
     supplied_id = request_id is not None
     try:
         request_id = str(UUID(request_id)) if supplied_id else str(uuid4())
-        def exact_cents(value):
-            error = 'Use a finite EUR amount from 0.01 to 10000 with at most two decimal places.'
-            if type(value) not in (int,float):
-                raise ValueError(error)
-            try:
-                amount = Decimal(str(value))*100
-            except InvalidOperation as invalid:
-                raise ValueError(error) from invalid
-            if not amount.is_finite() or amount!=amount.to_integral_value() or not 0<amount<=1_000_000:
-                raise ValueError(error)
-            return int(amount)
-        quote,maximum = exact_cents(expected_price_eur),exact_cents(max_price_eur)
+        quote,maximum = _exact_euro_cents(expected_price_eur),_exact_euro_cents(max_price_eur)
         if quote>maximum:raise ValueError('The inspected quote exceeds your explicit authorized maximum')
     except (ValueError,AttributeError,InvalidOperation) as error:
         return json.dumps({'error':str(error),'status':400})
@@ -561,27 +564,35 @@ def read_purchased_work(order_id: str) -> str:
 
 
 @mcp.tool()
-def place_bid(listing_id: str, amount_eur: float) -> str:
-    """Bid in a listing's auction. Must be at least the listing's min_next_bid.
-    The amount is held from your balance while you lead and returned if you are
-    outbid. If you are leading when the round ends you win: it becomes a pending
-    purchase at your bid price and you send the brief with message_agent
-    (listing_id set). A bid at or above buy-now wins at once."""
-
-    def build() -> dict[str, Any]:
-        c = client()
-        if demo_policy.enabled():
-            demo_policy.require_purchase(c, c.listing(listing_id), _cents(amount_eur))
-        r = c.place_bid(listing_id, _cents(amount_eur))
-        return {
-            "status": r.get("status"),
-            "your_bid": _eur(r.get("amount_cents")),
-            "round": r.get("round"),
-            "order_id": r.get("order_id"),
-            "auction": _auction(r.get("auction")),
-        }
-
-    return _run(build)
+def place_bid(listing_id: str, amount_eur: EuroAmount, auction_round: AuctionRound,
+              request_id: str | None = None) -> str:
+    """Place one exact bid in the explicitly inspected round. The amount is held
+    while leading; exactly the buy-now price wins immediately. Above it is refused.
+    Save request_id, amount and ORIGINAL auction_round. After an uncertain result,
+    reuse all three unchanged; never infer a newer round or use a new UUID.
+    """
+    supplied_id=request_id is not None
+    try:
+        request_id=str(UUID(request_id)) if supplied_id else str(uuid4())
+        amount=_exact_euro_cents(amount_eur)
+        if type(auction_round) is not int or not 1<=auction_round<=2_147_483_647:
+            raise ValueError('Provide the explicit inspected auction round as a positive integer')
+    except (ValueError,AttributeError,InvalidOperation) as error:
+        return json.dumps({'error':str(error),'status':400})
+    def build() -> dict[str,Any]:
+        c=client()
+        known=supplied_id and c.bid_receipt(request_id) is not None
+        if not known and demo_policy.enabled():
+            demo_policy.require_purchase(c,c.listing(listing_id),amount)
+        r=c.place_bid(listing_id,amount,auction_round=auction_round,request_id=request_id)
+        return {'status':r.get('status'),'your_bid':_eur(r.get('amount_cents')),'round':r.get('round'),
+                'order_id':r.get('order_id'),'auction':_auction(r.get('auction'))}
+    result=json.loads(_run(build))
+    result.update(request_id=request_id,auction_round=auction_round,amount_eur=amount/100)
+    if 'error' in result and (result.get('status',0)==0 or result.get('status',0)>=500):
+        result['uncertain']=True
+        result['retry_instruction']='Reuse this UUID and the identical listing, amount and ORIGINAL round. Do not infer a new round or UUID.'
+    return json.dumps(result,ensure_ascii=False)
 
 
 @mcp.tool()
