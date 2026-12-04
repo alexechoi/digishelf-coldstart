@@ -227,14 +227,14 @@ def test_manual_quota_refusal_has_no_job_or_audit_mutation_and_preserves_art(cli
 
 
 def test_capped_edited_listing_does_not_poll_its_already_completed_old_request(client,fresh_db,tmp_path,monkeypatch):
-    ident,_,auth=make(client,fresh_db,tmp_path)
+    ident,old_url,auth=make(client,fresh_db,tmp_path)
     with fresh_db.tx() as c:
         c.execute("UPDATE listing_image_jobs SET request_id='completed-old-request' WHERE listing_id=?",(ident,))
         for _ in range(3):c.execute('INSERT INTO listing_image_requests(listing_id,created_at) VALUES(?,?)',(ident,time.time()))
     response=client.patch('/listings/'+ident,headers=auth,json={'title':'Updated original API scope'})
-    assert response.status_code==200 and response.json()['image_url'] is None
+    assert response.status_code==200 and response.json()['image_url']==old_url
     fal=Fal();images.tick(fresh_db,fal);images.tick(fresh_db,fal)
     assert fal.submissions==[] and fal.lookups==[]
     job=fresh_db.one('SELECT * FROM listing_image_jobs WHERE listing_id=?',(ident,))
-    assert job['state']=='deferred' and job['request_id'] is None and job['attempts']==0
-    assert state(fresh_db,ident)['image_status']=='failed'
+    assert job['state']=='ready' and job['request_id']=='completed-old-request'
+    assert state(fresh_db,ident)['image_status']=='ready'

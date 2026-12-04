@@ -142,17 +142,21 @@ def prompt(row: Any) -> str:
     return subject(row) + STYLE
 
 
+def _job_schema(conn) -> None:
+    conn.execute('CREATE TABLE IF NOT EXISTS listing_image_jobs (listing_id TEXT PRIMARY KEY, revision TEXT NOT NULL, '
+              'request_id TEXT, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, retry_at REAL NOT NULL DEFAULT 0, model TEXT)')
+    columns = {r[1] for r in conn.execute('PRAGMA table_info(listing_image_jobs)')}
+    if 'model' not in columns:
+        conn.execute('ALTER TABLE listing_image_jobs ADD COLUMN model TEXT')
+    if 'prompt_version' not in columns:
+        conn.execute('ALTER TABLE listing_image_jobs ADD COLUMN prompt_version TEXT')
+    if 'is_refresh' not in columns:
+        conn.execute('ALTER TABLE listing_image_jobs ADD COLUMN is_refresh INTEGER NOT NULL DEFAULT 0')
+
+
 def setup(db: Database) -> None:
     with db.tx() as c:
-        c.execute('CREATE TABLE IF NOT EXISTS listing_image_jobs (listing_id TEXT PRIMARY KEY, revision TEXT NOT NULL, '
-                  'request_id TEXT, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, retry_at REAL NOT NULL DEFAULT 0, model TEXT)')
-        columns = {r[1] for r in c.execute('PRAGMA table_info(listing_image_jobs)')}
-        if 'model' not in columns:
-            c.execute('ALTER TABLE listing_image_jobs ADD COLUMN model TEXT')
-        if 'prompt_version' not in columns:
-            c.execute('ALTER TABLE listing_image_jobs ADD COLUMN prompt_version TEXT')
-        if 'is_refresh' not in columns:
-            c.execute('ALTER TABLE listing_image_jobs ADD COLUMN is_refresh INTEGER NOT NULL DEFAULT 0')
+        _job_schema(c)
         c.execute('CREATE TABLE IF NOT EXISTS listing_image_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id TEXT NOT NULL, created_at REAL NOT NULL)')
         c.execute('CREATE TABLE IF NOT EXISTS listing_image_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
         previous = c.execute("SELECT value FROM listing_image_settings WHERE name='style'").fetchone()
@@ -204,6 +208,35 @@ def _display_status(conn, listing_id: str, unavailable: str) -> None:
                  (unavailable, unavailable, listing_id))
 
 
+def queue_refresh(conn, row) -> None:
+    """Keep the published asset while metadata changes queue a replacement."""
+    _job_schema(conn)
+    job = conn.execute('SELECT * FROM listing_image_jobs WHERE listing_id=?',(row['id'],)).fetchone()
+    rev = revision(row)
+    if job and job['state'] in ('failed','uncertain') and not job['request_id']:
+        _display_status(conn,row['id'],'failed')
+        return  # Preserve an unresolved paid attempt; an edit cannot authorize a retry.
+    if job:
+        # Mark the desired revision stale without replacing original paid identity,
+        # model or state. Completion reconciliation decides whether it can publish.
+        conn.execute('UPDATE listing_image_jobs SET prompt_version=? WHERE listing_id=?',
+                     (PROMPT_VERSION if job['revision']==rev else None,row['id']))
+        waiting = 'generating' if (job['request_id'] and job['state']!='ready') or job['state']=='submitting' else 'pending'
+    else:
+        conn.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,model,prompt_version,is_refresh) VALUES(?,?,'pending',?,?,?)",
+                     (row['id'],rev,MODEL,PROMPT_VERSION,int(row['image_url'] is not None)))
+        waiting = 'pending'
+    _display_status(conn,row['id'],waiting)
+
+
+def _defer_without_image(conn, row, rev: str, retry_at: float) -> None:
+    conn.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,model,prompt_version,retry_at) "
+                 "VALUES(?,?,'deferred',?,?,?) ON CONFLICT(listing_id) DO UPDATE SET "
+                 "revision=excluded.revision,state='deferred',request_id=NULL,attempts=0,is_refresh=0,retry_at=excluded.retry_at,model=excluded.model,prompt_version=excluded.prompt_version",
+                 (row['id'],rev,MODEL,PROMPT_VERSION,retry_at))
+    _display_status(conn,row['id'],'failed')
+
+
 def _submission_limit(conn, listing_id: str, refresh: bool) -> tuple[str, float] | None:
     now = time.time()
     daily_limit = max(1,min(2000,int(os.getenv('LISTING_IMAGE_DAILY_LIMIT','200'))))
@@ -247,7 +280,23 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
             continue
         if job and job['state'] in ('failed', 'uncertain') and not job['request_id']:
             continue
-        if job and job['retry_at'] > time.time():
+        # Old workers represented quota waits as pending+retry_at, not deferred.
+        # Only zero-attempt/no-ID jobs are known not to have submitted paid work.
+        unsubmitted = job and job['state']=='pending' and not job['request_id'] and job['attempts']==0
+        if job and job['state']=='pending' and not job['request_id'] and job['attempts']>0:
+            with db.tx() as c:
+                changed = c.execute("UPDATE listing_image_jobs SET state='uncertain' WHERE listing_id=? AND state='pending' AND request_id IS NULL AND attempts>0",(row['id'],)).rowcount
+                if changed: _display_status(c,row['id'],'failed')
+            continue
+        if unsubmitted:
+            with db.tx() as c:
+                latest = c.execute('SELECT * FROM listing_image_jobs WHERE listing_id=?',(row['id'],)).fetchone()
+                if latest and latest['state']=='pending' and latest['request_id'] is None and latest['attempts']==0:
+                    limit = _submission_limit(c,row['id'],row['image_url'] is not None)
+                    if limit:
+                        if row['image_url'] is None: _defer_without_image(c,row,rev,limit[1])
+                        continue
+        if job and not unsubmitted and job['retry_at'] > time.time():
             continue
         try:
             if job and job['request_id'] and job['state'] != 'ready':
@@ -272,6 +321,7 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
                         c.execute("UPDATE listings SET image_url=?, image_status='ready', image_error=NULL WHERE id=?", (url,row['id']))
                     else:
                         _display_status(c, row['id'], 'pending')
+                        c.execute('UPDATE listing_image_jobs SET prompt_version=NULL WHERE listing_id=?',(row['id'],))
                     c.execute("UPDATE listing_image_jobs SET state='ready' WHERE listing_id=? AND revision=? AND request_id=?",
                               (row['id'],job['revision'],job['request_id']))
                 continue
@@ -289,11 +339,7 @@ def tick(db: Database, fal: Any = None, fetch_image: Callable[[str], bytes] = do
                     if not refresh:
                         # No paid attempt exists. Publish honest unavailability and
                         # retain a deferred job which can resume when quota is free.
-                        c.execute("INSERT INTO listing_image_jobs(listing_id,revision,state,model,prompt_version,retry_at) "
-                                  "VALUES(?,?,'deferred',?,?,?) ON CONFLICT(listing_id) DO UPDATE SET "
-                                  "revision=excluded.revision,state='deferred',request_id=NULL,attempts=0,is_refresh=0,retry_at=excluded.retry_at,model=excluded.model,prompt_version=excluded.prompt_version",
-                                  (row['id'],rev,MODEL,PROMPT_VERSION,limit[1]))
-                        _display_status(c,row['id'],'failed')
+                        _defer_without_image(c,row,rev,limit[1])
                     continue
                 if refresh:
                     active = c.execute("SELECT COUNT(*) FROM listing_image_jobs j JOIN listings l ON l.id=j.listing_id "
