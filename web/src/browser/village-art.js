@@ -1,4 +1,6 @@
 /* global __VILLAGE_ART__ */
+import characters from '../../public/willowbay/characters.json';
+
 // Only build-time public filenames/URLs exist here; no market/owner data or runtime proxy.
 (() => {
   const assets = __VILLAGE_ART__.assets, failed = new Set(), watched = new Map();
@@ -46,7 +48,7 @@
     image.addEventListener('load', () => clearTimeout(timer));
     image.src = url(name);
   }
-  window.DigiVillageArt = Object.freeze({url,background,bindImage});
+  window.DigiVillageArt = Object.freeze({url,background,bindImage,characters:Object.freeze(characters)});
   // Runs before styles and actor creation, so the local map is never downloaded
   // just to be replaced by its immutable URL on a normal configured deployment.
   background(document.documentElement,'--village-map-art','christmas-market.webp');

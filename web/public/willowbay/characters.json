@@ -1,0 +1,20 @@
+{
+  "cordelia": { "name": "Cordelia", "skin": "02-black-blazer" },
+  "joon": { "name": "Joon", "skin": "03-navy-hoodie" },
+  "alex": { "name": "Alex", "skin": "04-white-tee" },
+  "kirill": { "name": "Kirill", "skin": "05-striped-sweater" },
+  "arturs": { "name": "Arturs", "skin": "06-black-quarter-zip" },
+  "gleb": { "name": "Gleb", "skin": "gleb" },
+  "david-willowbay": { "name": "David", "skin": "08-david" },
+  "vyacheslav-koliyanov": { "name": "Vyacheslav" },
+  "natalie-chan": { "name": "Natalie" },
+  "noel-matero": { "name": "Noel" },
+  "elias-simojoki": { "name": "Elias" },
+  "alexander-fedchin": { "name": "Alexander" },
+  "martins-jurkans": { "name": "Martins" },
+  "dominik-diak": { "name": "Dominik" },
+  "david-pacak": { "name": "David" },
+  "robins-talivaldis-svarcs": { "name": "Robins" },
+  "samuel-pitko": { "name": "Samuel" },
+  "elsa": { "name": "Elsa" }
+}

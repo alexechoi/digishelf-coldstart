@@ -10,8 +10,8 @@ NAMES = (
     'scout-walk.webp', 'scribe-walk.webp', 'wayfinder-walk.webp', 'editor-walk.webp',
     'scout-thinking.webp', 'scribe-thinking.webp', 'wayfinder-thinking.webp', 'editor-thinking.webp',
     '01-navy-blazer-walk.webp', '02-black-blazer-walk.webp', '03-navy-hoodie-walk.webp',
-    '04-white-tee-walk.webp', '05-striped-sweater-walk.webp', '06-black-jacket-walk.webp',
-    '07-round-glasses-walk.webp', '08-david-walk.webp',
+    '04-white-tee-walk.webp', '05-striped-sweater-walk.webp', '06-black-quarter-zip-walk.webp',
+    'gleb-walk.webp', '08-david-walk.webp',
 )
 _PACKAGED = Path(__file__).parent / 'village_art'
 _REPOSITORY = Path(__file__).resolve().parents[3] / 'web/public/willowbay/assets'

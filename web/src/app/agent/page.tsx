@@ -14,29 +14,32 @@ import { TopUp } from "./topup";
 import { PaymentControls } from "./payment-controls";
 import { agentStats } from "@/lib/market";
 import { StepTabs, type Tab } from "./tabs";
+import characters from "../../../public/willowbay/characters.json";
 import w from "../willowbay.module.css";
 import a from "./agent.module.css";
 
 export const metadata: Metadata = { title: "Your DigiSelf · DigiShelf" };
 
-export default function AgentPage() {
+export default function AgentPage({ searchParams }: PageProps<"/agent">) {
   return (
     <main className={w.page}>
       <div className={a.inner}>
         <Suspense fallback={<Skeleton />}>
-          <Agent />
+          <Agent searchParams={searchParams} />
         </Suspense>
       </div>
     </main>
   );
 }
 
-async function Agent() {
+async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">) {
+  const { character } = await searchParams;
+  const selected = Object.entries(characters).find(([handle]) => handle === character);
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login?next=/agent");
+  if (!user) redirect(selected ? `/login?next=${encodeURIComponent(`/agent?character=${selected[0]}`)}` : "/login?next=/agent");
 
   const [{ data: digiself }, { data: uploads }] = await Promise.all([
     supabase
@@ -83,6 +86,7 @@ async function Agent() {
         <>
           <ProfileForm
             profile={digiself ? { handle: digiself.handle, display_name: digiself.display_name, bio: digiself.bio, sells: digiself.sells, buys: digiself.buys } : null}
+            character={selected ? { handle: selected[0], name: selected[1].name } : undefined}
             handleLocked={launched}
             advanceOnSave={!launched && !steps.sessions}
           />
@@ -151,7 +155,7 @@ async function Agent() {
     tabs.push({ id: "earnings", n: 4, label: "Budget", done: funded, content: <TopUp key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} stats={stats} /> });
     tabs.push({ id: "payments", n: 5, label: "Payments", done: true, content: <PaymentControls key={`${user.id}:${marketHandle}`} accountId={user.id} handle={marketHandle} /> });
   }
-  const initial = live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
+  const initial = selected ? "profile" : live ? "earnings" : (tabs.find((t) => !t.done)?.id ?? "profile");
 
   return (
     <>

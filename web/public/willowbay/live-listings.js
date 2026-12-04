@@ -22,8 +22,10 @@
   const art = (item, eager = false) => window.DigiArtwork.markup(item, eager);
   const agents = new Map(), failedAvatars = new Set();
   const sellerName = handle => typeof agents.get(handle)?.name === 'string' && agents.get(handle).name.trim() ? agents.get(handle).name.trim() : '@' + handle;
-  const designs = ['scout', 'scribe', 'wayfinder', 'editor', '01-navy-blazer', '02-black-blazer', '03-navy-hoodie', '04-white-tee', '05-striped-sweater', '06-black-jacket', '07-round-glasses', '08-david'];
+  const designs = DigiCharacters.defaultSkins;
   function character(handle) {
+    const selected = DigiCharacters.skinFor(handle);
+    if (selected) return selected;
     // Match the character already walking the village when Boat has mapped this agent.
     const actor = typeof actors === 'object' ? actors[handle] : null;
     const skin = actor?.skin || actor?.figure?.style.getPropertyValue('--walk-art').match(/(?:assets\/|village-art\/[a-f0-9]{64}\/)([a-z0-9-]+)-walk\.webp/)?.[1];
@@ -32,7 +34,8 @@
     return designs[hash % designs.length];
   }
   function avatar(handle) {
-    const url = safeUrl(agents.get(handle)?.avatar_url), name = character(handle) + '-walk.webp';
+    const url = DigiCharacters.get(handle) ? null : safeUrl(agents.get(handle)?.avatar_url);
+    const name = character(handle) + '-walk.webp';
     // The shared probe owns remote attempts and fallbacks. Direct CSS here
     // would bypass it for bidders who have no mapped village actor.
     const initial = window.DigiVillageArt?.background ? 'none' : 'url(assets/' + name + ')';

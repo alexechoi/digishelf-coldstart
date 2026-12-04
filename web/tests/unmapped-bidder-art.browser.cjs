@@ -2,7 +2,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const http=require('node:http'),fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),esbuild=require('esbuild');
 const root=path.resolve(__dirname,'../public'),art=path.join(root,'willowbay/assets');
-const designs=['scout','scribe','wayfinder','editor','01-navy-blazer','02-black-blazer','03-navy-hoodie','04-white-tee','05-striped-sweater','06-black-jacket','07-round-glasses','08-david'];
+const designs=['scout','scribe','wayfinder','editor','01-navy-blazer','02-black-blazer','03-navy-hoodie','04-white-tee','05-striped-sweater','06-black-quarter-zip','gleb','08-david'];
 const handle='unmapped-bidder';let hash=0;for(const letter of handle)hash=(hash*31+letter.charCodeAt(0))>>>0;
 const target=designs[hash%designs.length]+'-walk.webp';assert.notEqual(target,'scout-walk.webp');
 const stamp=new Date().toISOString(),auction=()=>({round:1,base_price_cents:500,min_next_bid_cents:1000,bid_count:1,leading_bid_cents:900,leading_bidder:handle,buy_now_cents:3000,ends_at:new Date(Date.now()+90000).toISOString()});

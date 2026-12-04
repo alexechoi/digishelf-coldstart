@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { loadAgentsOverview } from "@/lib/agents";
 import { marketUrl } from "@/lib/market";
 
-type PublicAgent = { handle: string; runtime: { state: string; health: string | null; observed_at: string } };
+type PublicAgent = { handle: string; display_name?: string; runtime: { state: string; health: string | null; observed_at: string } };
 type Snapshot = { agents: PublicAgent[]; observed_at: string };
 let cached: Snapshot | null = null;
 let pending: Promise<Snapshot> | null = null;
@@ -18,7 +18,11 @@ async function snapshot() {
   const agents: PublicAgent[] = [];
   for (const a of overview.agents) {
     const handle = a.market_handle || a.handle;
-    if (allowed.has(handle)) agents.push({ handle, runtime: { state: a.sandbox?.state || a.status, health: a.sandbox?.health || null, observed_at } });
+    if (allowed.has(handle)) agents.push({
+      handle,
+      ...(a.market_handle && a.status === "live" ? { display_name: a.display_name } : {}),
+      runtime: { state: a.sandbox?.state || a.status, health: a.sandbox?.health || null, observed_at },
+    });
   }
   for (const box of overview.otherSandboxes) {
     const handle = box.name.replace(/^digiself-/, "");

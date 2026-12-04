@@ -2,7 +2,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const http=require('node:http'),fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),esbuild=require('esbuild');
 const root=path.resolve(__dirname,'../public'),art=path.join(root,'willowbay/assets');
-const names=['christmas-market.webp','you-sprite.webp','you-walk.webp','you-thinking.webp',...['scout','scribe','wayfinder','editor'].flatMap(skin=>[skin+'-walk.webp',skin+'-thinking.webp']),...['01-navy-blazer','02-black-blazer','03-navy-hoodie','04-white-tee','05-striped-sweater','06-black-jacket','07-round-glasses','08-david'].map(skin=>skin+'-walk.webp')];
+const names=['christmas-market.webp','you-sprite.webp','you-walk.webp','you-thinking.webp',...['scout','scribe','wayfinder','editor'].flatMap(skin=>[skin+'-walk.webp',skin+'-thinking.webp']),...['01-navy-blazer','02-black-blazer','03-navy-hoodie','04-white-tee','05-striped-sweater','06-black-quarter-zip','gleb','08-david'].map(skin=>skin+'-walk.webp')];
 const agents=Array.from({length:12},(_,i)=>({handle:'live-'+i,name:'Specialist '+i})),observed=new Date().toISOString();
 const reads=new Map(),localReads=new Map();let bundle,mode='healthy',proxyRequests=0,writes=0;
 const json=(res,body)=>{res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(body));};

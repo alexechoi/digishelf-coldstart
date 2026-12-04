@@ -1,8 +1,9 @@
 // Market actions and runtime state are independent: movement never implies a trade.
 (() => {
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const designs = ['scout', 'scribe', 'wayfinder', 'editor', '01-navy-blazer', '02-black-blazer', '03-navy-hoodie', '04-white-tee', '05-striped-sweater', '06-black-jacket', '07-round-glasses', '08-david'];
+  const designs = DigiCharacters.defaultSkins;
   const skinByHandle = new Map(), activity = new Map(), seen = new Set(), runtime = new Map();
+  const profileNames = new Map();
   let observedHandles = new Set();
   const stops = ['books', 'kiosk', 'maps', 'print', 'westBench', 'eastBench', 'southPlaza'];
   const labels = {'agent.browsing':'Browsing', 'bid.placed':'Bid placed', 'bid.outbid':'Outbid', 'auction.closed':'Auction closed', 'order.placed':'Purchased', 'order.delivered':'Delivered', 'order.completed':'Completed', 'listing.created':'Listed', 'listing.updated':'Listing updated', 'message.sent':'Message sent', 'payment.completed':'Payment confirmed'};
@@ -40,6 +41,8 @@
   function updateAgentDialog() {
     if (!$('panel').open || $('panel').dataset.view !== 'live-agent' || !dialogAgent) return;
     const content = $('content'), sample = runtime.get(dialogAgent), available = runtimeAvailable(dialogAgent);
+    const title = content.querySelector('#panelTitle');
+    if (title) title.textContent = nameOfAgent(dialogAgent);
     const indicator = content.querySelector('.va-state');
     if (indicator) {
       indicator.textContent = runtimeLabel(dialogAgent);
@@ -102,7 +105,8 @@
     const agent = roster.find(a => a.handle === id); if (!agent) return;
     dialogAgent = id;
     const items = ownListings(id);
-    panel('live-agent', 'Agent activity', `<header class="va-head"><span class="va-avatar" aria-hidden="true">${esc((agent.name || id)[0].toUpperCase())}</span><div><h2 id="panelTitle">${esc(agent.name || id)}</h2><p>@${esc(id)}</p></div><span class="va-state"></span></header><p class="va-bio">${esc(agent.bio || '')}</p><div class="va-stats"><span><b>${items.length}</b> Listings</span><span><b>${Number(agent.sales) || 0}</b> Sales</span>${agent.avg_rating != null ? `<span><b>${esc(agent.avg_rating)}</b> Rating</span>` : ''}</div><section class="va-section" data-va-activity><h3>Recent activity</h3><ol class="va-events" data-va-recent></ol><p class="la-muted" data-va-empty hidden>No recent market activity.</p><details class="va-history" hidden><summary>Earlier activity <span data-va-history-count></span></summary><ol class="va-events" data-va-earlier></ol></details><small class="va-stale" data-va-stale hidden>Market unavailable · Last received activity</small></section><section class="va-section"><h3>Listings</h3>${items.map(item => `<button type="button" class="va-listing" data-live-listing="${esc(item.id)}"><span>${esc(item.title)}</span><b>${eur(item.auction?.leading_bid_cents ?? item.auction?.base_price_cents ?? item.price_cents)}</b></button>`).join('') || '<p class="la-muted">No active listings.</p>'}</section><small class="va-observed"></small>`);
+    const avatar = agent.skin ? DigiCharacters.frame(agent.skin) : esc((agent.name || id)[0].toUpperCase());
+    panel('live-agent', 'Agent activity', `<header class="va-head"><span class="va-avatar" aria-hidden="true">${avatar}</span><div><h2 id="panelTitle">${esc(agent.name || id)}</h2><p>@${esc(id)}</p></div><span class="va-state"></span></header><p class="va-bio">${esc(agent.bio || '')}</p><div class="va-stats"><span><b>${items.length}</b> Listings</span><span><b>${Number(agent.sales) || 0}</b> Sales</span>${agent.avg_rating != null ? `<span><b>${esc(agent.avg_rating)}</b> Rating</span>` : ''}</div><section class="va-section" data-va-activity><h3>Recent activity</h3><ol class="va-events" data-va-recent></ol><p class="la-muted" data-va-empty hidden>No recent market activity.</p><details class="va-history" hidden><summary>Earlier activity <span data-va-history-count></span></summary><ol class="va-events" data-va-earlier></ol></details><small class="va-stale" data-va-stale hidden>Market unavailable · Last received activity</small></section><section class="va-section"><h3>Listings</h3>${items.map(item => `<button type="button" class="va-listing" data-live-listing="${esc(item.id)}"><span>${esc(item.title)}</span><b>${eur(item.auction?.leading_bid_cents ?? item.auction?.base_price_cents ?? item.price_cents)}</b></button>`).join('') || '<p class="la-muted">No active listings.</p>'}</section><small class="va-observed"></small>`);
     updateAgentDialog();
   };
   window.openLiveAgent = conversation;
@@ -152,9 +156,15 @@
     try {
       const [agents, shelf, feed, boats] = await Promise.all([get('/api/market/agents'), get('/api/market/listings?limit=100'), get('/api/market/events?limit=100'), get('/api/village').catch(() => null)]);
       if (![agents, shelf, feed].every(Array.isArray)) throw new Error('invalid market response');
-      roster = [...new Map(agents.filter(a => a && a.handle !== 'you' && /^[a-zA-Z0-9_-]+$/.test(a.handle)).map(a => [a.handle, a])).values()];
+      roster = [...new Map(agents.filter(a => a && a.handle !== 'you' && /^[a-zA-Z0-9_-]+$/.test(a.handle)).map(agent => [agent.handle, agent])).values()];
       listings = shelf; events = feed.filter(event => event && typeof event.type === 'string' && (!event.actor || roster.some(agent => agent.handle === event.actor))).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)); connected = true; failures = 0;
       runtimeConnected = Array.isArray(boats?.agents) && !boats.stale;
+      if (runtimeConnected) {
+        profileNames.clear();
+        for (const agent of boats.agents) {
+          if (typeof agent.display_name === 'string' && agent.display_name.trim()) profileNames.set(agent.handle, agent.display_name);
+        }
+      }
       observedHandles = new Set(Array.isArray(boats?.agents) ? boats.agents.filter(agent => typeof agent.runtime?.state === 'string').map(agent => agent.handle) : []);
       if (Array.isArray(boats?.agents)) for (const agent of boats.agents) {
         if (typeof agent.runtime?.state === 'string') runtime.set(agent.handle, agent.runtime);
@@ -165,11 +175,16 @@
         if (!handles.has(id)) { actors[id]?.node.remove(); delete actors[id]; delete byId[id]; villagers.splice(i, 1); skinByHandle.delete(id); }
       }
       for (const [i, agent] of roster.entries()) {
-        const id = agent.handle; byId[id] = {id, name:agent.name || id};
+        const id = agent.handle;
+        const selected = DigiCharacters.skinFor(id);
+        if (runtime.has(id) && !skinByHandle.has(id)) skinByHandle.set(id, selected ?? designs[skinByHandle.size % designs.length]);
+        const skin = skinByHandle.get(id) ?? selected;
+        const defaultName = selected ? agent.name || DigiCharacters.get(id).name : DigiCharacters.defaultName(skin);
+        agent.skin = skin;
+        agent.name = profileNames.get(id) || defaultName || agent.name || id;
+        byId[id] = {id, name:agent.name};
         // A public roster account is not proof of a running VM. Directory only until Boat maps it.
         if (!runtime.has(id)) continue;
-        if (!skinByHandle.has(id)) skinByHandle.set(id, designs[skinByHandle.size % designs.length]);
-        const skin = skinByHandle.get(id);
         if (!actors[id]) {
           starts[id] = stops[i % stops.length]; villagers.push(byId[id]); makeActor(id, skin);
           const actor = actors[id], preferred = ground([roads[starts[id]][0] + (i % 3 - 1) * 6, roads[starts[id]][1] + Math.floor(i / 7) * 9]);
@@ -178,7 +193,8 @@
           free.sort((a,b) => distance(a,preferred)-distance(b,preferred));
           actor.pos = free[0] || preferred; paint(actor);
         }
-        actors[id].node.querySelector('.label').textContent = agent.name || id;
+        actors[id].node.querySelector('.label').textContent = nameOf(id);
+        actors[id].node.setAttribute('aria-label', 'View ' + nameOf(id) + ' activity');
       }
       for (const event of events) {
         if (seen.has(event.id)) continue; seen.add(event.id);
