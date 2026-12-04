@@ -137,7 +137,7 @@ scene.addEventListener('click',e=>{
 });
 const directions={w:[0,-1],arrowup:[0,-1],s:[0,1],arrowdown:[0,1],a:[-1,0],arrowleft:[-1,0],d:[1,0],arrowright:[1,0]};
 document.addEventListener('keydown',e=>{
- if(!$('listings-view').hidden||!$('purchased-view')?.hidden||$('panel').open||$('market-tools').matches(':popover-open')||e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,textarea,select'))return;
+ if(!$('listings-view').hidden||!$('purchased-view')?.hidden||$('panel').open||$('market-tools').matches(':popover-open')||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('#build-sidebar, input, textarea, select'))return;
  const k=e.key.toLowerCase();if(directions[k]){e.preventDefault();pending=null;keys.add(k);$('target').hidden=true;}
  if(k==='e'&&!e.repeat){const closest=villagers.slice().sort((a,b)=>distance(actors[a.id].pos,actors.you.pos)-distance(actors[b.id].pos,actors.you.pos))[0];if(closest)conversation(closest.id);}
 });

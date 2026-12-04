@@ -195,6 +195,18 @@
   }
 }
 
+.fileSelection {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.fileSelection legend { margin-bottom: .35rem; font-weight: 650; }
+.fileChoices { max-height: 12rem; overflow-y: auto; overscroll-behavior: contain; }
+.fileChoices label { display: flex; gap: .65rem; align-items: center; min-height: 44px; padding: .25rem; overflow-wrap: anywhere; cursor: pointer; }
+.fileChoices input { flex: none; accent-color: #245c4b; }
+
 .scrollBox {
   max-height: min(52vh, 440px);
   overflow-y: auto;

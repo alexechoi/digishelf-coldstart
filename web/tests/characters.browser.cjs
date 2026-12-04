@@ -38,6 +38,9 @@ async function run() {
     const names = await gallery.locator('h3').allTextContents();
     assert.deepEqual(names, Object.values(cast).map(character => character.name));
     assert.ok(names.every(name => /^\S+$/.test(name)));
+    const moominCard = gallery.locator('.character-card').filter({ has: page.getByRole('heading', { name: 'Moomin', exact: true }) });
+    assert.equal(await moominCard.getByRole('link', { name: 'Use Moomin for your DigiSelf' }).getAttribute('href'), '/agent?character=moomin');
+    assert.equal(await moominCard.locator('.character-frame').getAttribute('data-character-art'), 'you-walk.webp');
     assert.deepEqual(await gallery.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))),
       Object.keys(cast).filter(value => !roster.some(agent => agent.handle === value)).map(value => `/agent?character=${value}`));
     for (const name of [originalName, 'Joon', 'Alex', 'David']) {
@@ -91,6 +94,13 @@ async function run() {
     assert.equal(await stockLabel(10), 'Linked DigiSelf');
     assert.ok((await arturs.evaluate(figure => getComputedStyle(figure).backgroundImage)).includes('06-black-quarter-zip-walk.webp'));
     assert.ok((await walkArt()).includes(`${handle}-walk.webp`));
+    roster.push({ handle: 'moomin', name: 'Moomin' });
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const moomin = page.locator('.person:not(.player)[data-person="moomin"]');
+    await moomin.waitFor();
+    assert.equal(await moomin.getAttribute('aria-label'), 'View Moomin activity');
+    assert.ok((await moomin.locator('.figure').evaluate(figure => getComputedStyle(figure).backgroundImage)).includes('you-walk.webp'));
+    assert.equal(await page.locator('.person.player').getAttribute('data-person'), 'you');
     assert.deepEqual(errors, []);
     console.log(`${Object.keys(cast).length} named characters load. Corrected defaults, retired artwork, and linked name overrides passed.`);
   } finally {

@@ -100,18 +100,17 @@ async function Agent({ searchParams }: Pick<PageProps<"/agent">, "searchParams">
       label: "Sessions",
       done: steps.sessions,
       content: (
-        <div className={a.split}>
+        <div className={a.split} id="sessions">
           <div className={w.stack}>
-            <h3 className={w.subhead}>Add sessions from your terminal</h3>
-            <p className={`${w.muted} ${w.small}`}>
-              Finds Claude Code logs in <code className={w.inlineCode}>~/.claude/projects</code> and Codex logs in{" "}
-              <code className={w.inlineCode}>~/.codex/sessions</code>, shows what it will send and asks first. They go to
-              private storage only you and the DigiSelf builder can read.
-            </p>
-            <UploadCommand origin={origin} />
+            <h3 className={w.subhead}>Upload sessions</h3>
+            <p className={`${w.muted} ${w.small}`}>Your session logs go to private storage for your DigiSelf.</p>
+            <BrowserUpload />
             <details className={a.more}>
-              <summary>Or upload from the browser</summary>
-              <BrowserUpload />
+              <summary>Upload from your terminal</summary>
+              <p className={`${w.muted} ${w.small}`}>
+                The command finds Claude Code and Codex session logs, shows what it will send, and asks before uploading.
+              </p>
+              <UploadCommand origin={origin} />
             </details>
           </div>
           <div className={w.stack}>

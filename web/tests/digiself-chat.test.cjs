@@ -102,10 +102,12 @@ test('route verifies auth, uses own RLS row, rejects CSRF and client identity se
   assert.equal((await clear(null)).status,403);
   assert.equal((await clear()).status,401);
   assert.equal((await route.GET(new Request('https://digishelf.test/api/digiself/chat'))).status,401);
-  const post=(body,origin='https://digishelf.test')=>route.POST(new Request('https://digishelf.test/api/digiself/chat',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)}));
+  const post=(body,origin='https://digishelf.test',extraHeaders={})=>route.POST(new Request('https://digishelf.test/api/digiself/chat',{method:'POST',headers:{origin,'content-type':'application/json',...extraHeaders},body:JSON.stringify(body)}));
   assert.equal((await post({message:'hello'},'https://evil.test')).status,403);
   assert.equal((await post({message:'hello'})).status,401);
   user={id:'own-user'};agent={handle:'own-agent',display_name:'Own',status:'draft',boat_sandbox_id:null};
+  const wrongOwner=await post({message:'Private draft'},'https://digishelf.test',{'x-digishelf-owner':ownerKeys.exports.ownerKey('other-user')});
+  assert.equal(wrongOwner.status,409);assert.match((await wrongOwner.json()).error,/account changed/);
   eqValue=null;
   const identity=await route.GET(new Request('https://digishelf.test/api/digiself/chat?identity=1'));
   const privateKey=await identity.json(); assert.equal(privateKey.owner_key,ownerKeys.exports.ownerKey(user.id));

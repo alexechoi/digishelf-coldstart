@@ -96,7 +96,11 @@ export async function POST(request: Request) {
     }
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ChatError("Send JSON.", 415);
     if (Number(request.headers.get("content-length")) > 16000) throw new ChatError("Message is too large.", 413);
-    const { owner } = await context();
+    const { user, owner } = await context();
+    const expectedOwner = request.headers.get("x-digishelf-owner");
+    if (expectedOwner !== null && expectedOwner !== ownerKey(user.id)) {
+      throw new ChatError("Your account changed. Refresh chat before sending.", 409);
+    }
     if (!owner) throw new ChatError("Your DigiSelf is not live yet. Finish launching it on Your DigiSelf first.", 409);
     const reader = request.body?.getReader();
     if (!reader) throw new ChatError("Send valid JSON.", 400);

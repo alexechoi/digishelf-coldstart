@@ -6,7 +6,7 @@ const finalText = '**Three useful options**\n\n| Work | Scope |\n| --- | --- |\n
 const description = '# Technical scope\n\nA small, complete API endpoint.\n\n```python\nif valid:\n    persist()\n```\n\n' + 'Long documentation. '.repeat(100);
 const auction = {round:1,base_price_cents:500,min_next_bid_cents:550,bid_count:0,buy_now_cents:1200,ends_at:new Date(Date.now()+90000).toISOString()};
 const items = ['lst_card01','lst_card02','lst_card03'].map((id,i)=>({id,title:['API implementation','Interface review','Launch copy'][i],seller:'specialist',description,kind:'service',tags:['api'],price_cents:1200,image_status:'ready',image_url:'/api/market/listings/'+id+'/image?v=abc',auction}));
-let identity='owner', mode='stream', posts=[], streamConnections=0, streamClosed=0, ownerHistory=[];
+let identity='owner', mode='stream', posts=[], streamConnections=0, streamClosed=0, ownerHistory=[], publishReply;
 let viewerRequests=0;
 const fixtureViewer='https://fixture-view-6082.on.boat.dev/vnc.html?_token=fixture-only';
 const jobs=new Map();
@@ -22,6 +22,7 @@ const server=http.createServer(async(request,response)=>{
    return json(response,200,{url:fixtureViewer});
   }
   if(request.method==='POST'){
+   assert.equal(request.headers['x-digishelf-owner'],(identity==='other'?'b':'a').repeat(64));
    let raw='';for await(const chunk of request)raw+=chunk;const body=JSON.parse(raw);posts.push(body);
    if(!jobs.has(body.request_id))jobs.set(body.request_id,{id:'task-'+jobs.size,mode});
    return json(response,202,{status:'working',task_id:jobs.get(body.request_id).id,handle:identity});
@@ -33,6 +34,10 @@ const server=http.createServer(async(request,response)=>{
     streamConnections++;response.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','Connection':'keep-alive'});
     const event=value=>response.write('event: update\ndata: '+JSON.stringify(value)+'\n\n');
     event({status:'working'});
+    if (job.mode==='reading') {
+      publishReply = data => { event(data); if (data.status==='completed') response.end(); };
+      request.on('close',()=>{publishReply=null;streamClosed++;}); return;
+    }
     const first=setTimeout(()=>event({status:'streaming',message:'**Looking at real listings**',...(job.mode==='browser'?{activity:'Inspecting the browser'}:{})}),80);
     const last=job.mode==='hold'?null:setTimeout(()=>{event({status:'completed',message:finalText});response.end();},550);
     request.on('close',()=>{clearTimeout(first);clearTimeout(last);streamClosed++;});return;
@@ -73,10 +78,12 @@ const server=http.createServer(async(request,response)=>{
  await mobile.route(fixtureViewer, route=>route.fulfill({contentType:'text/html',body:'<p>Embedded browser fixture</p>'}));
  await mobile.goto(origin+'/willowbay/index.html#village',{waitUntil:'domcontentloaded'});
  await mobile.locator('#build-chat-open').click();
+ await mobile.getByRole('button',{name:'More actions'}).click();
  await mobile.getByRole('button',{name:'Watch browser'}).click();
  const viewer=mobile.frameLocator('#build-browser-view iframe');
  await viewer.getByText('Embedded browser fixture').waitFor();
  assert.equal(mobile.context().pages().length,1);
+ await mobile.getByRole('button',{name:'More actions'}).click();
  await mobile.getByRole('button',{name:'Hide browser'}).click();
  assert.equal(await mobile.locator('#build-browser-view iframe').count(),0);
  assert.equal(await mobile.getByRole('checkbox',{name:'Use browser for this message'}).count(),0);
@@ -102,6 +109,62 @@ const server=http.createServer(async(request,response)=>{
  assert.equal(posts.length,4);
  assert.ok(posts.every(post=>!Object.hasOwn(post,'browser')));
  assert.equal(new Set(posts.map(post=>post.request_id)).size,4);assert.deepEqual(errors,[]);
+ // The reader can move away from the latest turn before the first streamed chunk.
+ identity='owner'; mode='reading';
+ ownerHistory=Array.from({length:42},(_,i)=>({role:i%2?'user':'assistant',text:'Turn '+i+' — '+('Sample reference paragraph. '.repeat(7))}));
+ const reader=await browser.newPage({viewport:{width:1250,height:840},reducedMotion:'reduce'});
+ reader.on('pageerror',error=>errors.push(error.message));
+ await reader.goto(origin+'/willowbay/index.html#village');
+ const pane=reader.locator('#build-scroll'), composer=reader.locator('#build-brief'), size=reader.locator('#build-chat-expand');
+ await reader.waitForFunction(()=>document.querySelectorAll('#build-messages article').length===42);
+ await composer.fill('Find more examples'); await composer.press('Enter');
+ await reader.waitForFunction(()=>document.querySelector('#build-messages[aria-busy="true"]'));
+ for (let attempt=0;attempt<100&&!publishReply;attempt++) await new Promise(resolve=>setTimeout(resolve,25));
+ assert.ok(publishReply,'fixture started streaming');
+ await pane.evaluate(node=>{node.scrollTop=node.scrollHeight*.35;});
+ await reader.locator('#build-chat-latest').waitFor();
+ const top=()=>pane.evaluate(node=>node.scrollTop), before=await top();
+ publishReply({status:'streaming',message:'A real streamed reply.'});
+ await reader.locator('[data-streaming=true]').waitFor();
+ assert.ok(Math.abs((await top())-before)<3,'first streamed chunk preserves the reading position');
+ await composer.fill('My unsent draft'); await size.click();
+ assert.equal(await size.getAttribute('aria-pressed'),'true');
+ await composer.focus(); await composer.press('Escape');
+ assert.equal(await size.getAttribute('aria-pressed'),'false'); assert.equal(await composer.inputValue(),'My unsent draft');
+ assert.equal(await composer.evaluate(node=>node===document.activeElement),true);
+ assert.ok(Math.abs((await top())-before)<3,'restoring compact size restores the reading anchor');
+ const finished='Here are the examples.';
+ ownerHistory.push({role:'user',text:'Find more examples'},{role:'assistant',text:finished});
+ publishReply({status:'completed',message:finished});
+ await reader.waitForFunction(()=>document.querySelector('#build-messages[aria-busy="false"]')?.textContent.includes('Here are the examples.'));
+ await reader.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await reader.waitForFunction(()=>!document.querySelector('#build-chat-clear').disabled);
+ assert.ok(Math.abs((await top())-before)<3,'same-owner revalidation preserves the reading position');
+ await reader.locator('#build-chat-close').click(); await reader.locator('#build-chat-open').click();
+ assert.ok(Math.abs((await top())-before)<3,'closing and reopening preserves the reading position');
+ const anchorTurn=await pane.evaluate(scroll=>[...scroll.querySelectorAll('article')].find(node=>node.getBoundingClientRect().bottom>scroll.getBoundingClientRect().top).textContent);
+ ownerHistory=ownerHistory.slice(2).concat([{role:'user',text:'Turn from another tab'}]);
+ await reader.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await reader.getByText('Turn from another tab',{exact:true}).waitFor({state:'attached'});
+ const keptTurn=await pane.evaluate(scroll=>[...scroll.querySelectorAll('article')].find(node=>node.getBoundingClientRect().bottom>scroll.getBoundingClientRect().top).textContent);
+ assert.equal(keptTurn,anchorTurn,'server history rollover retains the visible turn');
+ await reader.locator('#build-chat-latest').click();
+ await reader.waitForFunction(()=>{const n=document.querySelector('#build-scroll');return Math.abs(n.scrollTop+n.clientHeight-n.scrollHeight)<2;});
+ const last=reader.locator('.build-message[data-role="assistant"]').last();
+ await reader.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
+ const replyActions=last.locator('summary[aria-label="Reply actions"]');
+ await replyActions.click(); await last.getByRole('button',{name:'Copy reply'}).click();
+ assert.equal(await reader.evaluate(()=>navigator.clipboard.readText()),finished);
+ await replyActions.click(); await last.getByRole('button',{name:'Edit as draft'}).click();
+ assert.equal(await composer.inputValue(),'My unsent draft\n\n'+finished);
+ const beforePurchase=posts.length;
+ const prompt={message:'Use the purchased work from order ord_sample.',purchasedWork:{ownerKey:'a'.repeat(64)}};
+ const sendPrompt=()=>reader.evaluate(detail=>{window.dispatchEvent(new CustomEvent('digishelf:prompt',{detail}));return detail;},prompt);
+ assert.equal((await sendPrompt()).prepared,true);await sendPrompt();
+ assert.equal(await composer.inputValue(),'My unsent draft\n\n'+finished+'\n\n'+prompt.message);
+ assert.equal(posts.length,beforePurchase,'purchased work never auto-sends');
+ await composer.fill('x'.repeat(1599)); assert.equal((await sendPrompt()).draftFull,true);assert.equal((await composer.inputValue()).length,1599);
+ await reader.close();assert.deepEqual(errors,[]);
  console.log(JSON.stringify({passed:true,posts:posts.length,streamConnections,streamClosed,remoteImages,layout,errors}));
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);server.close();process.exit(1)});

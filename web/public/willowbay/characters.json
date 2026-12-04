@@ -16,5 +16,6 @@
   "david-pacak": { "name": "David" },
   "robins-talivaldis-svarcs": { "name": "Robins" },
   "samuel-pitko": { "name": "Samuel" },
-  "elsa": { "name": "Elsa" }
+  "elsa": { "name": "Elsa" },
+  "moomin": { "name": "Moomin", "skin": "you" }
 }

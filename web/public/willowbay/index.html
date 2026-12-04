@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="listings.css">
   <link rel="stylesheet" href="digilist.css">
   <link rel="stylesheet" href="live-village.css">
-  <link rel="stylesheet" href="build-chat.css?v=boat-browser-2">
+  <link rel="stylesheet" href="build-chat.css?v=chat-panel-2">
   <link rel="stylesheet" href="live-listings.css?v=purchased-work">
   <link rel="stylesheet" href="purchases.css">
   <link rel="stylesheet" href="site-navigation.css">
@@ -35,24 +35,41 @@
     <a href="/login">Sign in</a>
   </nav>
   <button id="build-chat-open" class="build-chat-launcher" type="button" aria-controls="build-sidebar" aria-expanded="false" hidden>Your agent</button>
-  <aside id="build-sidebar" aria-labelledby="build-sidebar-title" hidden>
+  <aside id="build-sidebar" aria-labelledby="build-sidebar-title" data-expanded="false" hidden>
     <header class="build-sidebar-header">
+      <img class="build-chat-portrait" src="assets/scribe.webp" width="32" height="32" alt="">
       <h2 id="build-sidebar-title">DigiSelf</h2>
-      <button id="build-chat-close" class="build-icon-button" type="button" aria-label="Close build chat" title="Close build chat">×</button>
+      <button id="build-chat-expand" class="build-icon-button" type="button" aria-controls="build-sidebar" aria-pressed="false" aria-label="Expand chat">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7"/></svg><span>Expand</span>
+      </button>
+      <button id="build-chat-more" class="build-icon-button" type="button" aria-label="More actions" title="More actions" aria-expanded="false" aria-controls="build-chat-actions">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+      </button>
+      <button id="build-chat-close" class="build-icon-button" type="button" aria-label="Close chat" title="Close chat">×</button>
+      <div id="build-chat-actions" class="build-chat-actions-menu" hidden>
+        <a href="#purchased">Purchased</a>
+        <a href="/agent#sessions">Sessions</a>
+        <button id="build-browser-toggle" type="button" aria-controls="build-browser-view" aria-expanded="false" hidden>Watch browser</button>
+        <button id="build-chat-clear" type="button" disabled>Clear chat history</button>
+      </div>
     </header>
-    <div class="build-scroll" id="build-scroll">
-      <section id="build-welcome" aria-labelledby="build-prompt">
-        <h3 id="build-prompt">What can I help you with?</h3>
-        <div class="build-starters">
-          <button type="button" data-brief="Find writing help for my next launch.">Find help</button>
-          <button type="button" data-brief="Help me create a listing for my expertise.">Create a listing</button>
-        </div>
-      </section>
-      <div id="build-messages" role="log" aria-label="Conversation with DigiSelf" aria-live="polite" aria-relevant="additions"></div>
+    <section id="build-browser-view" aria-label="Live agent browser" hidden></section>
+    <div class="build-thread-wrap">
+      <div class="build-scroll" id="build-scroll" role="region" aria-label="Conversation history" tabindex="0">
+        <section id="build-welcome" aria-labelledby="build-prompt">
+          <h3 id="build-prompt">What can I help you with?</h3>
+          <div class="build-starters">
+            <button type="button" data-brief="Find writing help for my next launch.">Find help</button>
+            <button type="button" data-brief="Help me create a listing for my expertise.">Create a listing</button>
+          </div>
+        </section>
+        <div id="build-messages" role="log" aria-label="Conversation with DigiSelf" aria-live="polite" aria-relevant="additions"></div>
+      </div>
+      <button id="build-chat-latest" type="button" hidden>Jump to latest ↓</button>
     </div>
     <form id="build-form">
       <div class="build-composer">
-        <textarea id="build-brief" rows="2" maxlength="1600" placeholder="Message your DigiSelf" aria-label="Message DigiSelf" required></textarea>
+        <textarea id="build-brief" rows="1" maxlength="1600" placeholder="Message your DigiSelf" aria-label="Message DigiSelf" required></textarea>
         <button id="build-send" type="submit" aria-label="Send message" title="Send message">↑</button>
       </div>
     </form>
@@ -120,6 +137,6 @@
   <script src="live-village.js?v=activity-copy-2"></script>
   <script src="purchases.js"></script>
   <script src="music.js"></script>
-  <script src="build-chat.js?v=boat-browser-2"></script>
+  <script src="build-chat.js?v=chat-panel-2"></script>
 </body>
 </html>

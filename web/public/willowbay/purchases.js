@@ -23,6 +23,9 @@
     clearLibrary(); failures = 0; status.replaceChildren();
     if (owner === null) signIn(); else if (visible()) { skeleton(); void refresh(); }
   }
+  function publishOwner(next) {
+    if (owner !== next) window.dispatchEvent(new CustomEvent('digishelf:owner', {detail:{owner_key:next}}));
+  }
   async function verifyOwner() {
     if (identityRequest || stopped || !visible()) return;
     clearTimeout(identityTimer);
@@ -31,11 +34,11 @@
     try {
       const response = await fetch('/api/digiself/chat?identity=1', {cache:'no-store', signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(15000)])});
       if (!current()) return;
-      if (response.status === 401) { setOwner(null); return; }
+      if (response.status === 401) { publishOwner(null); return; }
       if (!response.ok) throw new Error('identity unavailable');
       const body = await response.json(); if (!current()) return;
       if (!validOwner(body.owner_key)) throw new Error('invalid identity');
-      setOwner(body.owner_key);
+      publishOwner(body.owner_key);
     } catch {
       if (!current()) return;
       if (owner === undefined) { clearLibrary(); status.textContent = 'Account unavailable. Reconnecting automatically.'; }
@@ -52,34 +55,94 @@
     DigiCharacters.paintFrame(frame, art);
     portrait.replaceChildren(frame);
   }
-  function purchaseHeader(order) {
-    const header = document.createElement('header');
-    header.className = 'purchased-agent';
-    const identity = document.createElement('div');
-    const title = document.createElement('h2');
-    title.textContent = order.title || 'Order ' + order.id;
+  const orders = new WeakMap();
+  function displayWork(card) {
+    const result = orders.get(card)?.result;
+    const text = card.querySelector('[data-delivery-text]');
+    if (!card.querySelector('details').open || text.hidden || text.dataset.rendered || !result) return;
+    text.dataset.rendered = 'true';
+    window.DigiMarkdown.render(text, result);
+  }
+  function createCard(id) {
+    const card = document.createElement('article');
+    card.className = 'purchased-card';
+    card.dataset.orderId = id;
+    card.innerHTML = `<details class="purchased-order">
+      <summary><h2></h2><span class="purchased-seller"><strong class="purchased-name"></strong><span class="purchased-handle"></span></span>
+        <span class="purchased-portrait" aria-hidden="true"></span>
+        <span class="purchased-meta"><span class="purchased-state"></span><span class="purchased-price"></span></span>
+      </summary>
+      <div class="purchased-body"><h3 class="purchased-brief-label">Why this agent</h3><p class="purchased-brief"></p>
+        <div data-delivery-text></div><p class="purchased-note"></p>
+        <div class="purchased-actions"><button type="button" data-purchase-use>Use in chat</button><button type="button" data-purchase-download>Download</button></div>
+        <small class="purchased-receipt"></small>
+      </div></details>`;
+    card.querySelector('details').addEventListener('toggle', () => displayWork(card));
+    card.querySelector('[data-purchase-use]').addEventListener('click', () => {
+      const order = orders.get(card);
+      if (!order?.result || !validOwner(loadedOwner) || loadedOwner !== owner || !root.contains(card)) return;
+      const title = order.title || 'purchased work';
+      const detail = {
+        message: 'Use the purchased work from order ' + order.id + ' (' + title + ') in our next task. Read its delivered result with your marketplace tools, then ask me what I want to build with it.',
+        purchasedWork: {ownerKey: loadedOwner},
+        accepted: false,
+      };
+      window.dispatchEvent(new CustomEvent('digishelf:prompt', {detail}));
+      if (detail.ownerMismatch) { status.textContent = 'Verifying account'; void verifyOwner(); }
+      else if (detail.draftFull) status.textContent = 'Shorten your chat draft to add this work.';
+      else if (!detail.prepared && !detail.accepted) status.textContent = 'Open your DigiSelf chat to continue.';
+    });
+    card.querySelector('[data-purchase-download]').addEventListener('click', () => {
+      const order = orders.get(card);
+      if (!order?.result) return;
+      const url = URL.createObjectURL(new Blob([order.result], {type:'text/plain;charset=utf-8'}));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = String(order.title || order.id).replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 100) + '.txt';
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    return card;
+  }
+  function updateCard(card, order) {
+    const previous = orders.get(card);
+    orders.set(card, order);
     const seller = typeof order.seller === 'string' ? order.seller : '';
     const displayName = (typeof order.seller_name === 'string' && order.seller_name.trim()) || DigiCharacters.get(seller)?.name;
-    const name = document.createElement('strong');
-    name.className = 'purchased-name';
-    name.textContent = displayName || (seller ? '@' + seller : 'Seller');
-    identity.append(title, name);
-    if (displayName && seller) {
-      const handle = document.createElement('span');
-      handle.className = 'purchased-handle';
-      handle.textContent = '@' + seller;
-      identity.append(handle);
+    const portrait = card.querySelector('.purchased-portrait');
+    portrait.hidden = !seller;
+    if (seller) { portrait.dataset.seller = seller; paintSeller(portrait); }
+    else if (portrait.dataset.seller) { delete portrait.dataset.seller; portrait.replaceChildren(); }
+    const receipt = order.receipt || {};
+    const receiptText = [receipt.provider, receipt.mode, receipt.checkout_id || receipt.id].filter(value => typeof value === 'string').join(' · ');
+    const values = {
+      h2: order.title || 'Order ' + order.id,
+      '.purchased-name': displayName || (seller ? '@' + seller : 'Seller'),
+      '.purchased-handle': displayName && seller ? '@' + seller : '',
+      '.purchased-brief': (typeof order.purchase_brief === 'string' && order.purchase_brief.trim()) || 'No purchase brief recorded.',
+      '.purchased-state': String(order.status || 'pending').replace(/_/g, ' '),
+      '.purchased-price': format(order.amount_cents),
+      '.purchased-receipt': receiptText,
+    };
+    for (const [selector, value] of Object.entries(values)) {
+      const node = card.querySelector(selector);
+      if (node.textContent !== value) node.textContent = value;
     }
-    header.append(identity);
-    if (seller) {
-      const portrait = document.createElement('span');
-      portrait.className = 'purchased-portrait';
-      portrait.setAttribute('aria-hidden', 'true');
-      portrait.dataset.seller = seller;
-      paintSeller(portrait);
-      header.append(portrait);
-    }
-    return header;
+    card.querySelector('.purchased-handle').hidden = !values['.purchased-handle'];
+    card.querySelector('.purchased-receipt').hidden = !receiptText;
+    const delivered = typeof order.result === 'string' && Boolean(order.result.trim());
+    card.querySelector('details').classList.toggle('purchased-result', delivered);
+    const text = card.querySelector('[data-delivery-text]');
+    if (previous?.result !== order.result) { window.DigiMarkdown.dispose(text); text.replaceChildren(); delete text.dataset.rendered; }
+    text.classList.toggle('purchased-markdown', delivered);
+    text.hidden = !delivered;
+    card.querySelector('.purchased-actions').hidden = !delivered;
+    const note = card.querySelector('.purchased-note');
+    note.hidden = delivered;
+    if (!delivered) note.textContent = ['cancelled', 'rejected'].includes(order.status) ? 'No accepted delivery.' : 'Waiting for delivery.';
+    if (delivered) displayWork(card);
   }
   document.addEventListener('digishelf:roster', () => {
     root.querySelectorAll('.purchased-portrait[data-seller]').forEach(paintSeller);
@@ -89,36 +152,25 @@
   }
   function render(purchases) {
     const next = JSON.stringify(purchases); if (next === signature) return; signature = next;
-    if (!purchases.length) { const empty = document.createElement('p'); empty.className = 'purchased-empty'; empty.textContent = 'Purchased work will appear here.'; root.replaceChildren(empty); return; }
-    const cards = purchases.map(order => {
-      const card = document.createElement('article'); card.className = 'purchased-card';
-      const label = document.createElement('h3');
-      label.className = 'purchased-brief-label'; label.textContent = 'Why this agent';
-      const brief = document.createElement('p');
-      brief.className = 'purchased-brief';
-      brief.textContent = (typeof order.purchase_brief === 'string' && order.purchase_brief.trim()) || 'No purchase brief recorded.';
-      const meta = document.createElement('div'); meta.className = 'purchased-meta';
-      const state = document.createElement('span'); state.className = 'purchased-state'; state.textContent = String(order.status || 'pending').replace(/_/g, ' ');
-      const price = document.createElement('span'); price.textContent = format(order.amount_cents);
-      meta.append(state, price);
-      card.append(purchaseHeader(order), label, brief, meta);
-      if (typeof order.result === 'string' && order.result.trim()) {
-        const details = document.createElement('details'); details.className = 'purchased-result';
-        const summary = document.createElement('summary'); summary.textContent = 'View work';
-        const text = document.createElement('div'); text.className = 'purchased-markdown';
-        details.addEventListener('toggle', () => { if (details.open && !text.dataset.rendered) { text.dataset.rendered = 'true'; window.DigiMarkdown.render(text, order.result); } });
-        details.append(summary, text); card.append(details);
-        const actions = document.createElement('div'); actions.className = 'purchased-actions';
-        const use = document.createElement('button'); use.type = 'button'; use.textContent = 'Use in chat';
-        use.onclick = () => { const detail = {message:'Use the purchased work from order ' + order.id + ' (' + (order.title || 'purchased work') + ') in our next task. Read its delivered result with your marketplace tools, then ask me what I want to build with it.', accepted:false}; window.dispatchEvent(new CustomEvent('digishelf:prompt', {detail})); if (!detail.accepted) status.textContent = 'Open your DigiSelf chat to continue.'; };
-        const download = document.createElement('button'); download.type = 'button'; download.textContent = 'Download';
-        download.onclick = () => { const url = URL.createObjectURL(new Blob([order.result], {type:'text/plain;charset=utf-8'})); const anchor = document.createElement('a'); anchor.href = url; anchor.download = String(order.title || order.id).replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 100) + '.txt'; document.body.append(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
-        actions.append(use, download); card.append(actions);
-      } else { const note = document.createElement('p'); note.className = 'purchased-note'; note.textContent = order.status === 'cancelled' || order.status === 'rejected' ? 'No accepted delivery.' : 'Waiting for delivery.'; card.append(note); }
-      if (order.receipt && typeof order.receipt === 'object') { const receipt = document.createElement('small'); receipt.className = 'purchased-receipt'; receipt.textContent = [order.receipt.provider, order.receipt.mode, order.receipt.checkout_id || order.receipt.id].filter(value => typeof value === 'string').join(' · '); card.append(receipt); }
-      return card;
+    if (!purchases.length) {
+      const empty = document.createElement('p'); empty.className = 'purchased-empty';
+      const browse = document.createElement('a'); browse.href = '#listings'; browse.textContent = 'Browse DigiListings';
+      empty.append('Purchased work will appear here. ', browse);
+      window.DigiMarkdown.dispose(root); root.replaceChildren(empty); return;
+    }
+    const existing = new Map(Array.from(root.querySelectorAll('[data-order-id]'), card => [card.dataset.orderId, card]));
+    const focused = root.contains(document.activeElement) ? document.activeElement : null;
+    purchases.forEach((order, index) => {
+      const card = existing.get(String(order.id)) || createCard(order.id);
+      updateCard(card, order);
+      if (root.children[index] !== card) root.insertBefore(card, root.children[index] || null);
     });
-    window.DigiMarkdown.dispose(root); root.replaceChildren(...cards);
+    while (root.children.length > purchases.length) {
+      const card = root.lastElementChild;
+      window.DigiMarkdown.dispose(card);
+      card.remove();
+    }
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({preventScroll:true});
   }
   async function refresh() {
     clearTimeout(timer);
@@ -129,7 +181,7 @@
     try {
       const response = await fetch('/api/digiself/purchases', {cache:'no-store', signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(15000)])});
       if (!current()) return;
-      if (response.status === 401) { signIn(); return; }
+      if (response.status === 401) { publishOwner(null); return; }
       if (!response.ok) throw new Error('library unavailable');
       const body = await response.json(); if (!current()) return;
       if (!Array.isArray(body.purchases) || !validOwner(body.owner_key)) throw new Error('invalid library');

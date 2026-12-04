@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { completeBrowserUpload, startBrowserUpload } from "./actions";
 import { AdvanceSetupStep } from "./tabs";
 import w from "../willowbay.module.css";
+import a from "./agent.module.css";
 
-type Picked = { file: File; path: string };
+type Picked = { file: File; path: string; selected: boolean };
 type Phase = { kind: "idle" } | { kind: "uploading"; done: number; total: number } | { kind: "done"; count: number } | { kind: "error"; message: string };
 
 const isSession = (f: File) => f.name.endsWith(".jsonl");
@@ -29,64 +30,73 @@ export function BrowserUpload() {
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
 
+  const busy = phase.kind === "uploading";
+  const selected = picked.filter((item) => item.selected);
+
   const choose = (list: FileList | File[] | null) => {
+    if (busy || !list?.length) return;
     const files = Array.from(list ?? []).filter(isSession);
-    setPicked(files.map((file) => ({ file, path: pathOf(file) })));
+    setPicked(files.map((file) => ({ file, path: pathOf(file), selected: true })));
     setPhase(files.length ? { kind: "idle" } : { kind: "error", message: "No .jsonl session files in that selection." });
   };
 
   const upload = async () => {
-    setPhase({ kind: "uploading", done: 0, total: picked.length });
+    if (busy || !selected.length) return;
+    const total = selected.length;
+    setPhase({ kind: "uploading", done: 0, total });
     // One upload per tool, so the DigiSelf builder knows which log format it is reading.
     const groups = (["claude-code", "codex"] as const)
-      .map((source) => ({ source, items: picked.filter((p) => sourceOf(p) === source) }))
+      .map((source) => ({ source, items: selected.filter((p) => sourceOf(p) === source) }))
       .filter((g) => g.items.length > 0);
     let done = 0;
     let failed = 0;
     let problem: string | undefined;
-    for (const { source, items } of groups) {
-      const started = await startBrowserUpload(items.map((p) => ({ path: p.path, size: p.file.size, mtime: p.file.lastModified })), source);
-      if (started.error || !started.uploadId || !started.targets) {
-        problem = started.error ?? "Could not start the upload.";
-        break;
-      }
-      const targets = started.targets;
-      let next = 0;
-      const worker = async () => {
-        while (next < items.length) {
-          const i = next++;
-          try {
-            const res = await fetch(targets[i].url, {
-              method: "PUT",
-              headers: { "Content-Type": "application/gzip" },
-              body: await gzip(items[i].file),
-            });
-            if (!res.ok) failed++;
-          } catch {
-            failed++;
-          }
-          setPhase({ kind: "uploading", done: ++done, total: picked.length });
+    try {
+      for (const { source, items } of groups) {
+        const started = await startBrowserUpload(items.map((p) => ({ path: p.path, size: p.file.size, mtime: p.file.lastModified })), source);
+        if (started.error || !started.uploadId || !started.targets) {
+          problem = started.error ?? "Could not start the upload.";
+          break;
         }
-      };
-      await Promise.all(Array.from({ length: 4 }, worker));
-      const finished = await completeBrowserUpload(started.uploadId);
-      if (finished.error) {
-        problem = finished.error;
-        break;
+        const targets = started.targets;
+        let next = 0;
+        const worker = async () => {
+          while (next < items.length) {
+            const i = next++;
+            try {
+              const res = await fetch(targets[i].url, {
+                method: "PUT",
+                headers: { "Content-Type": "application/gzip" },
+                body: await gzip(items[i].file),
+              });
+              if (!res.ok) failed++;
+            } catch {
+              failed++;
+            }
+            setPhase({ kind: "uploading", done: ++done, total });
+          }
+        };
+        await Promise.all(Array.from({ length: 4 }, worker));
+        const finished = await completeBrowserUpload(started.uploadId);
+        if (finished.error) {
+          problem = finished.error;
+          break;
+        }
       }
+    } catch {
+      problem = "The upload was interrupted. Try again.";
     }
     if (problem || failed) {
       setPhase({ kind: "error", message: problem ?? `${failed} files failed to upload. Try again.` });
     } else {
-      setPhase({ kind: "done", count: picked.length });
+      setPhase({ kind: "done", count: total });
       setPicked([]);
       advance?.("sessions");
     }
     router.refresh();
   };
 
-  const mb = (picked.reduce((s, p) => s + p.file.size, 0) / 1048576).toFixed(1);
-  const busy = phase.kind === "uploading";
+  const mb = (selected.reduce((sum, item) => sum + item.file.size, 0) / 1048576).toFixed(1);
 
   return (
     <div className={w.stack}>
@@ -114,12 +124,14 @@ export function BrowserUpload() {
             Choose a folder
           </button>
         </div>
-        <p className={w.hint}>
-          Claude Code keeps them in <code className={w.inlineCode}>~/.claude/projects</code>, Codex in{" "}
-          <code className={w.inlineCode}>~/.codex/sessions</code>. On a Mac, press ⌘⇧. in the picker to show hidden
-          folders.
-        </p>
-        <input ref={filesInput} type="file" multiple accept=".jsonl" hidden onChange={(e) => choose(e.target.files)} />
+        <details className={a.more}>
+          <summary>Where are my logs?</summary>
+          <p className={w.hint}>
+            Claude Code saves them in <code className={w.inlineCode}>~/.claude/projects</code>, Codex in{" "}
+            <code className={w.inlineCode}>~/.codex/sessions</code>. On a Mac, press ⌘⇧. in the picker to show hidden folders.
+          </p>
+        </details>
+        <input ref={filesInput} type="file" multiple accept=".jsonl" hidden onChange={(e) => { choose(e.currentTarget.files); e.currentTarget.value = ""; }} />
         <input
           ref={(el) => {
             folderInput.current = el;
@@ -128,24 +140,41 @@ export function BrowserUpload() {
           type="file"
           multiple
           hidden
-          onChange={(e) => choose(e.target.files)}
+          onChange={(e) => { choose(e.currentTarget.files); e.currentTarget.value = ""; }}
         />
       </div>
 
       {picked.length ? (
-        <div className={w.row} style={{ justifyContent: "space-between" }}>
-          <span className={w.small}>
-            {picked.length} {picked.length === 1 ? "session" : "sessions"} · {mb} MB. Logs can include code, file contents and anything you pasted into your
-            agents.
-          </span>
-          <button type="button" disabled={busy} onClick={upload} className={w.primary}>
-            {busy ? <Skeleton inline rows={1} label="Uploading" /> : "Upload"}
-          </button>
+        <div className={w.stack}>
+          <fieldset className={a.fileSelection} disabled={busy}>
+            <legend>Sessions to upload</legend>
+            <div className={a.fileChoices}>
+              {picked.map((item, index) => (
+                <label key={index}>
+                  <input type="checkbox" checked={item.selected} onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setPicked((items) => items.map((entry, i) => i === index ? { ...entry, selected: checked } : entry));
+                  }} />
+                  <span>{item.path}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <p className={w.small}>Logs can include code, file contents and anything you pasted into your agents.</p>
+          <div className={w.row}>
+            <button type="button" disabled={busy || selected.length === 0} onClick={upload} className={w.primary}>
+              {busy ? <Skeleton inline rows={1} label="Uploading" /> : "Upload"}
+            </button>
+            <span className={w.small}>{selected.length} of {picked.length} selected · {mb} MB</span>
+          </div>
         </div>
       ) : null}
 
       {phase.kind === "uploading" ? (
-        <progress value={phase.done} max={phase.total} className={w.progress} aria-label="Upload progress" />
+        <div className={w.stack}>
+          <progress value={phase.done} max={phase.total} className={w.progress} aria-label="Upload progress" />
+          <span className={w.small}>{phase.done} of {phase.total} processed</span>
+        </div>
       ) : null}
       {phase.kind === "done" ? <p className={w.success}>Uploaded {phase.count} {phase.count === 1 ? "session" : "sessions"}.</p> : null}
       {phase.kind === "error" ? (

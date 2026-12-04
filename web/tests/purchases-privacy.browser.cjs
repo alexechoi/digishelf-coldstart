@@ -5,7 +5,8 @@ const publicRoot = path.resolve(__dirname, '../public');
 let identity = 'alpha', holdInitial = true, purchaseMode = 'ready', delayed, reads = 0, writes = 0;
 const initialChecks = [], key = owner => ({alpha:'a',beta:'b',gamma:'c'}[owner]).repeat(64);
 const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
-const purchases = owner => ({ owner_key: key(owner), handle: owner, purchases: [{ id: 'ord_' + owner, title: owner + ' private kit', seller: 'specialist', purchase_brief: owner + ' private brief', amount_cents: 500, status: 'completed', result: '**' + owner + ' private delivery**' }] });
+let secondOrderArrived = false;
+const purchases = owner => ({ owner_key: key(owner), handle: owner, purchases: [{ id: 'ord_' + owner, title: owner + ' private kit', seller: 'specialist', purchase_brief: owner + ' private brief', amount_cents: 500, status: 'completed', result: '**' + owner + ' private delivery**' }, ...(owner === 'alpha' && secondOrderArrived ? [{id:'ord_arrived',title:'New purchase',status:'pending'}] : [])] });
 const readiness = res => identity === null ? json(res, 401, { error: 'Sign in.', sign_in_url: '/login?next=library' }) : json(res, 200, { owner_key: key(identity) });
 const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET') { writes++; return json(res, 405, {}); }
@@ -48,15 +49,30 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.locator('.purchased-brief').textContent(), 'alpha private brief');
     await page.locator('.purchased-result summary').click();
     await page.waitForFunction(() => document.querySelector('.purchased-markdown').textContent.includes('alpha private delivery'));
-    purchaseMode = 'delay';
+    const useInChat = page.getByRole('button', {name:'Use in chat'});
+    await useInChat.focus();
+    const delivery = await page.locator('.purchased-markdown').elementHandle();
+    secondOrderArrived = true;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await page.waitForFunction(() => document.querySelector('#purchased-status').textContent === '@alpha');
+    await page.waitForFunction(() => document.querySelectorAll('.purchased-card').length === 2);
+    assert.equal(await page.locator('.purchased-result').evaluate(node => node.open), true, 'another order cannot collapse the active delivery');
+    assert.equal(await delivery.evaluate(node => node.isConnected), true, 'the reader keeps the same rendered work');
+    assert.equal(await useInChat.evaluate(node => document.activeElement === node), true, 'the action keeps keyboard focus');
+    await useInChat.click();
+    const composer = page.locator('#build-brief');
+    assert.match(await composer.inputValue(), /ord_alpha/, 'the verified owner can prepare private work while chat is offline');
+    purchaseMode = 'delay';
+    const checkedIdentity = page.waitForResponse(reply => reply.url().includes('/api/digiself/chat?identity=1'));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await (await checkedIdentity).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     // Wait for this own HTTP server to receive the older account's second read.
     await new Promise((resolve, reject) => { const started = Date.now(); const check = () => delayed ? resolve() : Date.now() - started > 3000 ? reject(Error('No delayed request')) : setTimeout(check, 10); check(); });
     const old = delayed; delayed = null; identity = 'beta'; purchaseMode = 'offline';
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() => document.querySelector('#purchased-status').textContent.includes('Library unavailable'));
     assert.doesNotMatch(await page.locator('#purchased-view').innerText(), /alpha|private delivery/);
+    assert.doesNotMatch(await composer.inputValue(), /ord_alpha|alpha private/, 'an independent owner change clears the previous purchase draft');
     json(old.res, 200, purchases(old.owner));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await page.locator('.purchased-card').count(), 0, 'late old-account response cannot repopulate the library');
