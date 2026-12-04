@@ -221,13 +221,15 @@
   function showActivity(label) { activity.textContent = busy && activityLabels.has(label) ? label : ''; activity.hidden = !activity.textContent; }
   function clearMessages() {
     pruneRecommendations(messages); showActivity(null); window.DigiMarkdown?.dispose(messages); messages.replaceChildren();
-    pausePeerMessages(); peerMessageIds = '';
-    if (peerPanel) { peerPanel.hidden = true; peerPanel.open = false; peerLog.replaceChildren(); }
-    streamingArticle = null; pendingElement = null;
+    clearPeerMessages(); streamingArticle = null; pendingElement = null;
   }
   function pausePeerMessages() {
     clearTimeout(peerTimer); peerTimer = null;
     peerLoad?.abort(); peerLoad = null;
+  }
+  function clearPeerMessages() {
+    pausePeerMessages(); peerMessageIds = '';
+    if (peerPanel) { peerPanel.hidden = true; peerPanel.open = false; peerLog.replaceChildren(); }
   }
   function schedulePeerMessages(delay = 0) {
     if (!peerPanel || peerTimer || peerLoad || sidebar.hidden || document.hidden || !ready || !identity?.key) return;
@@ -258,7 +260,11 @@
       peerPanel.hidden = !entries.length;
       if (busy && entries.length) peerPanel.open = true;
       restoreReading();
-    } catch { /* The conversation can still continue while the message feed reconnects. */ }
+    } catch (error) {
+      if (peerLoad === controller && generation === version && [401, 409].includes(error.status)) {
+        clearPeerMessages(); void checkConnection();
+      }
+    }
     finally {
       if (peerLoad === controller) {
         peerLoad = null;
