@@ -164,6 +164,25 @@
   gap: 8px;
 }
 
+.checkoutProgress {
+  width: min(24rem, calc(100% - 2rem));
+  margin: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 16px 56px rgb(34 59 52 / 26%);
+}
+
+.checkoutProgress::backdrop {
+  background: rgb(34 59 52 / 48%);
+}
+
+.checkoutProgress p {
+  margin-top: 6px;
+}
+
 .paymentHelp {
   color: #557067;
   font-size: 0.75rem;
