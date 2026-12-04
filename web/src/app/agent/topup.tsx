@@ -8,7 +8,7 @@ import { AnalyticsBento } from "@/components/ui/analytics-bento";
 import type { AccountWallet, MarketAgentStats } from "@/lib/market";
 import { checkTopup, startTopup } from "./topup-actions";
 import { pollTopup, topupStorageKey, storedTopup, rememberTopup, forgetTopup, type TopupState } from "./topup-state";
-import { TOPUP_AMOUNTS_EUR, WALLET_AMOUNTS_EUR } from "./topup-amounts";
+import { TOPUP_AMOUNTS_EUR, walletTopupAmounts } from "./topup-amounts";
 import s from "../willowbay.module.css";
 import a from "./agent.module.css";
 
@@ -193,7 +193,7 @@ export function TopUp({ accountId, handle, wallet, stats }: TopUpProps) {
             </span>
           </div>
           <div className={a.fundingButtons} aria-label="Top-up amount">
-            {(wallet ? WALLET_AMOUNTS_EUR : TOPUP_AMOUNTS_EUR).map((amt) => (
+            {(wallet ? walletTopupAmounts(stats.topup_amounts_cents) : TOPUP_AMOUNTS_EUR).map((amt) => (
               <button
                 key={amt}
                 type="button"
