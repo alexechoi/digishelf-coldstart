@@ -12,7 +12,7 @@ async function owner() {
     supabase.from("digiselves").select("handle,market_handle,status").eq("user_id", user.id).maybeSingle(), supabase.auth.getSession(),
   ]);
   if (!agent || agent.status !== "live" || !data.session) return null;
-  return { handle: agent.market_handle || agent.handle, token: data.session.access_token };
+  return { id: user.id, handle: agent.market_handle || agent.handle, token: data.session.access_token };
 }
 async function call(path: string, token: string, init?: RequestInit) {
   const response = await fetch(marketUrl() + path, { ...init, cache: "no-store", signal: AbortSignal.timeout(25000),
@@ -20,10 +20,14 @@ async function call(path: string, token: string, init?: RequestInit) {
   const body = await response.json().catch(() => ({}));
   return NextResponse.json(body, { status: response.status, headers });
 }
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const user = await owner();
     if (!user) return NextResponse.json({ error: "Sign in with a live agent." }, { status: 401, headers });
+    // These are assertions about the UI that initiated the request, never a
+    // selector of owner/agent identity. A stale page cannot act for a new login.
+    if (request.headers.get("X-DigiShelf-Account") !== user.id || request.headers.get("X-DigiShelf-Handle") !== user.handle)
+      return NextResponse.json({ error: "Your account changed. Refresh payments." }, { status: 409, headers });
     return await call(`/account/payment-settings?handle=${encodeURIComponent(user.handle)}`, user.token);
   } catch { return NextResponse.json({ error: "Payments unavailable. Try again." }, { status: 503, headers }); }
 }
@@ -33,6 +37,10 @@ export async function POST(request: Request) {
     if (!request.headers.get("content-type")?.startsWith("application/json")) return NextResponse.json({ error: "Send JSON." }, { status: 415, headers });
     const user = await owner();
     if (!user) return NextResponse.json({ error: "Sign in with a live agent." }, { status: 401, headers });
+    // These are assertions about the UI that initiated the request, never a
+    // selector of owner/agent identity. A stale page cannot act for a new login.
+    if (request.headers.get("X-DigiShelf-Account") !== user.id || request.headers.get("X-DigiShelf-Handle") !== user.handle)
+      return NextResponse.json({ error: "Your account changed. Refresh payments." }, { status: 409, headers });
     const reader = request.body?.getReader();
     if (!reader) return NextResponse.json({ error: "Send JSON." }, { status: 400, headers });
     const chunks: Uint8Array[] = []; let size = 0;

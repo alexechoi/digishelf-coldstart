@@ -60,7 +60,23 @@ const esbuild=require('esbuild'),http=require('node:http'),path=require('node:pa
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('digishelf:topup:owner-three:another-agent')),null);
   assert.doesNotMatch(await page.locator('#root').innerText(),/Payment needs review|expired|added to/);
   assert.equal(await page.evaluate(()=>window.__refreshes||0),0);
+  // Actual browser SecurityError from denied sessionStorage must not strand the
+  // return URL or lose a same-run manual recheck reference.
+  const denied=await browser.newPage({viewport:{width:390,height:844}});
+  denied.on('pageerror',error=>errors.push(error.message));
+  await denied.addInitScript(()=>Object.defineProperty(window,'sessionStorage',{get(){throw new DOMException('Storage denied','SecurityError');}}));
+  await denied.goto(origin+'/?topup=return&checkout_id=ch_denied01');
+  await denied.waitForFunction(()=>window.__checks.length===1);
+  assert.equal(await denied.evaluate(()=>{try{sessionStorage.getItem('probe');return false;}catch(error){return error.name==='SecurityError';}}),true);
+  await denied.evaluate(()=>window.__checks[0].resolve({topup:{handle:'own-agent',amount_cents:1000,status:'payment_review',purpose:'order',unallocated_cents:600}}));
+  await denied.getByText('Payment needs review. €6.00 remains with Creem.',{exact:true}).waitFor();
+  await denied.getByRole('button',{name:'Recheck payment',exact:true}).click();
+  await denied.waitForFunction(()=>window.__checks.length===2);
+  assert.deepEqual(await denied.evaluate(()=>window.__checks[1].args),['ch_denied01','owner-one','own-agent']);
+  await denied.evaluate(()=>window.__checks[1].resolve({topup:{handle:'own-agent',amount_cents:1000,status:'refunded',purpose:'budget'}}));
+  await denied.getByText('Payment refunded.',{exact:true}).waitFor();
+  assert.equal(await denied.evaluate(()=>window.__starts.length),0);
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({passed:true,terminalRefund:true,reviewRemainder:true,sameCheckoutRecheck:true,accountChangeIgnored:true,staleRedirectPrevented:true,providerRequests:0,errors}));
+  console.log(JSON.stringify({passed:true,terminalRefund:true,reviewRemainder:true,sameCheckoutRecheck:true,accountChangeIgnored:true,staleRedirectPrevented:true,deniedStorageRecovered:true,providerRequests:0,errors}));
  }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exit(1);});
